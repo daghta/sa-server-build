@@ -1,0 +1,98 @@
+name: schema
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    runs-on: windows-2022
+    steps:
+      - name: Fetch the EVO database asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          foreach ($tag in @('db-v2','db-v1')) {
+            try {
+              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" -Headers $h
+              Write-Host ("release {0}: {1}" -f $tag, (($rel.assets | ForEach-Object { $_.name + '(' + $_.size + ')' }) -join ', '))
+            } catch { Write-Host "release $tag not readable" }
+          }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/db-v2" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1
+          if (-not $a) { throw "no zip asset on db-v2" }
+          Write-Host ("downloading " + $a.name)
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'db.zip'
+          Expand-Archive -Path 'db.zip' -DestinationPath db -Force
+          Get-ChildItem db -Recurse | Select-Object FullName,Length | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+
+      - name: Locate sqlcmd and LocalDB
+        shell: pwsh
+        run: |
+          $sc = (Get-Command sqlcmd.exe -ErrorAction SilentlyContinue)
+          if (-not $sc) {
+            $f = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter 'sqlcmd.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($f) { $sc = $f; $env:PATH = $env:PATH + ';' + $f.DirectoryName }
+          }
+          $sl = (Get-Command sqllocaldb.exe -ErrorAction SilentlyContinue)
+          if (-not $sl) {
+            $f2 = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter 'sqllocaldb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($f2) { $sl = $f2; $env:PATH = $env:PATH + ';' + $f2.DirectoryName }
+          }
+          Write-Host ("sqlcmd=" + ($(if($sc){$sc.Source}else{'NOT FOUND'})))
+          Write-Host ("sqllocaldb=" + ($(if($sl){$sl.Source}else{'NOT FOUND'})))
+          if (-not $sl) { throw 'LocalDB tool not found on this image' }
+          $env:PATH | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Attach the database to LocalDB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          sqllocaldb create sa -s
+          sqllocaldb start sa
+          $inst = (sqllocaldb info sa | Out-String)
+          Write-Host "localdb instance: $inst"
+          $mdf = Get-ChildItem db -Recurse -Filter '*.mdf' | Select-Object -First 1
+          if (-not $mdf) { throw 'no mdf found' }
+          $ldf = Get-ChildItem db -Recurse -Filter '*.ldf' | Select-Object -First 1
+          Write-Host ("mdf=" + $mdf.FullName + " ldf=" + ($ldf.FullName))
+          $q = "CREATE DATABASE sadb ON (FILENAME = N'$($mdf.FullName)')"
+          if ($ldf) { $q = $q + ", (FILENAME = N'$($ldf.FullName)')" + " FOR ATTACH" } else { $q = $q + " FOR ATTACH_REBUILD_LOG" }
+          sqlcmd -S "(localdb)\sa" -b -Q $q
+          sqlcmd -S "(localdb)\sa" -Q "SELECT name, compatibility_level, collation_name FROM sys.databases"
+
+      - name: Dump the schema
+        shell: pwsh
+        run: |
+          $s = "(localdb)\sa"
+          Write-Host "==== TABLE COUNT"
+          sqlcmd -S $s -d sadb -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.tables"
+          Write-Host "==== TABLES AND ROW COUNTS"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT t.name, SUM(p.rows) AS rows FROM sys.tables t JOIN sys.partitions p ON p.object_id=t.object_id AND p.index_id IN (0,1) GROUP BY t.name ORDER BY t.name"
+          Write-Host "==== CORE GAMEPLAY TABLES"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT t.name, (SELECT COUNT(*) FROM sys.columns c WHERE c.object_id=t.object_id) AS cols FROM sys.tables t WHERE t.name LIKE '%account%' OR t.name LIKE '%char%' OR t.name LIKE '%item%' OR t.name LIKE '%inven%' OR t.name LIKE '%shop%' OR t.name LIKE '%stat%' OR t.name LIKE '%user%' OR t.name LIKE '%clan%' OR t.name LIKE '%skin%' OR t.name LIKE '%cash%' OR t.name LIKE '%member%' ORDER BY t.name"
+          Write-Host "==== COLUMNS OF CORE TABLES"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT t.name AS tbl, c.column_id, c.name AS col, ty.name AS type, c.max_length, c.is_nullable FROM sys.tables t JOIN sys.columns c ON c.object_id=t.object_id JOIN sys.types ty ON ty.user_type_id=c.user_type_id WHERE t.name LIKE '%account%' OR t.name LIKE '%char%' OR t.name LIKE '%item%' OR t.name LIKE '%inven%' OR t.name LIKE '%shop%' OR t.name LIKE '%stat%' ORDER BY t.name, c.column_id"
+          Write-Host "==== OBJECT COUNTS"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT type_desc, COUNT(*) FROM sys.objects WHERE type IN ('U','P','V','FN','IF','TF','TR') GROUP BY type_desc"
+          Write-Host "==== SCHEMA DUMP DONE"
+
+      - name: Dump the remaining core tables and objects
+        shell: pwsh
+        run: |
+          $s = "(localdb)\sa"
+          Write-Host "==== COLUMNS OF ACCOUNT, EQUIP, LEVEL, RANK, CASH AND ADMIN TABLES"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT t.name AS tbl, c.column_id, c.name AS col, ty.name AS type, c.max_length, c.is_nullable FROM sys.tables t JOIN sys.columns c ON c.object_id=t.object_id JOIN sys.types ty ON ty.user_type_id=c.user_type_id WHERE t.name IN ('MB_USR','GM_EQUIP','GM_LEVEL','GM_RANK','GM_RESULT','CM_BCD','CM_BCD_ITEM','CM_RESTWORD','MG_MENU','MG_GRP','MG_GRP_MBR','MG_GRP_ROLE','MG_ADMOR','RegistrationCode','ServerStatus','GM_CONN_LOG','GM_ROOM_LOG','GM_LEVEL_LOG','GM_MONEY_LOG') ORDER BY t.name, c.column_id"
+          Write-Host "==== STORED PROCEDURE NAMES"
+          sqlcmd -S $s -d sadb -W -h -1 -Q "SET NOCOUNT ON; SELECT name FROM sys.objects WHERE type='P' ORDER BY name"
+          Write-Host "==== VIEWS AND FUNCTIONS"
+          sqlcmd -S $s -d sadb -W -h -1 -Q "SET NOCOUNT ON; SELECT type_desc + ' ' + name FROM sys.objects WHERE type IN ('V','FN','IF','TF') ORDER BY name"
+          Write-Host "==== FOREIGN KEYS"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT fk.name, OBJECT_NAME(fk.parent_object_id) AS tbl, OBJECT_NAME(fk.referenced_object_id) AS ref_tbl FROM sys.foreign_keys fk"
+          Write-Host "==== INDEXES (non clustered unique / primary)"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT OBJECT_NAME(i.object_id) AS tbl, i.name, i.type_desc, i.is_unique FROM sys.indexes i WHERE i.name IS NOT NULL ORDER BY tbl"
+          Write-Host "==== REMAINING DUMP DONE"
