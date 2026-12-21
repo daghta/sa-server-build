@@ -1,0 +1,225 @@
+name: tunnel5
+
+on:
+  workflow_dispatch:
+
+jobs:
+  tunnel5:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+      DB_TAG: db-v2
+      DB_NAME: evodb.zip
+    steps:
+      - name: Fetch assets
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          foreach ($pair in @(@($env:ASSET_TAG,$env:ASSET_NAME), @($env:DB_TAG,$env:DB_NAME))) {
+            $tag = $pair[0]; $nm = $pair[1]
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" -Headers $h
+            $a = $rel.assets | Where-Object { $_.name -eq $nm }
+            if (-not $a) { throw "asset $nm not found in $tag" }
+            Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $nm
+            Get-Item $nm | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+          }
+
+      - name: Extract
+        shell: pwsh
+        run: |
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Expand-Archive -Path $env:DB_NAME -DestinationPath db -Force
+          Get-ChildItem db -Recurse -File | Select-Object FullName,Length | Format-Table | Out-String | Write-Host
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build server
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+          msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal
+          if not exist src\Built\Release\GameServer\GameServer.exe exit /b 1
+
+      - name: Start LocalDB and attach both databases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          sqllocaldb start MSSQLLocalDB | Out-Host
+          $srv = '(localdb)\MSSQLLocalDB'
+          $raw = & sqlcmd -S $srv -E -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ServerName') AS varchar(200))"
+          $name = ($raw | Where-Object { $_ -and $_.Trim() -ne '' } | Select-Object -First 1).Trim()
+          $inst = ($name -split '\\')[-1]
+          $ds = "np:\\.\pipe\$inst\tsql\query"
+          Write-Host "servername=$name"
+          Write-Host "datasource=$ds"
+          function Attach-Db($db, $mdf, $ndfGlob, $ldf) {
+            $on = @("(FILENAME='$((Resolve-Path $mdf).Path)')")
+            Get-ChildItem $ndfGlob -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $on += "(FILENAME='$($_.FullName)')" }
+            if (Test-Path $ldf) { $on += "(FILENAME='$((Resolve-Path $ldf).Path)')" }
+            $q = "CREATE DATABASE $db ON " + ($on -join ',') + " FOR ATTACH"
+            Write-Host "== attach $db"
+            Write-Host $q
+            & sqlcmd -S $srv -E -Q $q 2>&1 | Out-Host
+          }
+          Attach-Db 'LOW_DB' 'db\DB\LOW_DB.MDF' 'db\DB\LOW_DB_*.NDF' 'db\DB\LOW_DB_7.LDF'
+          Attach-Db 'SALOGDB' 'db\DB\SALOGDB_Data0_Data.MDF' 'db\DB\SALOGDB_Data*.NDF' 'db\DB\SALOGDB_Log.LDF'
+          & sqlcmd -S $srv -E -Q "SELECT name, state_desc FROM sys.databases" 2>&1 | Out-Host
+          "DB_DS=$ds" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Check the stored procedures the server calls
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $srv = '(localdb)\MSSQLLocalDB'
+          $procs = @('SP_GS_MB_LOGIN','SP_GS_MB_LOGIN_NETMARBLE','SP_GS_MB_LOGOUT','SP_GS_MB_USER_NICK_U','SP_GS_GM_LEVEL_R','SP_GS_GM_RANK_R','SP_GS_GM_RESULT_R','SP_GS_GM_RESULT_U','SP_GS_GM_CHARACTER_U','SP_GS_GM_ROOM_LOG_C','SP_GS_GM_ServerStatus_R','SP_GS_GM_ServerStatus_U')
+          foreach ($p in $procs) {
+            $r = & sqlcmd -S $srv -E -d LOW_DB -h -1 -W -Q "SET NOCOUNT ON; SELECT CASE WHEN OBJECT_ID('$p') IS NULL THEN 'MISSING' ELSE 'OK' END" 2>&1
+            Write-Host ("{0}: {1}" -f $p, (($r -join ' ').Trim()))
+          }
+          Write-Host "== all procedures in LOW_DB"
+          & sqlcmd -S $srv -E -d LOW_DB -Q "SELECT name FROM sys.procedures ORDER BY name" 2>&1 | Out-Host
+          Write-Host "== tables in LOW_DB"
+          & sqlcmd -S $srv -E -d LOW_DB -Q "SELECT COUNT(*) AS tables FROM sys.tables" 2>&1 | Out-Host
+          exit 0
+
+      - name: Write Config.ini
+        shell: pwsh
+        run: |
+          $ds = $env:DB_DS
+          Write-Host "DB_DS=$ds"
+          $dir = 'src\Built\Release\GameServer'
+          $lines = @(
+            '[SERVER]',
+            'IP = 127.0.0.1',
+            'Port = 13000',
+            'DB_ConnCount = 1',
+            "DB_Conn = Provider='sqloledb';Data Source='$ds';Initial Catalog='LOW_DB';Integrated Security=SSPI",
+            'GamehiLogin = 1',
+            'NetmarbleLogin = 1',
+            'RankTick = 1000',
+            'ChannelCount = 1',
+            'ChannelMaxUser00 = 300',
+            'RECORD_FAIL_PATH = .\RecordFail\',
+            'CHATTING_PATH = .\Chatting\'
+          )
+          Set-Content -Path (Join-Path $dir 'Config.ini') -Value $lines -Encoding ascii
+          Get-Content (Join-Path $dir 'Config.ini') | Write-Host
+
+      - name: Start GameServer, open a free tcp relay, hold it open
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $dir = Resolve-Path 'src\Built\Release\GameServer'
+          $out = Join-Path $dir 'stdout.txt'
+          $err = Join-Path $dir 'stderr.txt'
+          $p = Start-Process -FilePath (Join-Path $dir 'GameServer.exe') -WorkingDirectory $dir -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+          $listened = $false
+          for ($i = 0; $i -lt 12; $i++) {
+            Start-Sleep -Seconds 5
+            if ($p.HasExited) { Write-Host "SERVER_EXITED_BEFORE_LISTEN code=$($p.ExitCode)"; break }
+            if (Get-NetTCPConnection -LocalPort 13000 -ErrorAction SilentlyContinue) { $listened = $true; Write-Host ("SERVER_LISTENING after {0:N1} s" -f ($i*5+5)); break }
+          }
+          if (-not $listened) { Write-Host "SERVER_NEVER_LISTENED"; Get-Content $out -Raw | Write-Host; exit 1 }
+          Write-Host "== installing playit agent"
+          $msi = Join-Path $env:RUNNER_TEMP 'playit.msi'
+          Invoke-WebRequest -Uri 'https://builds.playit.gg/2.1.0/playit-windows-x86_64-signed.msi' -OutFile $msi
+          $mp = Start-Process msiexec.exe -ArgumentList @('/i', $msi, '/qn', '/norestart') -Wait -PassThru
+          Write-Host "msiexec exit=$($mp.ExitCode)"
+          $exe = (Get-ChildItem 'C:\Program Files\playit' -Recurse -Filter 'playit.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $exe) { $exe = (Get-ChildItem 'C:\Program Files (x86)\playit' -Recurse -Filter 'playit.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+          Write-Host "playit exe: $exe"
+          if (-not $exe) { Write-Host "PLAYIT_NOT_INSTALLED"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; exit 1 }
+          $plog = Join-Path $env:RUNNER_TEMP 'playit.log'
+          $perr = Join-Path $env:RUNNER_TEMP 'playit.err'
+          $tun = Start-Process -FilePath $exe -ArgumentList @('--stdout') -RedirectStandardOutput $plog -RedirectStandardError $perr -PassThru -NoNewWindow
+          $claim = $null
+          for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Seconds 3
+            $txt = ''
+            if (Test-Path $plog) { $txt += (Get-Content $plog -Raw -ErrorAction SilentlyContinue) }
+            if (Test-Path $perr) { $txt += (Get-Content $perr -Raw -ErrorAction SilentlyContinue) }
+            $m = [regex]::Match($txt, 'https://playit\.gg/claim/[A-Za-z0-9\-]+')
+            if ($m.Success) { $claim = $m.Value; break }
+            if ($tun.HasExited) { break }
+          }
+          Write-Host "== playit output"
+          if (Test-Path $plog) { Get-Content $plog -Raw | Write-Host }
+          if (Test-Path $perr) { Get-Content $perr -Raw | Write-Host }
+          if (-not $claim) { Write-Host "PLAYIT_NO_CLAIM_URL"; if (-not $tun.HasExited) { Stop-Process -Id $tun.Id -Force }; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; exit 1 }
+          Write-Host "=================================================="
+          Write-Host "PLAYIT_CLAIM_URL=$claim"
+          Write-Host "=================================================="
+          $public = $null
+          for ($i = 0; $i -lt 100; $i++) {
+            Start-Sleep -Seconds 6
+            $txt = ''
+            if (Test-Path $plog) { $txt += (Get-Content $plog -Raw -ErrorAction SilentlyContinue) }
+            if (Test-Path $perr) { $txt += (Get-Content $perr -Raw -ErrorAction SilentlyContinue) }
+            $m = [regex]::Match($txt, '(?i)([a-z0-9\-]+\.(?:auto\.)?playit\.gg):(\d{2,5})')
+            if ($m.Success) { $public = $m.Groups[1].Value + ':' + $m.Groups[2].Value; break }
+            if ($tun.HasExited) { Write-Host "PLAYIT_EXITED code=$($tun.ExitCode)"; break }
+          }
+          Write-Host "== playit output after wait"
+          if (Test-Path $plog) { Get-Content $plog -Raw | Write-Host }
+          if (Test-Path $perr) { Get-Content $perr -Raw | Write-Host }
+          if (-not $public) {
+            Write-Host "PLAYIT_NO_PUBLIC_ADDRESS"
+            if (-not $tun.HasExited) { Stop-Process -Id $tun.Id -Force -ErrorAction SilentlyContinue }
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            exit 1
+          }
+          Write-Host "=================================================="
+          Write-Host "PUBLIC_ENDPOINT=$public"
+          Write-Host "LAUNCHER_ARGS=+UserNO <your_user_no> +ServerIP $($public.Split(':')[0]) +ServerPort $($public.Split(':')[1])"
+          Write-Host "=================================================="
+          $holdMinutes = 55
+          Write-Host "HOLDING_OPEN_FOR_MINUTES=$holdMinutes"
+          $deadline = (Get-Date).AddMinutes($holdMinutes)
+          $beat = 0
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 60
+            $beat++
+            $sAlive = -not $tun.HasExited
+            $gAlive = -not $p.HasExited
+            if ($beat % 10 -eq 0) { Write-Host ("heartbeat {0} min: tunnel_alive={1} server_alive={2}" -f $beat, $sAlive, $gAlive) }
+            if (-not $sAlive -or -not $gAlive) {
+              Write-Host ("STOPPING_EARLY tunnel_alive={0} server_alive={1}" -f $sAlive, $gAlive)
+              break
+            }
+          }
+          Write-Host "== shutting down cleanly"
+          if (-not $tun.HasExited) { Stop-Process -Id $tun.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          Write-Host ("tunnel_alive_after_stop={0} server_alive_after_stop={1}" -f (-not $tun.HasExited), (-not $p.HasExited))
+          Write-Host "== server stdout"
+          if (Test-Path $out) { Get-Content $out -Raw | Write-Host }
+          Write-Host "== server Event.txt"
+          $ev = Join-Path $dir 'Event.txt'
+          if (Test-Path $ev) { Get-Content $ev -Raw | Write-Host }
+          Copy-Item $plog (Join-Path $dir 'tunnel.log') -Force -ErrorAction SilentlyContinue
+          Copy-Item $perr (Join-Path $dir 'tunnel.err') -Force -ErrorAction SilentlyContinue
+          exit 0
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tunnel5-logs
+          path: |
+            src/Built/Release/GameServer/*.txt
+            src/Built/Release/GameServer/*.log
+            src/Built/Release/GameServer/*.bak
+          if-no-files-found: warn
