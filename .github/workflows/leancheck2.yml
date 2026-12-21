@@ -85,10 +85,20 @@ jobs:
           cd src
           set INCLUDE=%DX8_INC%;%INCLUDE%
           set LIB=%DX8_LIB%;%LIB%
-          echo == msbuild ClientShellShared
-          msbuild Game\ClientShellDLL\clientshellshared\ClientShellShared.vcxproj /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo
-          if errorlevel 1 (echo PROJECT_BUILD_FAILED) else (echo PROJECT_BUILD_OK)
-          exit 0
+          msbuild Game\ClientShellDLL\clientshellshared\ClientShellShared.vcxproj /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == last 12 lines of the build log
+          powershell -NoProfile -Command "Get-Content build.log -Tail 12"
+          echo == log line count
+          powershell -NoProfile -Command "(Get-Content build.log).Count"
+          if %RC% neq 0 goto :buildfail
+          echo PROJECT_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo PROJECT_BUILD_FAILED rc=%RC%
+          exit /b 1
 
       - name: Compile the three touched files
         shell: cmd
