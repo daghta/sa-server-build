@@ -1,0 +1,258 @@
+name: smoke6
+
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke6:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+      DB_TAG: db-v2
+      DB_NAME: evodb.zip
+    steps:
+      - name: Fetch assets
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          foreach ($pair in @(@($env:ASSET_TAG,$env:ASSET_NAME), @($env:DB_TAG,$env:DB_NAME))) {
+            $tag = $pair[0]; $nm = $pair[1]
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" -Headers $h
+            $a = $rel.assets | Where-Object { $_.name -eq $nm }
+            if (-not $a) { throw "asset $nm not found in $tag" }
+            Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $nm
+            Get-Item $nm | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+          }
+
+      - name: Extract
+        shell: pwsh
+        run: |
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Expand-Archive -Path $env:DB_NAME -DestinationPath db -Force
+          Get-ChildItem db -Recurse -File | Select-Object FullName,Length | Format-Table | Out-String | Write-Host
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build server
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+          msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal
+          if not exist src\Built\Release\GameServer\GameServer.exe exit /b 1
+
+      - name: Start LocalDB and attach both databases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          sqllocaldb start MSSQLLocalDB | Out-Host
+          $srv = '(localdb)\MSSQLLocalDB'
+          $raw = & sqlcmd -S $srv -E -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ServerName') AS varchar(200))"
+          $name = ($raw | Where-Object { $_ -and $_.Trim() -ne '' } | Select-Object -First 1).Trim()
+          $inst = ($name -split '\\')[-1]
+          $ds = "np:\\.\pipe\$inst\tsql\query"
+          Write-Host "servername=$name"
+          Write-Host "datasource=$ds"
+          function Attach-Db($db, $mdf, $ndfGlob, $ldf) {
+            $on = @("(FILENAME='$((Resolve-Path $mdf).Path)')")
+            Get-ChildItem $ndfGlob -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $on += "(FILENAME='$($_.FullName)')" }
+            if (Test-Path $ldf) { $on += "(FILENAME='$((Resolve-Path $ldf).Path)')" }
+            $q = "CREATE DATABASE $db ON " + ($on -join ',') + " FOR ATTACH"
+            Write-Host "== attach $db"
+            Write-Host $q
+            & sqlcmd -S $srv -E -Q $q 2>&1 | Out-Host
+          }
+          Attach-Db 'LOW_DB' 'db\DB\LOW_DB.MDF' 'db\DB\LOW_DB_*.NDF' 'db\DB\LOW_DB_7.LDF'
+          Attach-Db 'SALOGDB' 'db\DB\SALOGDB_Data0_Data.MDF' 'db\DB\SALOGDB_Data*.NDF' 'db\DB\SALOGDB_Log.LDF'
+          & sqlcmd -S $srv -E -Q "SELECT name, state_desc FROM sys.databases" 2>&1 | Out-Host
+          "DB_DS=$ds" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Check the stored procedures the server calls
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $srv = '(localdb)\MSSQLLocalDB'
+          $procs = @('SP_GS_MB_LOGIN','SP_GS_MB_LOGIN_NETMARBLE','SP_GS_MB_LOGOUT','SP_GS_MB_USER_NICK_U','SP_GS_GM_LEVEL_R','SP_GS_GM_RANK_R','SP_GS_GM_RESULT_R','SP_GS_GM_RESULT_U','SP_GS_GM_CHARACTER_U','SP_GS_GM_ROOM_LOG_C','SP_GS_GM_ServerStatus_R','SP_GS_GM_ServerStatus_U')
+          foreach ($p in $procs) {
+            $r = & sqlcmd -S $srv -E -d LOW_DB -h -1 -W -Q "SET NOCOUNT ON; SELECT CASE WHEN OBJECT_ID('$p') IS NULL THEN 'MISSING' ELSE 'OK' END" 2>&1
+            Write-Host ("{0}: {1}" -f $p, (($r -join ' ').Trim()))
+          }
+          Write-Host "== all procedures in LOW_DB"
+          & sqlcmd -S $srv -E -d LOW_DB -Q "SELECT name FROM sys.procedures ORDER BY name" 2>&1 | Out-Host
+          Write-Host "== tables in LOW_DB"
+          & sqlcmd -S $srv -E -d LOW_DB -Q "SELECT COUNT(*) AS tables FROM sys.tables" 2>&1 | Out-Host
+          exit 0
+
+      - name: Write Config.ini
+        shell: pwsh
+        run: |
+          $ds = $env:DB_DS
+          Write-Host "DB_DS=$ds"
+          $dir = 'src\Built\Release\GameServer'
+          $lines = @(
+            '[SERVER]',
+            'IP = 127.0.0.1',
+            'Port = 13000',
+            'DB_ConnCount = 1',
+            "DB_Conn = Provider='sqloledb';Data Source='$ds';Initial Catalog='LOW_DB';Integrated Security=SSPI",
+            'GamehiLogin = 1',
+            'NetmarbleLogin = 1',
+            'RankTick = 1000',
+            'ChannelCount = 1',
+            'ChannelMaxUser00 = 300',
+            'RECORD_FAIL_PATH = .\RecordFail\',
+            'CHATTING_PATH = .\Chatting\'
+          )
+          Set-Content -Path (Join-Path $dir 'Config.ini') -Value $lines -Encoding ascii
+          Get-Content (Join-Path $dir 'Config.ini') | Write-Host
+
+      - name: Run GameServer and probe port 13000
+        shell: pwsh
+        run: |
+          $dir = Resolve-Path 'src\Built\Release\GameServer'
+          $out = Join-Path $dir 'stdout.txt'
+          $err = Join-Path $dir 'stderr.txt'
+          $start = Get-Date
+          $p = Start-Process -FilePath (Join-Path $dir 'GameServer.exe') -WorkingDirectory $dir -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+          $listened = $false
+          for ($i = 0; $i -lt 12; $i++) {
+            Start-Sleep -Seconds 5
+            if ($p.HasExited) { Write-Host ("process exited after {0:N1} s" -f (New-TimeSpan -Start $start).TotalSeconds); break }
+            $c = Get-NetTCPConnection -LocalPort 13000 -ErrorAction SilentlyContinue
+            if ($c) { $listened = $true; Write-Host ("LISTENING_ON_13000 after {0:N1} s" -f (New-TimeSpan -Start $start).TotalSeconds); $c | Select-Object LocalAddress,LocalPort,State,OwningProcess | Format-Table | Out-String | Write-Host }
+          }
+          Write-Host "== stdout"
+          if (Test-Path $out) { Get-Content $out -Raw | Write-Host } else { Write-Host "(no stdout)" }
+          Write-Host "== stderr"
+          if (Test-Path $err) { Get-Content $err -Raw | Write-Host } else { Write-Host "(no stderr)" }
+          if ($listened) {
+            Write-Host "RESULT_LISTENED_ON_13000"
+            Write-Host "== tcp probe 127.0.0.1:13000"
+            try {
+              $tcp = New-Object System.Net.Sockets.TcpClient
+              $ar = $tcp.BeginConnect('127.0.0.1', 13000, $null, $null)
+              $okc = $ar.AsyncWaitHandle.WaitOne(5000)
+              if ($okc) { $tcp.EndConnect($ar) }
+              Write-Host "tcp_connected=$($tcp.Connected)"
+              if ($tcp.Connected) {
+                $s = $tcp.GetStream()
+                $s.ReadTimeout = 5000
+                Start-Sleep -Seconds 2
+                $buf = New-Object byte[] 512
+                $n = 0
+                try { $n = $s.Read($buf, 0, 512) } catch { Write-Host "read_exception: $($_.Exception.Message)" }
+                Write-Host "bytes_received_without_sending=$n"
+                if ($n -gt 0) { Write-Host ("hex: " + (($buf[0..($n-1)] | ForEach-Object { $_.ToString('X2') }) -join ' ')) }
+                $tcp.Close()
+              }
+            } catch { Write-Host "tcp_probe_error: $($_.Exception.Message)" }
+          } else { Write-Host "RESULT_NEVER_LISTENED_ON_13000" }
+          if (-not $p.HasExited) { Write-Host "STILL_RUNNING_AFTER_60S"; Stop-Process -Id $p.Id -Force }
+          else {
+            $code = [int64]$p.ExitCode
+            $hex = if ($code -lt 0) { '0x' + ([uint32]($code + 4294967296)).ToString('X8') } else { '0x' + ([uint32]$code).ToString('X8') }
+            Write-Host ("EXITED_WITH_CODE={0} hex={1}" -f $code, $hex)
+          }
+          Write-Host "== Event.txt"
+          $ev = Join-Path $dir 'Event.txt'
+          if (Test-Path $ev) { Get-Content $ev -Raw | Write-Host } else { Write-Host "(no Event.txt)" }
+          Write-Host "== error.log / SuddenAttack_Server.txt"
+          foreach ($f in @('error.log','SuddenAttack_Server.txt','error.bak')) {
+            $fp = Join-Path $dir $f
+            if (Test-Path $fp) { Write-Host "== $f"; Get-Content $fp -TotalCount 40 | Write-Host }
+          }
+          Write-Host "== windows application errors"
+          $since = (Get-Date).AddMinutes(-6)
+          Get-WinEvent -FilterHashtable @{ LogName='Application'; StartTime=$since } -ErrorAction SilentlyContinue |
+            Select-Object -First 8 TimeCreated,ProviderName,Id,LevelDisplayName,Message | Format-List | Out-String | Write-Host
+          exit 0
+
+      - name: Script the database out
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $srvName = '(localdb)\MSSQLLocalDB'
+          $root = $env:GITHUB_WORKSPACE
+          $schemaFile = Join-Path $root 'LOW_DB_schema.sql'
+          $dataFile = Join-Path $root 'LOW_DB_data.sql'
+          $rows = (& sqlcmd -S $srvName -E -d LOW_DB -h -1 -W -Q "SET NOCOUNT ON; SELECT SUM(p.rows) FROM sys.tables t JOIN sys.partitions p ON p.object_id=t.object_id AND p.index_id IN (0,1)" | Where-Object { $_ -and $_.Trim() -ne '' } | Select-Object -First 1)
+          Write-Host "approx_rows=$rows"
+          Write-Host "== object counts"
+          & sqlcmd -S $srvName -E -d LOW_DB -Q "SELECT (SELECT COUNT(*) FROM sys.tables) AS tables, (SELECT COUNT(*) FROM sys.procedures) AS procs, (SELECT COUNT(*) FROM sys.views) AS views, (SELECT COUNT(*) FROM sys.indexes WHERE index_id > 0) AS idx, (SELECT COUNT(*) FROM sys.foreign_keys) AS fk, (SELECT COUNT(*) FROM sys.check_constraints) AS chk" | Out-Host
+          if (-not (Get-Module -ListAvailable -Name SqlServer)) {
+            Write-Host "SqlServer module missing, installing from PSGallery"
+            Install-Module -Name SqlServer -Scope CurrentUser -Force -AllowClobber -ErrorAction Continue
+          }
+          Import-Module SqlServer -ErrorAction Continue
+          $ok = $false
+          try {
+            $srv = New-Object Microsoft.SqlServer.Management.Smo.Server $srvName
+            $db = $srv.Databases['LOW_DB']
+            if ($db) {
+              $scripter = New-Object Microsoft.SqlServer.Management.Smo.Scripter $srv
+              $scripter.Options.IncludeHeaders = $true
+              $scripter.Options.WithDependencies = $false
+              $scripter.Options.DriAll = $true
+              $scripter.Options.Indexes = $true
+              $scripter.Options.Triggers = $true
+              $scripter.Options.ScriptBatchTerminator = $true
+              $scripter.Options.ToFileOnly = $true
+              $scripter.Options.AppendToFile = $false
+              $scripter.Options.FileName = $schemaFile
+              $scripter.Options.Encoding = [System.Text.Encoding]::UTF8
+              $urns = New-Object System.Collections.Specialized.StringCollection
+              foreach ($t in $db.Tables) { [void]$urns.Add($t.Urn) }
+              foreach ($v in $db.Views) { [void]$urns.Add($v.Urn) }
+              foreach ($p in $db.StoredProcedures) { if (-not $p.IsSystemObject) { [void]$urns.Add($p.Urn) } }
+              foreach ($f in $db.UserDefinedFunctions) { if (-not $f.IsSystemObject) { [void]$urns.Add($f.Urn) } }
+              foreach ($u in $db.UserDefinedTypes) { [void]$urns.Add($u.Urn) }
+              Write-Host "scripting $($urns.Count) objects with SMO"
+              $scripter.Script($urns)
+              $ok = Test-Path $schemaFile
+              if ($ok -and [int64]$rows -lt 200000) {
+                Write-Host "scripting data as well"
+                $scripter.Options.ScriptData = $true
+                $scripter.Options.ScriptSchema = $false
+                $scripter.Options.FileName = $dataFile
+                $turns = New-Object System.Collections.Specialized.StringCollection
+                foreach ($t in $db.Tables) { [void]$turns.Add($t.Urn) }
+                $scripter.Script($turns)
+              }
+            } else { Write-Host "SMO_ERROR: LOW_DB not found on $srvName" }
+          } catch { Write-Host "SMO_ERROR: $($_.Exception.Message)" }
+          if (-not $ok) {
+            Write-Host "falling back to a T-SQL dump"
+            $hdr = "-- LOW_DB schema dump (T-SQL fallback)" + [Environment]::NewLine
+            Set-Content -Path $schemaFile -Value $hdr -Encoding utf8
+            & sqlcmd -S $srvName -E -d LOW_DB -h -1 -y 0 -Y 0 -W -Q "SET NOCOUNT ON; SELECT 'CREATE TABLE [' + s.name + '].[' + t.name + '] (' + STRING_AGG('[' + c.name + '] ' + ty.name + CASE WHEN ty.name IN ('varchar','char','varbinary','binary','nvarchar','nchar') THEN '(' + CASE WHEN c.max_length = -1 THEN 'max' ELSE CAST(CASE WHEN ty.name IN ('nvarchar','nchar') THEN c.max_length/2 ELSE c.max_length END AS varchar(10)) END + ')' WHEN ty.name IN ('decimal','numeric') THEN '(' + CAST(c.precision AS varchar(5)) + ',' + CAST(c.scale AS varchar(5)) + ')' ELSE '' END + CASE WHEN c.is_nullable = 1 THEN ' NULL' ELSE ' NOT NULL' END, ',') WITHIN GROUP (ORDER BY c.column_id) + ');' FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id JOIN sys.columns c ON c.object_id = t.object_id JOIN sys.types ty ON ty.user_type_id = c.user_type_id GROUP BY s.name, t.name" | Add-Content -Path $schemaFile -Encoding utf8
+            & sqlcmd -S $srvName -E -d LOW_DB -h -1 -y 0 -Y 0 -W -Q "SET NOCOUNT ON; SELECT definition + CHAR(10) + 'GO' FROM sys.sql_modules" | Add-Content -Path $schemaFile -Encoding utf8
+            $ok = Test-Path $schemaFile
+          }
+          Write-Host "== result"
+          foreach ($f in @($schemaFile, $dataFile)) {
+            if (Test-Path $f) { Write-Host ("file={0} bytes={1}" -f (Split-Path $f -Leaf), (Get-Item $f).Length) } else { Write-Host ("file={0} MISSING" -f (Split-Path $f -Leaf)) }
+          }
+          if (Test-Path $schemaFile) { Write-Host "== first 40 lines of schema file"; Get-Content $schemaFile -TotalCount 40 | Write-Host }
+          exit 0
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke6-logs
+          path: |
+            src/Built/Release/GameServer/*.txt
+            src/Built/Release/GameServer/*.log
+            src/Built/Release/GameServer/*.bak
+            LOW_DB_schema.sql
+            LOW_DB_data.sql
+          if-no-files-found: warn
