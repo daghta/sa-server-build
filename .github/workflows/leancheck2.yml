@@ -1,0 +1,108 @@
+name: leancheck2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  leancheck2:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: client-src-v1
+      ASSET_NAME: clientsrc.zip
+      DX8_URL: https://archive.org/download/dx81sdk_full/DX81SDK_FULL.exe
+    steps:
+      - name: Fetch client source subset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $a) { throw "asset $env:ASSET_NAME not found" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Test-Path 'src\Game\ClientShellDLL\clientshellshared\PlayerLean.cpp'
+
+      - name: Restore DirectX 8.1 SDK from cache
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK (extracted, never executed)
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+          $sw.Stop()
+          $f = Get-Item $exe
+          Write-Host ("DOWNLOADED_BYTES={0} SECONDS={1:N0}" -f $f.Length, $sw.Elapsed.TotalSeconds)
+          Write-Host ("SHA256=" + (Get-FileHash $exe -Algorithm SHA256).Hash)
+          Write-Host "== file type"
+          $bytes = [System.IO.File]::ReadAllBytes($exe)[0..1]
+          Write-Host ("magic=" + [System.Text.Encoding]::ASCII.GetString($bytes))
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          $7z = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path $7z)) { throw 'no 7z' }
+          Write-Host "== listing archive contents (no execution)"
+          & $7z l $exe | Select-Object -Last 25 | Write-Host
+          Write-Host "== extracting"
+          & $7z x $exe '-o.dx8' -y | Select-Object -Last 8 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+          Get-ChildItem '.dx8' | Select-Object Name | Format-Table | Out-String | Write-Host
+
+      - name: Locate the SDK headers and libraries
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+          Write-Host "inc=$($inc.FullName)"
+          Write-Host "lib=$($lib.FullName)"
+          if (-not $inc) { throw 'DX8 include folder not found' }
+          foreach ($h in @('d3d8.h','d3dx8.h','d3d8types.h','d3dx8core.h','d3dx8tex.h','d3dx8math.h')) {
+            Write-Host ("{0}: {1}" -f $h, (Test-Path (Join-Path $inc.FullName $h)))
+          }
+          if ($lib) { Get-ChildItem $lib.FullName -Filter '*8*.lib' | Select-Object Name,Length | Format-Table | Out-String | Write-Host }
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the shared client project with the lean module
+        shell: cmd
+        run: |
+          cd src
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          echo == msbuild ClientShellShared
+          msbuild Game\ClientShellDLL\clientshellshared\ClientShellShared.vcxproj /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo
+          if errorlevel 1 (echo PROJECT_BUILD_FAILED) else (echo PROJECT_BUILD_OK)
+          exit 0
+
+      - name: Compile the three touched files
+        shell: cmd
+        run: |
+          cd src
+          set INC=/I "%DX8_INC%" /I Game\ClientRes\shared /I Game\Shared /I Engine\SDK\Inc /I Libs\StdLith /I Libs\ButeMgr /I Libs\CryptMgr /I Libs\Lith /I Libs\MFCStub /I Game\Libs\LTGUIMgr /I Libs\RegMgr /I Game\ClientShellDLL /I Game\ClientShellDLL\clientshellshared /I Game\ClientShellDLL\sa
+          set DEFS=/DWIN32 /D_WINDOWS /D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE
+          echo == PlayerLean.cpp
+          cl /nologo /c /EHsc /MT %DEFS% %INC% Game\ClientShellDLL\clientshellshared\PlayerLean.cpp
+          if errorlevel 1 (echo LEAN_COMPILE_FAILED) else (echo LEAN_COMPILE_OK)
+          echo == GameClientShell.cpp
+          cl /nologo /c /EHsc /MT %DEFS% %INC% Game\ClientShellDLL\clientshellshared\GameClientShell.cpp
+          if errorlevel 1 (echo GCS_COMPILE_FAILED) else (echo GCS_COMPILE_OK)
+          echo == PlayerMgr.cpp
+          cl /nologo /c /EHsc /MT %DEFS% %INC% Game\ClientShellDLL\clientshellshared\PlayerMgr.cpp
+          if errorlevel 1 (echo PMGR_COMPILE_FAILED) else (echo PMGR_COMPILE_OK)
+          exit 0
