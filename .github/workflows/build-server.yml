@@ -1,0 +1,55 @@
+name: build-server
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+    steps:
+      - name: Fetch source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $asset = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $asset) { throw "asset $env:ASSET_NAME not found in release $env:ASSET_TAG" }
+          $dl = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" }
+          Invoke-WebRequest -Uri $asset.url -Headers $dl -OutFile $env:ASSET_NAME
+          Get-Item $env:ASSET_NAME | Select-Object Name,Length
+
+      - name: Extract source
+        shell: pwsh
+        run: |
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Get-ChildItem src | Select-Object Name
+          Get-ChildItem src\*.sln | Select-Object Name
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build CPSSO stub library
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+
+      - name: Build server solution
+        shell: cmd
+        run: msbuild src\Server.sln /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /m /v:minimal
+
+      - name: Upload built server
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameServer
+          path: src/Built/Release/GameServer/**
+          if-no-files-found: warn
