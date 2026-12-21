@@ -114,10 +114,16 @@ jobs:
           }
           Write-Host "== every file the server wrote"
           Get-ChildItem $dir -Recurse -File | Where-Object { $_.LastWriteTime -gt $start } | Select-Object FullName,Length | Format-Table | Out-String | Write-Host
+          Write-Host "== Event.txt"
+          $ev = Join-Path $dir 'Event.txt'
+          if (Test-Path $ev) { Get-Content $ev -Raw | Write-Host } else { Write-Host "(no Event.txt)" }
+          Write-Host "== Log folder"
+          Get-ChildItem (Join-Path $dir 'Log') -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+          Get-ChildItem (Join-Path $dir 'Log') -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer } | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -TotalCount 40 | Write-Host }
           Write-Host "== windows application errors"
           $since = (Get-Date).AddMinutes(-5)
           Get-WinEvent -FilterHashtable @{ LogName='Application'; StartTime=$since } -ErrorAction SilentlyContinue |
-            Select-Object -First 6 TimeCreated,ProviderName,Id,LevelDisplayName,Message | Format-List | Out-String | Write-Host
+            Select-Object -First 8 TimeCreated,ProviderName,Id,LevelDisplayName,Message | Format-List | Out-String | Write-Host
           exit 0
 
       - name: Upload logs
