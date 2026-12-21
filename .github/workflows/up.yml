@@ -1,0 +1,65 @@
+name: schema2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  schema2:
+    runs-on: windows-2022
+    steps:
+      - name: Fetch both database assets
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          foreach ($tag in @('db-v1','db-v2')) {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" -Headers $h
+            Write-Host ("release {0}: {1}" -f $tag, (($rel.assets | ForEach-Object { $_.name + '(' + $_.size + ')' }) -join ', '))
+            $a = $rel.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1
+            if ($a) {
+              Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile ("$tag.zip")
+              Expand-Archive -Path "$tag.zip" -DestinationPath $tag -Force
+            }
+          }
+          Get-ChildItem -Recurse -Filter '*.mdf' | Select-Object FullName,Length | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+
+      - name: Locate tools
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter 'sqlcmd.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($f) { $env:PATH = $env:PATH + ';' + $f.DirectoryName; Write-Host ("sqlcmd=" + $f.FullName) }
+          $f2 = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter 'sqllocaldb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($f2) { $env:PATH = $env:PATH + ';' + $f2.DirectoryName; Write-Host ("sqllocaldb=" + $f2.FullName) }
+          $env:PATH | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Dump both databases
+        shell: pwsh
+        run: |
+          sqllocaldb create sa -s | Out-Null
+          sqllocaldb start sa | Out-Null
+          $s = "(localdb)\sa"
+          $i = 0
+          foreach ($d in (Get-ChildItem -Directory -Filter 'db-v*')) {
+            $i++
+            $mdf = Get-ChildItem $d.FullName -Recurse -Filter '*.mdf' | Select-Object -First 1
+            if (-not $mdf) { Write-Host ("no mdf in " + $d.Name); continue }
+            $ldf = Get-ChildItem $d.FullName -Recurse -Filter '*.ldf' | Select-Object -First 1
+            $name = "dbx$i"
+            $q = "CREATE DATABASE $name ON (FILENAME = N'$($mdf.FullName)')"
+            if ($ldf) { $q += ", (FILENAME = N'$($ldf.FullName)') FOR ATTACH" } else { $q += " FOR ATTACH_REBUILD_LOG" }
+            Write-Host ("==== " + $d.Name + " mdf=" + $mdf.Length + " bytes")
+            sqlcmd -S $s -b -Q $q
+            Write-Host "---- table count"
+            sqlcmd -S $s -d $name -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.tables"
+            Write-Host "---- tables"
+            sqlcmd -S $s -d $name -W -s "|" -Q "SET NOCOUNT ON; SELECT t.name, SUM(p.rows) rows FROM sys.tables t JOIN sys.partitions p ON p.object_id=t.object_id AND p.index_id IN (0,1) GROUP BY t.name ORDER BY t.name"
+            Write-Host "---- procedures"
+            sqlcmd -S $s -d $name -h -1 -W -Q "SET NOCOUNT ON; SELECT name FROM sys.objects WHERE type='P' ORDER BY name"
+            Write-Host "---- shop or item related objects"
+            sqlcmd -S $s -d $name -W -s "|" -Q "SET NOCOUNT ON; SELECT type_desc, name FROM sys.objects WHERE (name LIKE '%SHOP%' OR name LIKE '%ITEM%' OR name LIKE '%GOODS%' OR name LIKE '%PRICE%') ORDER BY name"
+          }
+          Write-Host "==== BOTH DUMP DONE"
