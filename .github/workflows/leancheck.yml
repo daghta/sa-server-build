@@ -1,0 +1,58 @@
+name: leancheck
+
+on:
+  workflow_dispatch:
+
+jobs:
+  leancheck:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: client-src-v1
+      ASSET_NAME: clientsrc.zip
+    steps:
+      - name: Fetch client source subset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $a) { throw "asset $env:ASSET_NAME not found" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Get-Item $env:ASSET_NAME | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+
+      - name: Extract
+        shell: pwsh
+        run: |
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Get-ChildItem src | Select-Object Name | Format-Table | Out-String | Write-Host
+          Test-Path 'src\Game\ClientShellDLL\clientshellshared\PlayerLean.cpp'
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Compile the lean module against the real headers
+        shell: cmd
+        run: |
+          cd src
+          set INC=/I Game\ClientRes\shared /I Game\Shared /I Engine\SDK\Inc /I Libs\stdlith /I Libs\butemgr /I Libs\cryptmgr /I Libs\lith /I Libs\mfcstub /I Libs\ltguimgr /I Libs\regmgr /I Game\ClientShellDLL /I Game\ClientShellDLL\clientshellshared
+          echo == compiling PlayerLean.cpp
+          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS /D_AFXDLL=0 %INC% Game\ClientShellDLL\clientshellshared\PlayerLean.cpp
+          if errorlevel 1 (echo LEAN_COMPILE_FAILED) else (echo LEAN_COMPILE_OK)
+          if exist PlayerLean.obj (dir PlayerLean.obj)
+
+      - name: Compile the two touched files
+        shell: cmd
+        run: |
+          cd src
+          set INC=/I Game\ClientRes\shared /I Game\Shared /I Engine\SDK\Inc /I Libs\stdlith /I Libs\butemgr /I Libs\cryptmgr /I Libs\lith /I Libs\mfcstub /I Libs\ltguimgr /I Libs\regmgr /I Game\ClientShellDLL /I Game\ClientShellDLL\clientshellshared /I Game\ClientShellDLL\sa
+          echo == compiling GameClientShell.cpp
+          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS %INC% Game\ClientShellDLL\clientshellshared\GameClientShell.cpp 2>&1 | more
+          if errorlevel 1 (echo GCS_COMPILE_FAILED) else (echo GCS_COMPILE_OK)
+          echo == compiling PlayerMgr.cpp
+          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS %INC% Game\ClientShellDLL\clientshellshared\PlayerMgr.cpp 2>&1 | more
+          if errorlevel 1 (echo PMGR_COMPILE_FAILED) else (echo PMGR_COMPILE_OK)
+          exit 0
