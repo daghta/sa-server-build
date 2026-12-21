@@ -30,6 +30,16 @@ jobs:
           Get-ChildItem src | Select-Object Name
           Get-ChildItem src\*.sln | Select-Object Name
 
+      - name: Install ATL component
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          Write-Host "VS at $vs"
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+          Start-Process -FilePath $installer -ArgumentList "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.ATL --quiet --norestart --nocache" -Wait
+          Get-ChildItem "$vs\VC\Tools\MSVC" | Select-Object Name
+
       - name: Set up MSVC
         uses: ilammy/msvc-dev-cmd@v1
         with:
