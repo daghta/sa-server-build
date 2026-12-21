@@ -80,3 +80,19 @@ jobs:
           Write-Host "==== OBJECT COUNTS"
           sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT type_desc, COUNT(*) FROM sys.objects WHERE type IN ('U','P','V','FN','IF','TF','TR') GROUP BY type_desc"
           Write-Host "==== SCHEMA DUMP DONE"
+
+      - name: Dump the remaining core tables and objects
+        shell: pwsh
+        run: |
+          $s = "(localdb)\sa"
+          Write-Host "==== COLUMNS OF ACCOUNT, EQUIP, LEVEL, RANK, CASH AND ADMIN TABLES"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT t.name AS tbl, c.column_id, c.name AS col, ty.name AS type, c.max_length, c.is_nullable FROM sys.tables t JOIN sys.columns c ON c.object_id=t.object_id JOIN sys.types ty ON ty.user_type_id=c.user_type_id WHERE t.name IN ('MB_USR','GM_EQUIP','GM_LEVEL','GM_RANK','GM_RESULT','CM_BCD','CM_BCD_ITEM','CM_RESTWORD','MG_MENU','MG_GRP','MG_GRP_MBR','MG_GRP_ROLE','MG_ADMOR','RegistrationCode','ServerStatus','GM_CONN_LOG','GM_ROOM_LOG','GM_LEVEL_LOG','GM_MONEY_LOG') ORDER BY t.name, c.column_id"
+          Write-Host "==== STORED PROCEDURE NAMES"
+          sqlcmd -S $s -d sadb -W -h -1 -Q "SET NOCOUNT ON; SELECT name FROM sys.objects WHERE type='P' ORDER BY name"
+          Write-Host "==== VIEWS AND FUNCTIONS"
+          sqlcmd -S $s -d sadb -W -h -1 -Q "SET NOCOUNT ON; SELECT type_desc + ' ' + name FROM sys.objects WHERE type IN ('V','FN','IF','TF') ORDER BY name"
+          Write-Host "==== FOREIGN KEYS"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT fk.name, OBJECT_NAME(fk.parent_object_id) AS tbl, OBJECT_NAME(fk.referenced_object_id) AS ref_tbl FROM sys.foreign_keys fk"
+          Write-Host "==== INDEXES (non clustered unique / primary)"
+          sqlcmd -S $s -d sadb -W -s "|" -Q "SET NOCOUNT ON; SELECT OBJECT_NAME(i.object_id) AS tbl, i.name, i.type_desc, i.is_unique FROM sys.indexes i WHERE i.name IS NOT NULL ORDER BY tbl"
+          Write-Host "==== REMAINING DUMP DONE"
