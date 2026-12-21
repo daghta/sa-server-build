@@ -40,7 +40,7 @@ jobs:
           cd src
           set INC=/I Game\ClientRes\shared /I Game\Shared /I Engine\SDK\Inc /I Libs\stdlith /I Libs\butemgr /I Libs\cryptmgr /I Libs\lith /I Libs\mfcstub /I Libs\ltguimgr /I Libs\regmgr /I Game\ClientShellDLL /I Game\ClientShellDLL\clientshellshared
           echo == compiling PlayerLean.cpp
-          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS /D_AFXDLL=0 %INC% Game\ClientShellDLL\clientshellshared\PlayerLean.cpp
+          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS /D_AFXDLL=0 /D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE %INC% Game\ClientShellDLL\clientshellshared\PlayerLean.cpp
           if errorlevel 1 (echo LEAN_COMPILE_FAILED) else (echo LEAN_COMPILE_OK)
           if exist PlayerLean.obj (dir PlayerLean.obj)
 
@@ -50,9 +50,9 @@ jobs:
           cd src
           set INC=/I Game\ClientRes\shared /I Game\Shared /I Engine\SDK\Inc /I Libs\stdlith /I Libs\butemgr /I Libs\cryptmgr /I Libs\lith /I Libs\mfcstub /I Libs\ltguimgr /I Libs\regmgr /I Game\ClientShellDLL /I Game\ClientShellDLL\clientshellshared /I Game\ClientShellDLL\sa
           echo == compiling GameClientShell.cpp
-          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS %INC% Game\ClientShellDLL\clientshellshared\GameClientShell.cpp 2>&1 | more
+          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS /D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE %INC% Game\ClientShellDLL\clientshellshared\GameClientShell.cpp 2>&1 | more
           if errorlevel 1 (echo GCS_COMPILE_FAILED) else (echo GCS_COMPILE_OK)
           echo == compiling PlayerMgr.cpp
-          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS %INC% Game\ClientShellDLL\clientshellshared\PlayerMgr.cpp 2>&1 | more
+          cl /nologo /c /EHsc /MT /DWIN32 /D_WINDOWS /D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE %INC% Game\ClientShellDLL\clientshellshared\PlayerMgr.cpp 2>&1 | more
           if errorlevel 1 (echo PMGR_COMPILE_FAILED) else (echo PMGR_COMPILE_OK)
           exit 0
