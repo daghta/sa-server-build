@@ -1,0 +1,133 @@
+name: smoke4
+
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke4:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+    steps:
+      - name: Fetch source
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $a) { throw "asset $env:ASSET_NAME not found" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Get-Item $env:ASSET_NAME | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+
+      - name: Extract
+        shell: pwsh
+        run: |
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Get-ChildItem src | Select-Object Name | Format-Table | Out-String | Write-Host
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build server
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+          msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal
+          if not exist src\Built\Release\GameServer\GameServer.exe exit /b 1
+
+      - name: LocalDB pipe and empty database
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          sqllocaldb start MSSQLLocalDB | Out-Host
+          $srv = '(localdb)\MSSQLLocalDB'
+          $raw = & sqlcmd -S $srv -E -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ServerName') AS varchar(200))"
+          $name = ($raw | Where-Object { $_ -and $_.Trim() -ne '' } | Select-Object -First 1).Trim()
+          Write-Host "servername=$name"
+          $inst = ($name -split '\\')[-1]
+          $ds = "np:\\.\pipe\$inst\tsql\query"
+          Write-Host "datasource=$ds"
+          & sqlcmd -S $srv -E -Q "IF DB_ID('LOW_DB') IS NULL CREATE DATABASE LOW_DB" | Out-Host
+          & sqlcmd -S $srv -E -Q "SELECT name, state_desc FROM sys.databases" | Out-Host
+          & sqlcmd -S $srv -E -d LOW_DB -Q "SELECT DB_NAME() AS db, COUNT(*) AS tables FROM sys.tables" | Out-Host
+          "DB_DS=$ds" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Write Config.ini
+        shell: pwsh
+        run: |
+          $ds = $env:DB_DS
+          Write-Host "DB_DS=$ds"
+          $dir = 'src\Built\Release\GameServer'
+          Write-Host "== runtime files shipped with the build"
+          Get-ChildItem $dir -File | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+          $lines = @(
+            '[SERVER]',
+            'IP = 127.0.0.1',
+            'Port = 13000',
+            'DB_ConnCount = 1',
+            "DB_Conn = Provider='sqloledb';Data Source='$ds';Initial Catalog='LOW_DB';Integrated Security=SSPI",
+            'GamehiLogin = 1',
+            'NetmarbleLogin = 1',
+            'RankTick = 1000',
+            'ChannelCount = 1',
+            'ChannelMaxUser00 = 100',
+            'RECORD_FAIL_PATH = .\RecordFail\',
+            'CHATTING_PATH = .\Chatting\'
+          )
+          Set-Content -Path (Join-Path $dir 'Config.ini') -Value $lines -Encoding ascii
+          Get-Content (Join-Path $dir 'Config.ini') | Write-Host
+
+      - name: Run GameServer and capture first failure
+        shell: pwsh
+        run: |
+          $dir = Resolve-Path 'src\Built\Release\GameServer'
+          $out = Join-Path $dir 'stdout.txt'
+          $err = Join-Path $dir 'stderr.txt'
+          $start = Get-Date
+          $p = Start-Process -FilePath (Join-Path $dir 'GameServer.exe') -WorkingDirectory $dir -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+          $listened = $false
+          for ($i = 0; $i -lt 12; $i++) {
+            Start-Sleep -Seconds 5
+            if ($p.HasExited) { Write-Host ("process exited after {0:N1} s" -f (New-TimeSpan -Start $start).TotalSeconds); break }
+            $c = Get-NetTCPConnection -LocalPort 13000 -ErrorAction SilentlyContinue
+            if ($c) { $listened = $true; Write-Host ("LISTENING_ON_13000 after {0:N1} s" -f (New-TimeSpan -Start $start).TotalSeconds); $c | Select-Object LocalAddress,LocalPort,State,OwningProcess | Format-Table | Out-String | Write-Host }
+          }
+          if ($listened) { Write-Host "RESULT_LISTENED_ON_13000" } else { Write-Host "RESULT_NEVER_LISTENED_ON_13000" }
+          Write-Host "== stdout"
+          if (Test-Path $out) { Get-Content $out -Raw | Write-Host } else { Write-Host "(no stdout)" }
+          Write-Host "== stderr"
+          if (Test-Path $err) { Get-Content $err -Raw | Write-Host } else { Write-Host "(no stderr)" }
+          if (-not $p.HasExited) { Write-Host "STILL_RUNNING_AFTER_60S"; Stop-Process -Id $p.Id -Force }
+          else {
+            $code = [int64]$p.ExitCode
+            $hex = if ($code -lt 0) { '0x' + ([uint32]($code + 4294967296)).ToString('X8') } else { '0x' + ([uint32]$code).ToString('X8') }
+            Write-Host ("EXITED_WITH_CODE={0} hex={1}" -f $code, $hex)
+          }
+          Write-Host "== every file the server wrote"
+          Get-ChildItem $dir -Recurse -File | Where-Object { $_.LastWriteTime -gt $start } | Select-Object FullName,Length | Format-Table | Out-String | Write-Host
+          Write-Host "== windows application errors"
+          $since = (Get-Date).AddMinutes(-5)
+          Get-WinEvent -FilterHashtable @{ LogName='Application'; StartTime=$since } -ErrorAction SilentlyContinue |
+            Select-Object -First 6 TimeCreated,ProviderName,Id,LevelDisplayName,Message | Format-List | Out-String | Write-Host
+          exit 0
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke4-logs
+          path: |
+            src/Built/Release/GameServer/*.txt
+            src/Built/Release/GameServer/*.log
+            src/Built/Release/GameServer/*.bak
+            src/Built/Release/GameServer/Log/*
+          if-no-files-found: warn
