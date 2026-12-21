@@ -47,9 +47,16 @@ jobs:
         shell: cmd
         run: msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal
 
-      - name: List built output
+      - name: Assert GameServer.exe
         shell: cmd
-        run: dir /s /b src\Built\Release
+        run: |
+          if not exist src\Built\Release\GameServer\GameServer.exe (
+            echo GAMESERVER_EXE_MISSING
+            dir /s /b src\Built\Release
+            exit /b 1
+          )
+          echo GAMESERVER_EXE_PRESENT
+          dir src\Built\Release\GameServer\GameServer.exe
 
       - name: Upload built server
         uses: actions/upload-artifact@v4
