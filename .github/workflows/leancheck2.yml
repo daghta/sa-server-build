@@ -21,8 +21,9 @@ jobs:
         run: |
           $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
           $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
-          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
-          if (-not $a) { throw "asset $env:ASSET_NAME not found" }
+          $a = $rel.assets | Where-Object { $_.name -like 'clientsrc*.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+          if (-not $a) { throw "no clientsrc*.zip asset on $env:ASSET_TAG" }
+          Write-Host ("using asset {0} size={1} digest={2} updated={3}" -f $a.name, $a.size, $a.digest, $a.updated_at)
           Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
           Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
           Test-Path 'src\Game\ClientShellDLL\clientshellshared\PlayerLean.cpp'
