@@ -12,7 +12,7 @@ jobs:
     env:
       ASSET_TAG: client-src-v1
       ASSET_NAME: clientsrc.zip
-      DX8_URL: https://archive.org/download/dx81sdk_full/DX81SDK_FULL.exe
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
     steps:
       - name: Fetch client source subset
         shell: pwsh
