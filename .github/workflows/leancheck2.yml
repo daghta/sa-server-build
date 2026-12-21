@@ -10,8 +10,8 @@ jobs:
   leancheck2:
     runs-on: windows-2022
     env:
-      ASSET_TAG: client-src-v1
-      ASSET_NAME: clientsrc.zip
+      ASSET_TAG: client-src-v2
+      ASSET_NAME: clientsrc2.zip
       DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
     steps:
       - name: Fetch client source subset
