@@ -1,0 +1,171 @@
+name: smoke
+
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+      DB_TAG: db-v1
+      DB_NAME: lowdb.2.zip
+    steps:
+      - name: Fetch source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $asset = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $asset) { throw "asset $env:ASSET_NAME not found" }
+          Invoke-WebRequest -Uri $asset.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          $rel2 = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:DB_TAG" -Headers $h
+          $asset2 = $rel2.assets | Where-Object { $_.name -eq $env:DB_NAME }
+          if (-not $asset2) { throw "asset $env:DB_NAME not found" }
+          Invoke-WebRequest -Uri $asset2.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:DB_NAME
+          Get-ChildItem *.zip | Select-Object Name,Length
+
+      - name: Extract
+        shell: pwsh
+        run: |
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Expand-Archive -Path $env:DB_NAME -DestinationPath db -Force
+          Get-ChildItem db | Select-Object Name
+          Get-ChildItem db\Data | Select-Object Name
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build CPSSO stub and server
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+          msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal
+          if not exist src\Built\Release\GameServer\GameServer.exe exit /b 1
+
+      - name: Probe SQL Server
+        shell: pwsh
+        run: |
+          Write-Host "== services"
+          Get-Service | Where-Object { $_.Name -like 'MSSQL*' -or $_.Name -like 'SQL*' } | Select-Object Name,Status | Format-Table | Out-String | Write-Host
+          Write-Host "== installed instances (registry)"
+          $k = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL'
+          if (Test-Path $k) { (Get-ItemProperty $k) | Format-List | Out-String | Write-Host } else { Write-Host "no Instance Names key" }
+          Write-Host "== localdb"
+          if (Get-Command sqllocaldb -ErrorAction SilentlyContinue) { sqllocaldb info } else { Write-Host "no sqllocaldb" }
+          Write-Host "== sqlcmd"
+          if (Get-Command sqlcmd -ErrorAction SilentlyContinue) { sqlcmd -? | Select-Object -First 3 } else { Write-Host "no sqlcmd on PATH" }
+
+      - name: Attach database and configure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $sqlcmd = (Get-Command sqlcmd -ErrorAction SilentlyContinue)
+          if (-not $sqlcmd) {
+            $cand = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter sqlcmd.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($cand) { $sqlcmd = $cand.FullName }
+          }
+          Write-Host "sqlcmd: $sqlcmd"
+          $inst = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue)
+          $name = $null
+          if ($inst) { $name = ($inst.PSObject.Properties | Where-Object { $_.Name -notin @('PSPath','PSParentPath','PSChildName','PSDrive','PSProvider') } | Select-Object -First 1).Name }
+          Write-Host "instance: $name"
+          if (-not $name) { Write-Host "NO_SQL_INSTANCE_FOUND"; exit 0 }
+          $svc = if ($name -eq 'MSSQLSERVER') { 'MSSQLSERVER' } else { "MSSQL`$$name" }
+          Write-Host "service: $svc"
+          Start-Service $svc -ErrorAction Continue
+          Start-Sleep -Seconds 5
+          $server = if ($name -eq 'MSSQLSERVER') { 'localhost' } else { "localhost\$name" }
+          Write-Host "== attach databases"
+          function Attach-Db($dbname, $mdf) {
+            $prefix = ($mdf.BaseName -split '_')[0]
+            $on = @("(FILENAME='$($mdf.FullName)')")
+            Get-ChildItem 'db\Data\*.NDF' | Where-Object { $_.Name -like "$prefix*" } | ForEach-Object { $on += "(FILENAME='$($_.FullName)')" }
+            $logName = if ($dbname -eq 'LOW_DB') { 'LOW_DB_Log.LDF' } else { 'SALOGDB_Log.LDF' }
+            $log = Join-Path 'db\Data' $logName
+            if (Test-Path $log) { $on += "(FILENAME='$((Resolve-Path $log).Path)')" }
+            $q = "CREATE DATABASE $dbname ON " + ($on -join ',') + " FOR ATTACH"
+            Write-Host "== attach $dbname"
+            Write-Host $q
+            & $sqlcmd -S $server -E -Q $q 2>&1 | Write-Host
+          }
+          Attach-Db 'LOW_DB' (Get-ChildItem 'db\Data\lowdb_Data0.MDF' | Select-Object -First 1)
+          Attach-Db 'SALOGDB' (Get-ChildItem 'db\Data\SALOGDB_Data0_Data.MDF' | Select-Object -First 1)
+          & $sqlcmd -S $server -E -Q "SELECT name, state_desc FROM sys.databases" 2>&1 | Write-Host
+          Write-Host "== tables"
+          & $sqlcmd -S $server -E -d LOW_DB -Q "SELECT TOP 5 name FROM sys.tables ORDER BY name" 2>&1 | Write-Host
+          Write-Host "== mixed mode + sa"
+          Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$name\MSSQLServer" -Name LoginMode -Value 2 -ErrorAction Continue
+          Restart-Service $svc -Force -ErrorAction Continue
+          Start-Sleep -Seconds 8
+          & $sqlcmd -S $server -E -Q "ALTER LOGIN sa ENABLE; ALTER LOGIN sa WITH PASSWORD='SaSmoke!2026'" 2>&1 | Write-Host
+          "SERVER=$server" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Write Config.ini
+        shell: pwsh
+        run: |
+          $server = $env:SERVER
+          if (-not $server) { Write-Host "NO_SERVER_VARIABLE_USING_LOCALHOST"; $server = 'localhost' }
+          $lines = @(
+            '[SERVER]',
+            'IP = 127.0.0.1',
+            'Port = 13000',
+            'DB_ConnCount = 1',
+            "DB_Conn = Provider='sqloledb';Data Source='$server';Initial Catalog='LOW_DB';User Id = 'sa';Password = 'SaSmoke!2026'",
+            'GamehiLogin = 1',
+            'NetmarbleLogin = 1',
+            'RankTick = 1000',
+            'ChannelCount = 1',
+            'ChannelMaxUser00 = 100',
+            'RECORD_FAIL_PATH = .\RecordFail\',
+            'CHATTING_PATH = .\Chatting\'
+          )
+          Set-Content -Path 'src\Built\Release\GameServer\Config.ini' -Value $lines -Encoding ascii
+          Copy-Item 'db\Table.ini' 'src\Built\Release\GameServer\Table.ini' -Force
+          New-Item -ItemType Directory -Force -Path 'src\Built\Release\GameServer\RecordFail' | Out-Null
+          New-Item -ItemType Directory -Force -Path 'src\Built\Release\GameServer\Chatting' | Out-Null
+          Get-Content 'src\Built\Release\GameServer\Config.ini'
+
+      - name: Run GameServer for 30 seconds
+        shell: pwsh
+        run: |
+          $dir = Resolve-Path 'src\Built\Release\GameServer'
+          Write-Host "workdir $dir"
+          $out = Join-Path $dir 'stdout.txt'
+          $err = Join-Path $dir 'stderr.txt'
+          $p = Start-Process -FilePath (Join-Path $dir 'GameServer.exe') -WorkingDirectory $dir -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+          Start-Sleep -Seconds 30
+          Write-Host "== listening sockets on 13000"
+          Get-NetTCPConnection -LocalPort 13000 -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,State,OwningProcess | Format-Table | Out-String | Write-Host
+          Write-Host "== process"
+          Get-Process -Id $p.Id -ErrorAction SilentlyContinue | Select-Object Id,ProcessName,WorkingSet,StartTime | Format-Table | Out-String | Write-Host
+          if (-not $p.HasExited) { Write-Host "STILL_RUNNING_AFTER_30S"; Stop-Process -Id $p.Id -Force } else { Write-Host "EXITED_WITH_CODE=$($p.ExitCode)" }
+          Write-Host "== stdout"
+          if (Test-Path $out) { Get-Content $out -Raw | Write-Host } else { Write-Host "(no stdout file)" }
+          Write-Host "== stderr"
+          if (Test-Path $err) { Get-Content $err -Raw | Write-Host } else { Write-Host "(no stderr file)" }
+          Write-Host "== files created in workdir"
+          Get-ChildItem $dir | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host
+          foreach ($f in @('Event.txt','error.log','SuddenAttack_Server.txt','error.bak')) {
+            $p2 = Join-Path $dir $f
+            if (Test-Path $p2) { Write-Host "== $f (first 40 lines)"; Get-Content $p2 -TotalCount 40 | Write-Host }
+          }
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-logs
+          path: |
+            src/Built/Release/GameServer/*.txt
+            src/Built/Release/GameServer/*.log
+            src/Built/Release/GameServer/*.bak
+          if-no-files-found: warn
