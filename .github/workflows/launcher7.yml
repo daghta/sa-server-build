@@ -1,0 +1,106 @@
+name: launcher
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile the launcher
+        shell: pwsh
+        run: |
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (-not (Test-Path $csc)) { $csc = "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe" }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          & $csc /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /out:out\SA-Launcher.exe /reference:System.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Data.dll launcher\SA-Launcher3.cs
+          if ($LASTEXITCODE -ne 0) { throw ("compile failed rc=" + $LASTEXITCODE) }
+          $f = Get-Item out\SA-Launcher.exe
+          "SIZE=" + $f.Length
+          "SHA=" + (Get-FileHash out\SA-Launcher.exe -Algorithm SHA256).Hash
+
+      - name: Window shot, initial state
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath out\SA-Launcher.exe -ArgumentList '/shot','out\shot1.png' -PassThru
+          $null = $p.WaitForExit(60000)
+          if (Test-Path out\shot1.png) { "SHOT1=" + (Get-Item out\shot1.png).Length } else { "SHOT1=missing" }
+
+      - name: Window shot, error state
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath out\SA-Launcher.exe -ArgumentList '/shoterror','out\shot2.png' -PassThru
+          $null = $p.WaitForExit(60000)
+          if (Test-Path out\shot2.png) { "SHOT2=" + (Get-Item out\shot2.png).Length } else { "SHOT2=missing" }
+
+      - name: Stage a real pack with the actual schema and a stub server
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Force -Path out\db, out\server | Out-Null
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/db-schema" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq 'schema.sql' } | Select-Object -First 1
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'out\db\schema.sql'
+          $txt = Get-Content 'out\db\schema.sql' -Raw
+          $txt = [regex]::Replace($txt, '(INDEX \[[^\]]+\]\s*)ON \[(MB_USR|GM_TRN0|GM_MST1|GM_MST0|CM_MST0_IX|CM_MST0|MB_MST0)\]', '$1ON @@T_$2@@')
+          $txt = [regex]::Replace($txt, 'ON \[(MB_USR|GM_TRN0|GM_MST1|GM_MST0|CM_MST0_IX|CM_MST0|MB_MST0)\]', 'ON [PRIMARY]')
+          $txt = [regex]::Replace($txt, '@@T_([A-Za-z0-9_]+)@@', '[$1]')
+          $out = New-Object System.Collections.Generic.List[string]
+          foreach ($ln in ($txt -split "`r?`n")) {
+            if ($ln -match '^\s*CREATE\s+(VIEW|PROCEDURE|PROC|FUNCTION|TRIGGER)\b') { $out.Add('GO') }
+            $out.Add($ln)
+          }
+          $txt = ($out -join "`r`n")
+          Set-Content -Path 'out\db\schema.sql' -Value $txt -NoNewline -Encoding UTF8
+          "schema bytes=" + (Get-Item 'out\db\schema.sql').Length
+          Set-Content -Path out\server\GameServerDebug.exe -Value "stub" -Encoding ASCII
+          Set-Content -Path out\server\Config.ini -Value "DB_Conn Provider='sqloledb' Data Source='(local)' Catalog='LOW_DB'" -Encoding ASCII
+          "staged"
+
+      - name: Run the pipeline on this machine
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath out\SA-Launcher.exe -ArgumentList '/run' -PassThru
+          $null = $p.WaitForExit(300000)
+          "RUNEXIT=" + $p.ExitCode
+          if (Test-Path out\launcher.log) { Get-Content out\launcher.log } else { "no launcher.log" }
+          Get-Process GameServerDebug -ErrorAction SilentlyContinue | Stop-Process -Force
+          "sqlinstalled=" + ((Get-Service -Name 'MSSQL*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name) -join ',')
+
+      - name: Write artifacts as text
+        shell: pwsh
+        run: |
+          function Emit($src, $dst) {
+            if (-not (Test-Path $src)) { "missing " + $src; return }
+            $b = [System.IO.File]::ReadAllBytes($src)
+            $ms = New-Object System.IO.MemoryStream
+            $gz = New-Object System.IO.Compression.GZipStream($ms, [System.IO.Compression.CompressionLevel]::Optimal)
+            $gz.Write($b, 0, $b.Length); $gz.Close()
+            $b64 = [Convert]::ToBase64String($ms.ToArray())
+            $lines = New-Object System.Collections.Generic.List[string]
+            for ($i = 0; $i -lt $b64.Length; $i += 100) {
+              $lines.Add($b64.Substring($i, [Math]::Min(100, $b64.Length - $i)))
+            }
+            Set-Content -Path $dst -Value $lines -Encoding ASCII
+            $dst + " b64=" + $b64.Length
+          }
+          Emit 'out\SA-Launcher.exe' 'tools\launcher.b64'
+          Emit 'out\shot1.png' 'tools\shot1.b64'
+          Emit 'out\shot2.png' 'tools\shot2.b64'
+          if (Test-Path out\launcher.log) { Copy-Item out\launcher.log tools\launcher-run.log }
+
+      - name: Commit the artifacts
+        shell: pwsh
+        run: |
+          git config user.email "actions@users.noreply.github.com"
+          git config user.name "actions"
+          git add tools/launcher.b64 tools/shot1.b64 tools/shot2.b64
+          if (Test-Path tools\launcher-run.log) { git add tools/launcher-run.log }
+          git commit -m "launcher build artifacts" || echo "nothing to commit"
+          git push
