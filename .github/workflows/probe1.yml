@@ -1,0 +1,76 @@
+name: probe1
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+    steps:
+      - name: fetch and extract server source
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $asset = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $asset) { throw "no asset" }
+          Invoke-WebRequest -Uri $asset.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Write-Host ("zip bytes=" + (Get-Item $env:ASSET_NAME).Length)
+
+      - name: write dumps
+        shell: pwsh
+        run: |
+          $o = New-Object System.Collections.Generic.List[string]
+          function Sec($t) { $o.Add(""); $o.Add("###### " + $t) }
+          Sec "TOP LEVEL"
+          Get-ChildItem src | ForEach-Object { $o.Add($_.Name) }
+          Sec "SERVER.SLN"
+          if (Test-Path src\Server.sln) { Get-Content src\Server.sln | ForEach-Object { $o.Add($_) } } else { $o.Add("MISSING") }
+          Sec "VCPROJ LIST"
+          Get-ChildItem src -Recurse -Filter *.vcxproj -ErrorAction SilentlyContinue | ForEach-Object { $o.Add($_.FullName.Replace((Get-Location).Path + "\src\", "")) }
+          Sec "VCPROJ CLCOMPILE ITEMS"
+          Get-ChildItem src -Recurse -Filter *.vcxproj -ErrorAction SilentlyContinue | ForEach-Object {
+            $p = $_.FullName.Replace((Get-Location).Path + "\src\", "")
+            $x = [xml](Get-Content $_.FullName)
+            $o.Add("--- " + $p)
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include) { $o.Add("  " + $c.Include) } } }
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClInclude) { if ($c.Include) { $o.Add("  H " + $c.Include) } } }
+          }
+          Sec "SHOP / ITEM PACKET REFS IN SERVER SOURCE"
+          Get-ChildItem src -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+            $m = Select-String -Path $_.FullName -Pattern 'CN_EnterShop|SN_Shop|s_nItemCode|ShopItemList' -SimpleMatch:$false -ErrorAction SilentlyContinue
+            foreach ($x in $m) { $o.Add($_.FullName.Replace((Get-Location).Path + "\src\", "") + ":" + $x.LineNumber + ": " + $x.Line.Trim()) }
+          }
+          Sec "LIB_PACKET PRESENT?"
+          $o.Add("Item.h exists: " + (Test-Path src\Game\ClientShellDLL\Lib_Packet\Service\Item.h))
+          Get-ChildItem src -Recurse -Filter Item.h -ErrorAction SilentlyContinue | ForEach-Object { $o.Add($_.FullName.Replace((Get-Location).Path + "\src\", "")) }
+          Sec "WEAPONS.TXT PRESENT?"
+          Get-ChildItem src -Recurse -Filter WEAPONS.TXT -ErrorAction SilentlyContinue | ForEach-Object { $o.Add($_.FullName.Replace((Get-Location).Path + "\src\", "") + " " + $_.Length) }
+          Sec "GAMESERVER MAIN"
+          Get-ChildItem src -Recurse -Filter GameServer.cpp -ErrorAction SilentlyContinue | ForEach-Object { $o.Add("--- " + $_.FullName); Get-Content $_.FullName -TotalCount 60 | ForEach-Object { $o.Add($_) } }
+          Sec "WHO DISPATCHES PACKETS (files mentioning GetCommand)"
+          Get-ChildItem src -Recurse -Include *.cpp,*.h -ErrorAction SilentlyContinue | ForEach-Object {
+            $m = Select-String -Path $_.FullName -Pattern 'GetCommand\(\)' -ErrorAction SilentlyContinue
+            if ($m) { $o.Add($_.FullName.Replace((Get-Location).Path + "\src\", "") + " hits=" + $m.Count) }
+          }
+          Set-Content -Path probe1.txt -Value ($o -join "`r`n") -Encoding UTF8
+          Write-Host ("probe1.txt bytes=" + (Get-Item probe1.txt).Length + " lines=" + $o.Count)
+
+      - name: commit probe1.txt
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes('probe1.txt'))
+          $path = 'tools/probe1.txt'
+          $body = @{ message = 'tools: probe1 server layout dump'; content = $b64 } | ConvertTo-Json
+          try { $cur = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/$path" -Headers $h; $body.sha = $cur.sha; $body = $body | ConvertTo-Json } catch { }
+          Invoke-RestMethod -Method Put -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/$path" -Headers $h -Body $body -ContentType 'application/json' | Out-Null
+          Write-Host "committed"
