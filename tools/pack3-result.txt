@@ -1,0 +1,23 @@
+artifact=sa-shop-update bytes=1350275 expired=False
+download_url=https://api.github.com/repos/daghta/sa-server-build/actions/artifacts/17559175439/zip
+outer_zip_bytes=1350275
+entry=sa-shop-update.zip bytes=1351800
+zip_bytes=1351800
+zip_sha256=43E7C79D2408CC2B46A7EA32B5E1B94A971EFC726C8ECE48025914160DEFCA91
+payload=CShell.dll bytes=2761216
+payload=GameServerDebug.exe bytes=519680
+payload=README-AR.txt bytes=1216
+payload=Shop.ini bytes=2860
+--- README-AR.txt (first 12 lines) ---
+تحديث الشوب - ٢٢ ديسمبر ٢٠٢٦
+
+الفولدر اللي عندك: انسخ الملفات دي مكانها بالظبط
+  CShell.dll          -> client\Game\CShell.dll      (يستبدل القديم)
+  GameServerDebug.exe -> server\GameServerDebug.exe  (يستبدل القديم)
+  Shop.ini            -> server\Shop.ini              (ملف جديد جانب السيرفر)
+
+إيه اللي اتغير: السيرفر بقى يبعت ليستة الشوب، والكلاينت بقى يعرضها
+بدل ما كان بيحط أسعار تجريبية. الأسعار والمدد كلها في Shop.ini -
+عدّل فيه وشغّل السيرفر تاني وهتلاقي الشوب اتغير من غير أي كود.
+
+مهم: الفولدر اللي عندك عمره ما اتجرب من أول لآخره - مفيش تشغيل
