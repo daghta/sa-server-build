@@ -1,0 +1,589 @@
+
+###### TOP LEVEL
+CasualServerLib
+Dispatcher
+GameServer
+Jolyo
+NetmarbleLib
+Share
+System
+Macro.h
+Server.props
+Server.sln
+stdafx.cpp
+stdafx.h
+System.h
+
+###### SERVER.SLN
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 16
+VisualStudioVersion = 16.0.34601.136
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GameServer", "GameServer\GameServer.vcxproj", "{DC876388-0592-4FB1-9C1D-DAC29B919DE1}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CasualServerLib", "CasualServerLib\CasualServerLib.vcxproj", "{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Dispatcher", "Dispatcher\Dispatcher.vcxproj", "{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Packet", "Share\Packet\Packet.vcxproj", "{FFE755EF-1660-4AB9-9316-EC9C7282B483}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "LogicObject", "Share\LogicObject\LogicObject.vcxproj", "{5044C0FF-C3AE-4D48-B508-AE424A91301B}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "System", "System\System.vcxproj", "{B513496F-BF3F-4D68-B0D3-0D02904B9E55}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{00BEAC09-338D-47A7-B8A4-A7C460D2ECC6}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x86 = Debug|x86
+		DebugClient|x86 = DebugClient|x86
+		DebugManager|x86 = DebugManager|x86
+		DevDebug|x86 = DevDebug|x86
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.Debug|x86.ActiveCfg = Debug|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.Debug|x86.Build.0 = Debug|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.DebugClient|x86.ActiveCfg = Debug|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.DebugClient|x86.Build.0 = Debug|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.DebugManager|x86.ActiveCfg = Debug|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.DebugManager|x86.Build.0 = Debug|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.DevDebug|x86.ActiveCfg = DevDebug|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.DevDebug|x86.Build.0 = DevDebug|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.Release|x86.ActiveCfg = Release|Win32
+		{DC876388-0592-4FB1-9C1D-DAC29B919DE1}.Release|x86.Build.0 = Release|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.Debug|x86.ActiveCfg = Debug|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.Debug|x86.Build.0 = Debug|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.DebugClient|x86.ActiveCfg = Debug|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.DebugClient|x86.Build.0 = Debug|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.DebugManager|x86.ActiveCfg = Debug|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.DebugManager|x86.Build.0 = Debug|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.DevDebug|x86.ActiveCfg = DevDebug|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.DevDebug|x86.Build.0 = DevDebug|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.Release|x86.ActiveCfg = Release|Win32
+		{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}.Release|x86.Build.0 = Release|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.Debug|x86.ActiveCfg = Debug|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.Debug|x86.Build.0 = Debug|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.DebugClient|x86.ActiveCfg = Debug|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.DebugClient|x86.Build.0 = Debug|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.DebugManager|x86.ActiveCfg = Debug|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.DebugManager|x86.Build.0 = Debug|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.DevDebug|x86.ActiveCfg = DevDebug|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.DevDebug|x86.Build.0 = DevDebug|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.Release|x86.ActiveCfg = Release|Win32
+		{122D8CC3-BBCE-4250-AC3A-BB40A9E3237D}.Release|x86.Build.0 = Release|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.Debug|x86.ActiveCfg = Debug|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.Debug|x86.Build.0 = Debug|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.DebugClient|x86.ActiveCfg = DebugClient|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.DebugClient|x86.Build.0 = DebugClient|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.DebugManager|x86.ActiveCfg = DebugManager|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.DebugManager|x86.Build.0 = DebugManager|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.DevDebug|x86.ActiveCfg = DevDebug|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.DevDebug|x86.Build.0 = DevDebug|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.Release|x86.ActiveCfg = Release|Win32
+		{FFE755EF-1660-4AB9-9316-EC9C7282B483}.Release|x86.Build.0 = Release|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.Debug|x86.ActiveCfg = Debug|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.Debug|x86.Build.0 = Debug|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.DebugClient|x86.ActiveCfg = DebugClient|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.DebugClient|x86.Build.0 = DebugClient|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.DebugManager|x86.ActiveCfg = DebugManager|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.DebugManager|x86.Build.0 = DebugManager|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.DevDebug|x86.ActiveCfg = DevDebug|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.DevDebug|x86.Build.0 = DevDebug|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.Release|x86.ActiveCfg = Release|Win32
+		{5044C0FF-C3AE-4D48-B508-AE424A91301B}.Release|x86.Build.0 = Release|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.Debug|x86.ActiveCfg = Debug|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.Debug|x86.Build.0 = Debug|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.DebugClient|x86.ActiveCfg = Debug|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.DebugClient|x86.Build.0 = Debug|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.DebugManager|x86.ActiveCfg = Debug|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.DebugManager|x86.Build.0 = Debug|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.DevDebug|x86.ActiveCfg = DevDebug|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.DevDebug|x86.Build.0 = DevDebug|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.Release|x86.ActiveCfg = Release|Win32
+		{B513496F-BF3F-4D68-B0D3-0D02904B9E55}.Release|x86.Build.0 = Release|Win32
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {A4648D14-1022-448D-A892-C65C8F231194}
+	EndGlobalSection
+EndGlobal
+
+###### VCPROJ LIST
+CasualServerLib\CasualServerLib.vcxproj
+Dispatcher\Dispatcher.vcxproj
+GameServer\GameServer.vcxproj
+Share\LogicObject\LogicObject.vcxproj
+Share\Packet\Packet.vcxproj
+System\System.vcxproj
+
+###### VCPROJ CLCOMPILE ITEMS
+--- CasualServerLib\CasualServerLib.vcxproj
+  ..\Jolyo\CasualGame\Channel.cpp
+  ..\Jolyo\CasualGame\Des.cpp
+  ..\Jolyo\CasualGame\NJeanGate.cpp
+  ..\Jolyo\CasualGame\Room.cpp
+  ..\Jolyo\CasualGame\User.cpp
+  ..\Jolyo\CasualGame\UserMap.cpp
+  ..\Jolyo\Common\Log.cpp
+  ..\Jolyo\NJean\Application\Peer.cpp
+  ..\Jolyo\NJean\Io\AsyncIOCP.cpp
+  ..\Jolyo\NJean\Io\Iocp.cpp
+  ..\Jolyo\NJean\Network\CommSocket.cpp
+  ..\Jolyo\NJean\Network\ListenSocket.cpp
+  ..\Jolyo\NJean\Network\OverlappedCommSocket.cpp
+  ..\Jolyo\NJean\Network\OverlappedListenSocket.cpp
+  ..\Jolyo\NJean\Network\TcpAsyncSelect.cpp
+  ..\Jolyo\NJean\Network\TcpIocp.cpp
+  ..\Jolyo\NJean\Query\AsyncInet.cpp
+  ..\Jolyo\NJean\Query\SyncInet.cpp
+  ..\Jolyo\NJean\Session\HttpResponser.cpp
+  ..\Jolyo\NJean\Session\KillTimerMap.cpp
+  ..\Jolyo\NJean\Session\Message.cpp
+  ..\Jolyo\NJean\Session\MessageQueue.cpp
+  ..\Jolyo\NJean\Session\PacketAssembler.cpp
+  ..\Jolyo\NJean\Session\PacketBuffer.cpp
+  ..\Jolyo\NJean\Session\PacketMessage.cpp
+  ..\Jolyo\NJean\Session\QueryBuffer.cpp
+  ..\Jolyo\NJean\Session\QueryMessage.cpp
+  ..\Jolyo\NJean\Session\Responser.cpp
+  ..\Jolyo\NJean\Session\SendPacket.cpp
+  ..\Jolyo\NJean\Session\SessionGate.cpp
+  ..\Jolyo\NJean\Session\SessionManager.cpp
+  ..\Jolyo\NJean\Session\SignalMessage.cpp
+  ..\Jolyo\NJean\Session\SignalQueue.cpp
+  ..\Jolyo\NJean\Session\Timer.cpp
+  stdafx.cpp
+  H ..\Jolyo\CasualGame\CasualCommon.h
+  H ..\Jolyo\CasualGame\CasualPacket.h
+  H ..\Jolyo\CasualGame\Channel.h
+  H ..\Jolyo\CasualGame\Des.h
+  H ..\Jolyo\CasualGame\NJeanGate.h
+  H ..\Jolyo\CasualGame\Pocket.h
+  H ..\Jolyo\CasualGame\Room.h
+  H ..\Jolyo\CasualGame\User.h
+  H ..\Jolyo\CasualGame\UserMap.h
+  H ..\Jolyo\Common\Error.h
+  H ..\Jolyo\Common\HttpError.h
+  H ..\Jolyo\Common\Log.h
+  H ..\Jolyo\DataStructure\InnerManager.h
+  H ..\Jolyo\DataStructure\InnerObject.h
+  H ..\Jolyo\DataStructure\List.h
+  H ..\Jolyo\DataStructure\ListEx.h
+  H ..\Jolyo\DataStructure\MemoryPool.h
+  H ..\Jolyo\DataStructure\MemoryPoolSafty.h
+  H ..\Jolyo\NJean\Application\Packet.h
+  H ..\Jolyo\NJean\Application\Peer.h
+  H ..\Jolyo\NJean\Io\AsyncIOCP.h
+  H ..\Jolyo\NJean\Io\Iocp.h
+  H ..\Jolyo\NJean\Network\CommSocket.h
+  H ..\Jolyo\NJean\Network\ListenSocket.h
+  H ..\Jolyo\NJean\Network\Network.h
+  H ..\Jolyo\NJean\Network\OverlappedCommSocket.h
+  H ..\Jolyo\NJean\Network\OverlappedListenSocket.h
+  H ..\Jolyo\NJean\Network\OverlappedSocket.h
+  H ..\Jolyo\NJean\Network\Socket.h
+  H ..\Jolyo\NJean\Network\TcpAsyncSelect.h
+  H ..\Jolyo\NJean\Network\TcpIocp.h
+  H ..\Jolyo\NJean\Query\AsyncInet.h
+  H ..\Jolyo\NJean\Query\IQueryHandler.h
+  H ..\Jolyo\NJean\Query\SyncInet.h
+  H ..\Jolyo\NJean\Session\AliveManager.h
+  H ..\Jolyo\NJean\Session\HttpResponser.h
+  H ..\Jolyo\NJean\Session\KillTimerMap.h
+  H ..\Jolyo\NJean\Session\Message.h
+  H ..\Jolyo\NJean\Session\MessageQueue.h
+  H ..\Jolyo\NJean\Session\PacketAssembler.h
+  H ..\Jolyo\NJean\Session\PacketBuffer.h
+  H ..\Jolyo\NJean\Session\PacketCheckSum.h
+  H ..\Jolyo\NJean\Session\PacketMessage.h
+  H ..\Jolyo\NJean\Session\QueryBuffer.h
+  H ..\Jolyo\NJean\Session\QueryMessage.h
+  H ..\Jolyo\NJean\Session\Responser.h
+  H ..\Jolyo\NJean\Session\SendPacket.h
+  H ..\Jolyo\NJean\Session\SessionGate.h
+  H ..\Jolyo\NJean\Session\SessionManager.h
+  H ..\Jolyo\NJean\Session\SignalMessage.h
+  H ..\Jolyo\NJean\Session\SignalQueue.h
+  H ..\Jolyo\NJean\Session\Timer.h
+  H stdafx.h
+--- Dispatcher\Dispatcher.vcxproj
+  ..\stdafx.cpp
+  Client\Register.cpp
+  Client\Session.cpp
+  Console\Provider.cpp
+  Handler\Peer.cpp
+  Handler\Provider.cpp
+  Query\Builder.cpp
+  Query\Factory.cpp
+  Query\Provider.cpp
+  Query\Requester.cpp
+  Query\Responser.cpp
+  Thread\Factory.cpp
+  Thread\Provider.cpp
+  Time\Provider.cpp
+  H ..\Macro.h
+  H ..\stdafx.h
+  H Client\Register.h
+  H Client\Session.h
+  H Console\Provider.h
+  H Handler\Peer.h
+  H Handler\Provider.h
+  H IClient.h
+  H IConsole.h
+  H IHandler.h
+  H IQuery.h
+  H IThread.h
+  H ITime.h
+  H Query\Builder.h
+  H Query\Factory.h
+  H Query\Provider.h
+  H Query\Requester.h
+  H Query\Responser.h
+  H Thread\Factory.h
+  H Thread\Provider.h
+  H Time\Provider.h
+--- GameServer\GameServer.vcxproj
+  ..\stdafx.cpp
+  Caster\Provider.cpp
+  Channel\Factory.cpp
+  Channel\Provider.cpp
+  Construct.cpp
+  Formula\Container.cpp
+  Formula\Provider.cpp
+  GameServer.cpp
+  Log\Facade.cpp
+  Log\Factory.cpp
+  Log\Provider.cpp
+  Manager\Builder.cpp
+  Manager\Process\Container.cpp
+  Manager\Process\Finish.cpp
+  Manager\Process\FinishNoti.cpp
+  Manager\Process\Kick.cpp
+  Manager\Process\Login.cpp
+  Manager\Process\Monitor.cpp
+  Manager\Process\Noti.cpp
+  Manager\Provider.cpp
+  NoneResponser\OnGame.cpp
+  NoneResponser\OnLevel.cpp
+  NoneResponser\OnLogout.cpp
+  NoneResponser\OnRank.cpp
+  NoneResponser\OnResult.cpp
+  NoneResponser\OnServerConnections.cpp
+  NoneResponser\OnServerStart.cpp
+  NoneResponser\Provider.cpp
+  NoneSignal\Provider.cpp
+  Player\Builder.cpp
+  Player\Container.cpp
+  Player\Memento.cpp
+  Player\Provider.cpp
+  Player\Result\Grade.cpp
+  Player\Result\Provider.cpp
+  Player\State\Buff\BuffRoom.cpp
+  Player\State\Buff\BuffRoomProcess\OnChangeOption.cpp
+  Player\State\Buff\BuffRoomProcess\OnChangeTeam.cpp
+  Player\State\Buff\BuffRoomProcess\OnChat.cpp
+  Player\State\Buff\BuffRoomProcess\OnReady.cpp
+  Player\State\Buff\BuffRoomProcess\OnStart.cpp
+  Player\State\Buff\Inventory.cpp
+  Player\State\Buff\PlayReady.cpp
+  Player\State\Buff\PlayReadyProcess\OnHost.cpp
+  Player\State\Buff\ReturnBuff.cpp
+  Player\State\CommonProcess\OnFind.cpp
+  Player\State\CommonProcess\OnWhisper.cpp
+  Player\State\Fin.cpp
+  Player\State\Login\Character.cpp
+  Player\State\Login\Closing.cpp
+  Player\State\Login\Init.cpp
+  Player\State\Login\Lobby.cpp
+  Player\State\Login\Logined.cpp
+  Player\State\Login\Logining.cpp
+  Player\State\Login\Nick.cpp
+  Player\State\Login\NoneCharacter.cpp
+  Player\State\Login\NoneNick.cpp
+  Player\State\Login\Ready.cpp
+  Player\State\Play\BombReady.cpp
+  Player\State\Play\BombRoom.cpp
+  Player\State\Play\CommonProcess\OnAllKilled.cpp
+  Player\State\Play\CommonProcess\OnBomb.cpp
+  Player\State\Play\CommonProcess\OnBombPlanted.cpp
+  Player\State\Play\CommonProcess\OnChangeHost.cpp
+  Player\State\Play\CommonProcess\OnChat.cpp
+  Player\State\Play\CommonProcess\OnInit.cpp
+  Player\State\Play\CommonProcess\OnKill.cpp
+  Player\State\Play\CommonProcess\OnLoadComplate.cpp
+  Player\State\Play\CommonProcess\OnNetLoss.cpp
+  Player\State\Play\CommonProcess\OnRelay.cpp
+  Player\State\Play\CommonProcess\OnSuicide.cpp
+  Player\State\Play\RespawnRoom.cpp
+  Room\Factory.cpp
+  Room\Process\Provider.cpp
+  Room\Provider.cpp
+  Room\Result\Provider.cpp
+  Server\Provider.cpp
+  Server\Rank\Provider.cpp
+  Table\Factory.cpp
+  Table\Provider.cpp
+  H ..\Macro.h
+  H ..\stdafx.h
+  H Caster\Provider.h
+  H Channel\Factory.h
+  H Channel\Provider.h
+  H Construct.h
+  H Formula\Container.h
+  H Formula\Provider.h
+  H ICaster.h
+  H IChannel.h
+  H IFormula.h
+  H ILog.h
+  H IManager.h
+  H INoneResponser.h
+  H INoneSignal.h
+  H IPlayer.h
+  H IRoom.h
+  H IServer.h
+  H ITable.h
+  H Log\Facade.h
+  H Log\Factory.h
+  H Log\Provider.h
+  H Manager\Builder.h
+  H Manager\IProcess.h
+  H Manager\Process\Container.h
+  H Manager\Process\Finish.h
+  H Manager\Process\FinishNoti.h
+  H Manager\Process\Kick.h
+  H Manager\Process\Login.h
+  H Manager\Process\Monitor.h
+  H Manager\Process\Noti.h
+  H Manager\Provider.h
+  H NoneResponser\OnGame.h
+  H NoneResponser\OnLevel.h
+  H NoneResponser\OnLogout.h
+  H NoneResponser\OnRank.h
+  H NoneResponser\OnResult.h
+  H NoneResponser\OnServerConnections.h
+  H NoneResponser\OnServerStart.h
+  H NoneResponser\Provider.h
+  H NoneSignal\Provider.h
+  H Player\Builder.h
+  H Player\Container.h
+  H Player\IResult.h
+  H Player\IState.h
+  H Player\Memento.h
+  H Player\Provider.h
+  H Player\Result\Grade.h
+  H Player\Result\Provider.h
+  H Player\State\Buff\BuffRoom.h
+  H Player\State\Buff\BuffRoomProcess\OnChangeOption.h
+  H Player\State\Buff\BuffRoomProcess\OnChangeTeam.h
+  H Player\State\Buff\BuffRoomProcess\OnChat.h
+  H Player\State\Buff\BuffRoomProcess\OnReady.h
+  H Player\State\Buff\BuffRoomProcess\OnStart.h
+  H Player\State\Buff\Inventory.h
+  H Player\State\Buff\PlayReady.h
+  H Player\State\Buff\PlayReadyProcess\OnHost.h
+  H Player\State\Buff\ReturnBuff.h
+  H Player\State\CommonProcess\OnFind.h
+  H Player\State\CommonProcess\OnWhisper.h
+  H Player\State\Fin.h
+  H Player\State\Login\Character.h
+  H Player\State\Login\Closing.h
+  H Player\State\Login\Init.h
+  H Player\State\Login\Lobby.h
+  H Player\State\Login\Logined.h
+  H Player\State\Login\Logining.h
+  H Player\State\Login\Nick.h
+  H Player\State\Login\NoneCharacter.h
+  H Player\State\Login\NoneNick.h
+  H Player\State\Login\Ready.h
+  H Player\State\Play\BombReady.h
+  H Player\State\Play\BombRoom.h
+  H Player\State\Play\CommonProcess\OnAllKilled.h
+  H Player\State\Play\CommonProcess\OnBomb.h
+  H Player\State\Play\CommonProcess\OnBombPlanted.h
+  H Player\State\Play\CommonProcess\OnChangeHost.h
+  H Player\State\Play\CommonProcess\OnChat.h
+  H Player\State\Play\CommonProcess\OnInit.h
+  H Player\State\Play\CommonProcess\OnKill.h
+  H Player\State\Play\CommonProcess\OnLoadComplate.h
+  H Player\State\Play\CommonProcess\OnNetLoss.h
+  H Player\State\Play\CommonProcess\OnRelay.h
+  H Player\State\Play\CommonProcess\OnSuicide.h
+  H Player\State\Play\RespawnRoom.h
+  H Query.h
+  H Room\Factory.h
+  H Room\IProcess.h
+  H Room\IResult.h
+  H Room\Process\Provider.h
+  H Room\Provider.h
+  H Room\Result\Provider.h
+  H Server\IRank.h
+  H Server\Provider.h
+  H Server\Rank\Provider.h
+  H Table\Factory.h
+  H Table\Provider.h
+--- Share\LogicObject\LogicObject.vcxproj
+  Player\Stock.cpp
+  Room\Option.cpp
+  stdafx.cpp
+  H Player\Character.h
+  H Player\Result.h
+  H Player\Stock.h
+  H Player\Type.h
+  H Room\Option.h
+  H Room\Type.h
+  H stdafx.h
+--- Share\Packet\Packet.vcxproj
+  Builder.cpp
+  stdafx.cpp
+  H Builder.h
+  H Login.h
+  H Manager.h
+  H Service\Channel.h
+  H Service\Game.h
+  H Service\Play.h
+  H Service\Player.h
+  H Service\Room.h
+  H stdafx.h
+--- System\System.vcxproj
+  ..\StdAfx.cpp
+  New.cpp
+  H ..\Macro.h
+  H ..\StdAfx.h
+  H ..\System.h
+  H Collections\Coupler.h
+  H Collections\Index.h
+  H Collections\List.h
+  H Collections\List.hh
+  H Collections\ListIterator.hh
+  H Collections\Tree.h
+  H Collections\Tree.hh
+  H Collections\TreeIterator.hh
+  H Constant.h
+  H Memory\Safty.h
+  H Memory\Segment.h
+  H New.h
+  H Template\Array.h
+  H Template\Singleton.h
+  H Template\String.h
+  H Type.h
+
+###### SHOP / ITEM PACKET REFS IN SERVER SOURCE
+
+###### LIB_PACKET PRESENT?
+Item.h exists: False
+
+###### WEAPONS.TXT PRESENT?
+
+###### GAMESERVER MAIN
+--- D:\a\sa-server-build\sa-server-build\src\GameServer\GameServer.cpp
+// GameServer.cpp : Defines the entry point for the console application.
+//
+
+#include "stdafx.h"
+
+#include "./Construct.h"
+
+#include "./IServer.h"
+#include "./IChannel.h"
+#include "./INoneResponser.h"
+#include "./INoneSignal.h"
+#include "./Server/IRank.h"
+
+#include "../Dispatcher/IConsole.h"
+
+void
+loadServer();
+
+void
+loadChannel();
+
+void
+loadFormula();
+
+void
+loadSpectator();
+
+void
+loadFormula( ::LogicObject::Room::Option::E_MODE::ENUM i_eMode, CSTRING & i_strTitle );
+
+void
+loadSpectator( ::LogicObject::Room::Option::E_MODE::ENUM i_eMode, CSTRING & i_strKey );
+
+
+int main( int nCount, char * pszArgument[] )
+{
+	namespace D				= ::Dispatcher;
+	namespace G				= ::GameServer;
+
+	cout << "Starting Sudden Attack Servers , please wait..." << endl;
+
+	G::Construct			stConstruct;
+
+	loadServer();
+	loadChannel();
+	loadFormula();
+	loadSpectator();
+
+	D::IQuery::IREQUESTER()->SetObserver( G::INONERESPONSER() );
+
+	D::IHandler::Argument		stArg;
+#ifdef _DEBUG
+	stArg.nClientCount			= 100;
+#else
+	stArg.nClientCount			= 4096;
+#endif
+	stArg.nRecvQSize			= 1024;
+	stArg.nSendQSize			= 1024 * 100;
+	stArg.nQueryQSize			= 1024;
+	stArg.nSignalQSize			= 1024;
+
+###### WHO DISPATCHES PACKETS (files mentioning GetCommand)
+Dispatcher\Client\Session.cpp hits=1
+Dispatcher\Handler\Provider.cpp hits=1
+Dispatcher\Query\Builder.cpp hits=8
+Dispatcher\Query\Provider.cpp hits=1
+Dispatcher\Query\Provider.h hits=1
+Dispatcher\Query\Requester.cpp hits=2
+Dispatcher\Query\Responser.cpp hits=6
+Dispatcher\IQuery.h hits=1
+GameServer\Caster\Provider.cpp hits=3
+GameServer\Manager\Process\Finish.cpp hits=1
+GameServer\Manager\Process\FinishNoti.cpp hits=1
+GameServer\Manager\Process\Kick.cpp hits=1
+GameServer\Manager\Process\Login.cpp hits=1
+GameServer\Manager\Process\Monitor.cpp hits=1
+GameServer\Manager\Process\Noti.cpp hits=1
+GameServer\Manager\Builder.cpp hits=1
+GameServer\Manager\Provider.cpp hits=1
+GameServer\Player\State\Buff\BuffRoomProcess\OnChangeName.cpp hits=1
+GameServer\Player\State\Buff\BuffRoomProcess\OnChangeOption.cpp hits=1
+GameServer\Player\State\Buff\BuffRoomProcess\OnChangeTeam.cpp hits=1
+GameServer\Player\State\Buff\BuffRoomProcess\OnReady.cpp hits=1
+GameServer\Player\State\Buff\BuffRoomProcess\OnStart.cpp hits=1
+GameServer\Player\State\Buff\PlayReadyProcess\OnHost.cpp hits=1
+GameServer\Player\State\Buff\BuffRoom.cpp hits=4
+GameServer\Player\State\Buff\Inventory.cpp hits=1
+GameServer\Player\State\Buff\PlayReady.cpp hits=1
+GameServer\Player\State\Buff\ReturnBuff.cpp hits=1
+GameServer\Player\State\CommonProcess\OnFind.cpp hits=1
+GameServer\Player\State\Login\Init.cpp hits=3
+GameServer\Player\State\Login\Lobby.cpp hits=2
+GameServer\Player\State\Login\NoneCharacter.cpp hits=1
+GameServer\Player\State\Login\NoneNick.cpp hits=1
+GameServer\Player\State\Login\Ready.cpp hits=3
+GameServer\Player\State\Play\CommonProcess\OnKill.cpp hits=2
+GameServer\Player\State\Play\CommonProcess\OnLoadComplate.cpp hits=1
+GameServer\Player\State\Play\CommonProcess\OnSuicide.cpp hits=2
+GameServer\Player\State\Play\BombReady.cpp hits=1
+GameServer\Player\State\Play\BombRoom.cpp hits=1
+GameServer\Player\State\Play\RespawnRoom.cpp hits=1
+GameServer\Player\Builder.cpp hits=1
+GameServer\Player\Provider.cpp hits=1
+Jolyo\CasualGame\NJeanGate.cpp hits=1
+Jolyo\NJean\Application\Packet.h hits=1
+Jolyo\NJean\Session\QueryBuffer.h hits=1
+Jolyo\NJean\Session\SessionGate.cpp hits=5
+Jolyo\NJean\Session\SessionManager.cpp hits=17
