@@ -1,14 +1,14 @@
-﻿[08:54:11] خطأ: مش لاقي SQL Server على الجهاز.
+﻿[08:57:37] خطأ: مش لاقي SQL Server على الجهاز.
 
 المطلوب: SQL Server Express (مجاني) من صفحة مايكروسوفت، وبعد التثبيت شغّل البرنامج تاني.
 لو هو متثبت بالفعل، اتأكد إن خدمة SQL Server شغالة من Services.
-[08:54:14] مجلد التشغيل: D:\a\sa-server-build\sa-server-build\out
-[08:54:14] بدور على SQL Server على الجهاز.
-[08:54:42] لقيت SQL Server على: (localdb)\MSSQLLocalDB
-[08:54:43] الداتابيز LOW_DB جاهزة.
-[08:54:43] عدد دفعات السكيما: 90
-[08:54:43] فشلت الدفعة 3: Invalid filegroup 'CM_MST0' specified.
-[08:54:43] خطأ: السكيما وقفت عند الدفعة 3 من 90.
-Invalid filegroup 'CM_MST0' specified.
+[08:57:40] مجلد التشغيل: D:\a\sa-server-build\sa-server-build\out
+[08:57:40] بدور على SQL Server على الجهاز.
+[08:58:13] لقيت SQL Server على: (localdb)\MSSQLLocalDB
+[08:58:13] الداتابيز LOW_DB جاهزة.
+[08:58:13] عدد دفعات السكيما: 90
+[08:58:13] فشلت الدفعة 18: Cannot find the object "PRIMARY" because it does not exist or you do not have permissions.
+[08:58:13] خطأ: السكيما وقفت عند الدفعة 18 من 90.
+Cannot find the object "PRIMARY" because it does not exist or you do not have permissions.
 
 Exception
