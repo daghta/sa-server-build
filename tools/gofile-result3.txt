@@ -1,0 +1,16 @@
+artifacts=sa-shop-update
+artifact_zip_bytes=1350275
+local_zip_bytes=1351800
+local_sha256=43E7C79D2408CC2B46A7EA32B5E1B94A971EFC726C8ECE48025914160DEFCA91
+token_len=32
+server=store-eu-par-7
+posting_to=https://store-eu-par-7.gofile.io/contents/uploadfile
+http_status=200
+response={"data":{"code":"M4aNj9WQ","createTime":1797969697,"downloadPage":"https://gofile.io/d/ubuxOVZv","guestToken":"4xP5iwSudsNlR9KEGFCtntVm0mmsRKmb","id":"81d3b118-76d1-4bf6-86a1-fe84826d3327","md5":"e122213b888be792670a7a2fdca95822","mimetype":"application/zip","modTime":1797969697,"name":"sa-shop-update.zip","parentFolder":"f2e3f758-6abb-4a16-8454-23882d07b846","parentFolderCode":"ubuxOVZv","servers":["store-eu-par-7"],"size":1351800,"type":"file"},"status":"ok"}
+
+download_page=https://gofile.io/d/ubuxOVZv
+file_name=
+file_size=1351800
+file_id=
+md5=e122213b888be792670a7a2fdca95822
+UPLOAD_OK
