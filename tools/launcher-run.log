@@ -1,14 +1,12 @@
-﻿[09:00:29] خطأ: مش لاقي SQL Server على الجهاز.
+﻿[09:08:38] خطأ: مش لاقي SQL Server على الجهاز.
 
 المطلوب: SQL Server Express (مجاني) من صفحة مايكروسوفت، وبعد التثبيت شغّل البرنامج تاني.
 لو هو متثبت بالفعل، اتأكد إن خدمة SQL Server شغالة من Services.
-[09:00:31] مجلد التشغيل: D:\a\sa-server-build\sa-server-build\out
-[09:00:31] بدور على SQL Server على الجهاز.
-[09:00:59] لقيت SQL Server على: (localdb)\MSSQLLocalDB
-[09:01:00] الداتابيز LOW_DB جاهزة.
-[09:01:00] عدد دفعات السكيما: 90
-[09:01:00] فشلت الدفعة 28: 'CREATE VIEW' must be the first statement in a query batch.
-[09:01:00] خطأ: السكيما وقفت عند الدفعة 28 من 90.
-'CREATE VIEW' must be the first statement in a query batch.
-
-Exception
+[09:08:40] مجلد التشغيل: D:\a\sa-server-build\sa-server-build\out
+[09:08:40] بدور على SQL Server على الجهاز.
+[09:09:09] لقيت SQL Server على: (localdb)\MSSQLLocalDB
+[09:09:09] الداتابيز LOW_DB جاهزة.
+[09:09:09] عدد دفعات السكيما: 153
+[09:09:10] السكيما اتحملت.
+[09:09:10] الحساب ID1 جاهز.
+[09:09:10] Config.ini اتظبط على (localdb)\MSSQLLocalDB
