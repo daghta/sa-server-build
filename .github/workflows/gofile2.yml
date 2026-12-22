@@ -1,0 +1,88 @@
+name: gofileupload2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  upload:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the package artifact and upload it, recording everything
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: 51084660896
+        run: |
+          $o = New-Object System.Collections.Generic.List[string]
+          function Log($m) { $o.Add($m); Write-Host $m }
+          try {
+            $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+            $arts = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID/artifacts" -Headers $h
+            Log ("artifacts=" + (($arts.artifacts | ForEach-Object { $_.name }) -join ','))
+            $a = $arts.artifacts | Where-Object { $_.name -eq 'sa-shop-update' } | Select-Object -First 1
+            if (-not $a) { throw 'artifact not found' }
+            Invoke-WebRequest -Uri $a.archive_download_url -Headers $h -OutFile 'art.zip' -MaximumRedirection 5
+            Log ("artifact_zip_bytes=" + (Get-Item art.zip).Length)
+            Expand-Archive -Path 'art.zip' -DestinationPath art -Force
+            $inner = Get-ChildItem art -Recurse -Filter 'sa-shop-update.zip' | Select-Object -First 1
+            if (-not $inner) { throw 'inner zip missing' }
+            Copy-Item $inner.FullName 'sa-shop-update.zip' -Force
+            Log ("local_zip_bytes=" + (Get-Item 'sa-shop-update.zip').Length)
+            Log ("local_sha256=" + (Get-FileHash 'sa-shop-update.zip' -Algorithm SHA256).Hash)
+            $acct = Invoke-RestMethod -Method Post -Uri 'https://api.gofile.io/accounts' -Headers @{ 'User-Agent' = 'Mozilla/5.0' }
+            $token = $acct.data.token
+            Log ("token_len=" + $token.Length)
+            $srv = Invoke-RestMethod -Uri 'https://api.gofile.io/servers' -Headers @{ 'User-Agent' = 'Mozilla/5.0' }
+            $server = $srv.data.servers[0].name
+            Log ("server=" + $server)
+            $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path 'sa-shop-update.zip'))
+            $client = New-Object System.Net.Http.HttpClient
+            $client.Timeout = [TimeSpan]::FromMinutes(15)
+            $client.DefaultRequestHeaders.Add('User-Agent', 'Mozilla/5.0')
+            $form = New-Object System.Net.Http.MultipartFormDataContent
+            $fc = New-Object System.Net.Http.ByteArrayContent($bytes)
+            $fc.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse('application/zip')
+            $form.Add($fc, 'file', 'sa-shop-update.zip')
+            $form.Add((New-Object System.Net.Http.StringContent($token)), 'token')
+            $uri = 'https://' + $server + '.gofile.io/contents/uploadfile'
+            Log ("posting_to=" + $uri)
+            $resp = $client.PostAsync($uri, $form).GetAwaiter().GetResult()
+            $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            Log ("http_status=" + [int]$resp.StatusCode)
+            Log ("response=" + $body)
+            $j = $body | ConvertFrom-Json
+            if ($j.status -eq 'ok') {
+              Log ("download_page=" + $j.data.downloadPage)
+              Log ("file_name=" + $j.data.fileName)
+              Log ("file_size=" + $j.data.size)
+              Log ("file_id=" + $j.data.fileId)
+              Log ("md5=" + $j.data.md5)
+              Log ("UPLOAD_OK")
+            } else { Log 'UPLOAD_NOT_OK' }
+          } catch {
+            Log ("EXCEPTION=" + $_.Exception.Message)
+            Log ("AT=" + $_.InvocationInfo.PositionMessage)
+          }
+          Set-Content -Path 'gofile-result.txt' -Value ($o -join "`r`n") -Encoding UTF8
+
+      - name: Commit the result
+        if: always()
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if (-not (Test-Path 'gofile-result.txt')) { Write-Host 'no result file'; exit 0 }
+          Get-Content 'gofile-result.txt' | Write-Host
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes('gofile-result.txt'))
+          $path = 'tools/gofile-result2.txt'
+          $body = @{ message = 'tools: gofile upload result 2'; content = $b64 } | ConvertTo-Json
+          try { $cur = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/$path" -Headers $h; $body.sha = $cur.sha; $body = $body | ConvertTo-Json } catch { }
+          Invoke-RestMethod -Method Put -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/$path" -Headers $h -Body $body -ContentType 'application/json' | Out-Null
+          Write-Host 'committed'
