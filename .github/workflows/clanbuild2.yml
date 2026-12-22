@@ -1,0 +1,108 @@
+name: clanbuild2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clanbuild2:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the server source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $a) { throw "asset missing" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+
+      - name: Apply shop and clan files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src\GameServer\Player\State\Login'
+          $map = @{
+            'shop-src\LobbyFixed.cpp' = 'Lobby.cpp'
+            'shop-src\ShopPacket.h'   = 'ShopPacket.h'
+            'shop-src\ShopList.h'     = 'ShopList.h'
+            'clan-src\Lobby3.cpp'     = 'Lobby.cpp'
+            'clan-src\Lobby2.h'       = 'Lobby.h'
+            'clan-src\ClanPacket.h'   = 'ClanPacket.h'
+            'clan-src\ClanMgr2.h'     = 'ClanMgr.h'
+          }
+          foreach ($k in $map.Keys) {
+            if (-not (Test-Path $k)) { throw "missing $k" }
+            Copy-Item $k (Join-Path $dst $map[$k]) -Force
+          }
+          Write-Host 'files applied'
+
+      - name: Add the clan query codes to Query.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'src\GameServer\Query.h'
+          $txt = Get-Content $f -Raw
+          if ($txt -match 'REQ_CREATE') { Write-Host 'CLAN_CODES_ALREADY_PRESENT' } else {
+            $tail = '} /* Query */'
+            $i = $txt.LastIndexOf($tail)
+            if ($i -lt 0) { throw 'Query.h tail marker not found' }
+            $block = @"
+struct Clan
+{
+	struct E_CODE {			enum ENUM {
+		REQ_CREATE			= 400,
+		REQ_INFO,
+		REQ_MEMBERS,
+		REQ_APPLY,
+		REQ_JOIN,
+		REQ_LEAVE,
+		REQ_NOTICE,
+	}; /* ENUM */			}; /* E_CODE */
+};
+
+"@
+            $txt = $txt.Insert($i, $block)
+            Set-Content -Path $f -Value $txt -NoNewline
+            Write-Host 'CLAN_CODES_ADDED'
+          }
+          Select-String -Path $f -Pattern 'REQ_CREATE','REQ_NOTICE','struct Clan' | ForEach-Object { Write-Host $_.Line.Trim() }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build CPSSO stub
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+
+      - name: Build the server
+        shell: cmd
+        run: |
+          msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" build.log
+          echo == last 20 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 20"
+          if %RC% neq 0 goto fail
+          echo CLAN_BUILD_OK
+          exit /b 0
+          :fail
+          echo CLAN_BUILD_FAILED rc=%RC%
+          exit /b 1
