@@ -1,0 +1,96 @@
+name: shopbuild
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shopbuild:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the server source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $asset = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $asset) { throw "asset $env:ASSET_NAME not found in release $env:ASSET_TAG" }
+          Invoke-WebRequest -Uri $asset.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Write-Host ("asset bytes=" + (Get-Item $env:ASSET_NAME).Length)
+
+      - name: Extract and apply the shop files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          $dst = 'src\GameServer\Player\State\Login'
+          if (-not (Test-Path $dst)) { throw "missing $dst" }
+          foreach ($f in @('Lobby.cpp','Lobby.h','ShopList.h','ShopPacket.h')) {
+            if (-not (Test-Path (Join-Path 'shop-src' $f))) { throw "missing shop-src/$f" }
+            Copy-Item (Join-Path 'shop-src' $f) (Join-Path $dst $f) -Force
+            Write-Host ("applied " + $f)
+          }
+          Select-String -Path (Join-Path $dst 'Lobby.cpp') -Pattern 'onEnterShop','CN_EnterShop','ShopList::Build' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ": " + $_.Line.Trim()) }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the CPSSO stub library
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+
+      - name: Build the server
+        shell: cmd
+        run: |
+          msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == last 20 lines of build.log
+          powershell -NoProfile -Command "Get-Content build.log -Tail 20"
+          echo == build.log line count
+          powershell -NoProfile -Command "(Get-Content build.log).Count"
+          if %RC% neq 0 goto buildfail
+          echo SERVER_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo SERVER_BUILD_FAILED rc=%RC%
+          exit /b 1
+
+      - name: Assert the executable and stage the shop list
+        shell: pwsh
+        run: |
+          $exe = 'src\Built\Release\GameServer\GameServer.exe'
+          if (-not (Test-Path $exe)) { Write-Host 'GAMESERVER_EXE_MISSING'; exit 1 }
+          Write-Host 'GAMESERVER_EXE_PRESENT'
+          Get-Item $exe | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+          Copy-Item 'shop-src\Shop.ini' 'src\Built\Release\GameServer\Shop.ini' -Force
+          Write-Host ("Shop.ini staged bytes=" + (Get-Item 'src\Built\Release\GameServer\Shop.ini').Length)
+          $rows = (Get-Content 'shop-src\Shop.ini' | Where-Object { $_ -notmatch '^\s*#' -and $_.Trim() -ne '' })
+          Write-Host ("shop rows=" + $rows.Count)
+          $tbl = ($rows -join "`r") + "`r"
+          Write-Host ("packet table chars=" + $tbl.Length + " of 4095 usable")
+          if ($tbl.Length -ge 4095) { Write-Host 'SHOP_TABLE_OVERFLOWS_4096'; exit 1 }
+          Write-Host 'SHOP_TABLE_FITS'
+
+      - name: Upload the built server
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameServer-shop
+          path: src/Built/Release/GameServer/**
+          if-no-files-found: warn
