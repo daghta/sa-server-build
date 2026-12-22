@@ -1,0 +1,59 @@
+name: packreport
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  report:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect the pack3 artifact
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: 51084660896
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $o = New-Object System.Collections.Generic.List[string]
+          $arts = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID/artifacts" -Headers $h
+          foreach ($a in $arts.artifacts) {
+            $o.Add("artifact=" + $a.name + " bytes=" + $a.size_in_bytes + " expired=" + $a.expired)
+            $o.Add("download_url=" + $a.archive_download_url)
+            Invoke-WebRequest -Uri $a.archive_download_url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } -OutFile 'art.zip'
+          }
+          $o.Add("outer_zip_bytes=" + (Get-Item art.zip).Length)
+          Expand-Archive -Path 'art.zip' -DestinationPath art -Force
+          Get-ChildItem art -Recurse -File | ForEach-Object { $o.Add("entry=" + $_.FullName.Replace((Get-Location).Path + "\art\", "") + " bytes=" + $_.Length) }
+          $inner = Get-ChildItem art -Recurse -Filter 'sa-shop-update.zip' | Select-Object -First 1
+          if ($inner) {
+            $o.Add("zip_bytes=" + $inner.Length)
+            $o.Add("zip_sha256=" + (Get-FileHash $inner.FullName -Algorithm SHA256).Hash)
+            Expand-Archive -Path $inner.FullName -DestinationPath inner -Force
+            Get-ChildItem inner -File | ForEach-Object { $o.Add("payload=" + $_.Name + " bytes=" + $_.Length) }
+            if (Test-Path 'inner\README-AR.txt') {
+              $o.Add("--- README-AR.txt (first 12 lines) ---")
+              Get-Content 'inner\README-AR.txt' -TotalCount 12 | ForEach-Object { $o.Add($_) }
+            }
+          } else { $o.Add('NO_INNER_ZIP') }
+          Set-Content -Path 'pack3-result.txt' -Value ($o -join "`r`n") -Encoding UTF8
+          $o | ForEach-Object { Write-Host $_ }
+
+      - name: Commit the result
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes('pack3-result.txt'))
+          $path = 'tools/pack3-result.txt'
+          $body = @{ message = 'tools: pack3 artifact report'; content = $b64 } | ConvertTo-Json
+          try { $cur = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/$path" -Headers $h; $body.sha = $cur.sha; $body = $body | ConvertTo-Json } catch { }
+          Invoke-RestMethod -Method Put -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/$path" -Headers $h -Body $body -ContentType 'application/json' | Out-Null
+          Write-Host 'committed'
