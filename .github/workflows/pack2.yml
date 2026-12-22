@@ -1,0 +1,159 @@
+name: pack2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: windows-2022
+    env:
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch server and client source assets
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/source-v1" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq 'server-src.zip' }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'server-src.zip'
+          Expand-Archive -Path 'server-src.zip' -DestinationPath srv -Force
+          $rel2 = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/client-src-v2" -Headers $h
+          $b = $rel2.assets | Where-Object { $_.name -like 'clientsrc*.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+          Invoke-WebRequest -Uri $b.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'client-src.zip'
+          Expand-Archive -Path 'client-src.zip' -DestinationPath cli -Force
+          Write-Host 'sources ready'
+
+      - name: Apply the shop to the server source
+        shell: pwsh
+        run: |
+          $dst = 'srv\GameServer\Player\State\Login'
+          foreach ($f in @('LobbyFixed.cpp','Lobby.h','ShopList.h','ShopPacket.h')) { Copy-Item (Join-Path 'shop-src' $f) (Join-Path $dst ($(if ($f -eq 'LobbyFixed.cpp') {'Lobby.cpp'} else {$f}))) -Force }
+          Write-Host 'server patched'
+
+      - name: Patch the client shell in place
+        shell: pwsh
+        run: |
+          $dst = 'cli\Game\ClientShellDLL\sa\ScreenInventory.cpp'
+          $keep = New-Object System.Collections.Generic.List[string]
+          $dropped = 0
+          foreach ($ln in (Get-Content $dst)) {
+            if ($ln -match 'AddShopWeapon\(\s*n,' -or $ln -match 'AddShopCharTab\(\s*nModelId' -or $ln -match 'AddShopCharTab\(\s*n, 1, 2') { $dropped++; continue }
+            $keep.Add($ln)
+          }
+          Set-Content -Path $dst -Value $keep -Encoding UTF8
+          if ($dropped -ne 4) { throw "expected 4 junk lines, dropped $dropped" }
+          Write-Host 'client patched, 4 junk lines dropped'
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the server
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:srv\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+          msbuild srv\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > srvbuild.log 2>&1
+          set RC=%ERRORLEVEL%
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" srvbuild.log
+          powershell -NoProfile -Command "Get-Content srvbuild.log -Tail 15"
+          if %RC% neq 0 (echo SERVER_BUILD_FAILED & exit /b 1)
+          echo SERVER_BUILD_OK
+
+      - name: Restore DirectX 8.1 SDK from cache
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 3 | Write-Host
+
+      - name: Locate the SDK and the client project
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          $hit = $null
+          foreach ($p in (Get-ChildItem cli -Recurse -Filter *.vcxproj)) {
+            $x = [xml](Get-Content $p.FullName)
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+          }
+          if (-not $hit) { throw 'no project compiles ScreenInventory.cpp' }
+          Write-Host ('CLIENT_PROJECT=' + $hit)
+          "PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build the client shell
+        shell: cmd
+        run: |
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          msbuild "%PROJ%" /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > clibuild.log 2>&1
+          set RC=%ERRORLEVEL%
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" clibuild.log
+          powershell -NoProfile -Command "Get-Content clibuild.log -Tail 15"
+          if %RC% neq 0 (echo CLIENT_BUILD_FAILED & exit /b 1)
+          echo CLIENT_BUILD_OK
+
+      - name: Assemble the replacement set
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          $srv = Get-ChildItem srv -Recurse -Filter GameServer.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $srv) { throw 'GameServer.exe not found' }
+          Write-Host ('SERVER_EXE=' + $srv.FullName + ' ' + $srv.Length + ' ' + $srv.LastWriteTime)
+          Copy-Item $srv.FullName 'out\GameServerDebug.exe' -Force
+          $dll = Get-ChildItem cli -Recurse -Filter CShell.dll | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $dll) { throw 'CShell.dll not found in the client build' }
+          Write-Host ('CSHELL_DLL=' + $dll.FullName + ' ' + $dll.Length + ' ' + $dll.LastWriteTime)
+          Copy-Item $dll.FullName 'out\CShell.dll' -Force
+          Copy-Item 'shop-src\Shop.ini' 'out\Shop.ini' -Force
+          $note = @(
+            'تحديث الشوب - ٢٢ ديسمبر ٢٠٢٦',
+            '',
+            'الفولدر اللي عندك: انسخ الملفات دي مكانها بالظبط',
+            '  CShell.dll          -> client\Game\CShell.dll      (يستبدل القديم)',
+            '  GameServerDebug.exe -> server\GameServerDebug.exe  (يستبدل القديم)',
+            '  Shop.ini            -> server\Shop.ini              (ملف جديد جانب السيرفر)',
+            '',
+            'إيه اللي اتغير: السيرفر بقى يبعت ليستة الشوب، والكلاينت بقى يعرضها',
+            'بدل ما كان بيحط أسعار تجريبية. الأسعار والمدد كلها في Shop.ini -',
+            'عدّل فيه وشغّل السيرفر تاني وهتلاقي الشوب اتغير من غير أي كود.',
+            '',
+            'مهم: الفولدر اللي عندك عمره ما اتجرب من أول لآخره - مفيش تشغيل',
+            'مثبت للسيرفر ولا اتصال الكلاينت بيه. فلو حصلت مشكلة قبل ما توصل',
+            'للشوب، تبقى مش من الشوب. لو الشوب نفسه طلع فاضي، ابعتلنا سطر',
+            'الشوب من لوج الكلاينت، وزرار النسخ في اللانشر بيدينا الخطأ بالظبط.'
+          )
+          Set-Content -Path 'out\README-AR.txt' -Encoding UTF8 -Value $note
+          Get-ChildItem out | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+          Compress-Archive -Path 'out\*' -DestinationPath 'sa-shop-update.zip' -Force
+          $z = Get-Item 'sa-shop-update.zip'
+          Write-Host ('ZIP_BYTES=' + $z.Length)
+          Write-Host ('ZIP_SHA256=' + (Get-FileHash $z.FullName -Algorithm SHA256).Hash)
+
+      - name: Upload the zip as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sa-shop-update
+          path: sa-shop-update.zip
