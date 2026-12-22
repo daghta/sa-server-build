@@ -107,3 +107,15 @@ jobs:
           Write-Host "BEGINPART3"
           Write-Host $b64.Substring(14000, [Math]::Min(7000, $b64.Length - 14000))
           Write-Host "ENDPART3"
+
+      - name: Print part 4
+        shell: pwsh
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes('schema.sql')
+          $ms = New-Object System.IO.MemoryStream
+          $gz = New-Object System.IO.Compression.GZipStream($ms, [System.IO.Compression.CompressionLevel]::Optimal)
+          $gz.Write($bytes, 0, $bytes.Length); $gz.Close()
+          $b64 = [Convert]::ToBase64String($ms.ToArray())
+          Write-Host "BEGINPART4"
+          Write-Host $b64.Substring(21000)
+          Write-Host "ENDPART4"
