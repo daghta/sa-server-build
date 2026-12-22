@@ -1,0 +1,111 @@
+name: dbschema
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dbschema:
+    runs-on: windows-2022
+    steps:
+      - name: Fetch the database asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/db-v2" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'db.zip'
+          Expand-Archive -Path 'db.zip' -DestinationPath db -Force
+          Get-ChildItem db -Recurse -Filter '*.mdf' | Select-Object FullName,Length | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+
+      - name: Attach the database
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          sqllocaldb create sa -s | Out-Null
+          sqllocaldb start sa | Out-Null
+          $mdf = Get-ChildItem db -Recurse -Filter '*.mdf' | Select-Object -First 1
+          $ldf = Get-ChildItem db -Recurse -Filter '*.ldf' | Select-Object -First 1
+          $cn = New-Object System.Data.SqlClient.SqlConnection("Data Source=(localdb)\sa;Integrated Security=True;Initial Catalog=master")
+          $cn.Open()
+          $q = "CREATE DATABASE src ON (FILENAME = N'$($mdf.FullName)')"
+          if ($ldf) { $q += ", (FILENAME = N'$($ldf.FullName)') FOR ATTACH" } else { $q += " FOR ATTACH_REBUILD_LOG" }
+          $cmd = $cn.CreateCommand(); $cmd.CommandText = $q; $cmd.CommandTimeout = 120; $cmd.ExecuteNonQuery() | Out-Null
+          $cn.Close()
+          Write-Host "attached"
+
+      - name: Script the schema out
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module -Name SqlServer -Force -AllowClobber -Scope CurrentUser -Repository PSGallery
+          Import-Module SqlServer
+          $srv = New-Object Microsoft.SqlServer.Management.Smo.Server("(localdb)\sa")
+          $db = $srv.Databases['src']
+          $opts = New-Object Microsoft.SqlServer.Management.Smo.ScriptingOptions
+          $opts.ScriptSchema = $true
+          $opts.ScriptData = $false
+          $opts.IncludeHeaders = $false
+          $opts.Indexes = $true
+          $opts.Triggers = $true
+          $opts.WithDependencies = $false
+          $opts.SchemaQualify = $false
+          $opts.AnsiPadding = $false
+          $opts.NoCommandTerminator = $false
+          $opts.EnforceScriptingOptions = $true
+          $lines = New-Object System.Collections.Generic.List[string]
+          $lines.Add("IF DB_ID('LOW_DB') IS NULL CREATE DATABASE LOW_DB;")
+          $lines.Add("GO")
+          $lines.Add("USE LOW_DB;")
+          $lines.Add("GO")
+          foreach ($t in $db.Tables) { foreach ($s in $t.Script($opts)) { $lines.Add($s) } ; $lines.Add("GO") }
+          foreach ($v in $db.Views) { if (-not $v.IsSystemObject) { foreach ($s in $v.Script($opts)) { $lines.Add($s) }; $lines.Add("GO") } }
+          foreach ($p in $db.StoredProcedures) { if (-not $p.IsSystemObject) { foreach ($s in $p.Script($opts)) { $lines.Add($s) }; $lines.Add("GO") } }
+          foreach ($f in $db.UserDefinedFunctions) { if (-not $f.IsSystemObject) { foreach ($s in $f.Script($opts)) { $lines.Add($s) }; $lines.Add("GO") } }
+          $out = $lines -join "`r`n"
+          Set-Content -Path 'schema.sql' -Value $out -Encoding UTF8
+          Write-Host ("schema.sql bytes=" + (Get-Item schema.sql).Length + " lines=" + $lines.Count)
+          Get-Content schema.sql -TotalCount 20 | Write-Host
+
+      - name: Make a compact base64 copy and commit it to the repo
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes('schema.sql')
+          $ms = New-Object System.IO.MemoryStream
+          $gz = New-Object System.IO.Compression.GZipStream($ms, [System.IO.Compression.CompressionLevel]::Optimal)
+          $gz.Write($bytes, 0, $bytes.Length); $gz.Close()
+          $b64 = [Convert]::ToBase64String($ms.ToArray())
+          Write-Host ("b64 length=" + $b64.Length)
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $path = 'tools/schema.sql.gz.b64'
+          $body = @{ message = 'tools: schema.sql (gzip+base64)'; content = $b64 } | ConvertTo-Json
+          try {
+            $cur = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/$path" -Headers $h
+            $body.sha = $cur.sha
+            $body = $body | ConvertTo-Json
+          } catch { }
+          Invoke-RestMethod -Method Put -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/$path" -Headers $h -Body $body -ContentType 'application/json' | Out-Null
+          Write-Host "committed $path"
+
+      - name: Publish schema.sql as a release asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $tag = 'db-schema'
+          $body = @{ tag_name = $tag; name = $tag; body = 'schema-only script of the EVO database (no rows)' } | ConvertTo-Json
+          try {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" -Headers $h
+          } catch {
+            $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases" -Headers $h -Body $body -ContentType 'application/json'
+          }
+          $up = "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$($rel.id)/assets?name=schema.sql"
+          Invoke-RestMethod -Method Post -Uri $up -Headers $h -ContentType 'text/plain' -InFile 'schema.sql' | Out-Null
+          Write-Host ("uploaded schema.sql to release " + $tag)
