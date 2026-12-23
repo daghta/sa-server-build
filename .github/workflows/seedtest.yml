@@ -1,0 +1,124 @@
+name: seedtest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seedtest:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "SeedTest!2026pw"
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install sqlcmd
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/mssql-release.list
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor --yes -o /usr/share/keyrings/microsoft-prod.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update -qq
+          sudo ACCEPT_EULA=Y apt-get install -y -qq mssql-tools18 unixodbc-dev
+          ls -l /opt/mssql-tools18/bin/sqlcmd
+
+      - name: Wait for SQL Server
+        run: |
+          for i in $(seq 1 60); do
+            if /opt/mssql-tools18/bin/sqlcmd -S localhost,1433 -U sa -P 'SeedTest!2026pw' -C -Q "SELECT 1" > /dev/null 2>&1; then
+              echo "SQL_READY after ${i} tries"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "SQL_NOT_READY"
+          exit 1
+
+      - name: Prove the admin seed on a throwaway database
+        run: |
+          set -u
+          S='localhost,1433'
+          P='SeedTest!2026pw'
+          fail=0
+          q() { /opt/mssql-tools18/bin/sqlcmd -S "$S" -U sa -P "$P" -C -b -f 65001 -h -1 -W "$@"; }
+          chk() {
+            if [ "$2" = "$3" ]; then echo "PASS $1 = $3"; else echo "FAIL $1: expected [$2] got [$3]"; fail=$((fail + 1)); fi
+          }
+          val() { q -d seedtest -Q "SET NOCOUNT ON; $1" | tr -d ' \r\n'; }
+
+          echo '== throwaway database with the two tables the seed touches'
+          q -Q "IF DB_ID('seedtest') IS NOT NULL DROP DATABASE seedtest; CREATE DATABASE seedtest;"
+          q -d seedtest -Q "
+            CREATE TABLE dbo.MB_USR(
+              user_no varchar(14) NOT NULL,
+              user_id nvarchar(40) NOT NULL,
+              user_pwd nvarchar(20) NULL,
+              user_nick nvarchar(40) NULL,
+              user_sex char(1) NULL,
+              user_type int NOT NULL,
+              login_flag int NOT NULL,
+              login_time datetime NULL,
+              logout_time datetime NULL,
+              ipt_time datetime NULL,
+              ipt_ip_addr varchar(15) NULL,
+              user_name nvarchar(20) NULL,
+              user_age int NOT NULL,
+              ServerID char(4) NULL,
+              bad_player_log nvarchar(200) NULL);
+            CREATE TABLE dbo.GM_RESULT(
+              user_no varchar(14) NOT NULL,
+              user_exp bigint NOT NULL,
+              user_money bigint NOT NULL,
+              kill_cnt int NOT NULL,
+              death_cnt int NOT NULL,
+              h_kill_cnt int NOT NULL,
+              h_death_cnt int NOT NULL,
+              win_cnt int NULL, lose_cnt int NULL, draw_cnt int NULL,
+              ipt_time datetime NOT NULL,
+              upt_time datetime NOT NULL,
+              level_no int NULL,
+              level_name nvarchar(20) NULL,
+              max_kill_cnt int NULL, max_h_kill_cnt int NULL, user_rank int NULL);"
+
+          echo '== run 1: the account does not exist yet'
+          q -d seedtest -i clan-src/seed-admin.sql
+          chk 'run1 MB_USR rows' 1 "$(val "SELECT COUNT(*) FROM MB_USR WHERE user_id='admin'")"
+          chk 'run1 admin flag' 1 "$(val "SELECT user_type FROM MB_USR WHERE user_id='admin'")"
+          chk 'run1 money' 1000000000 "$(val "SELECT user_money FROM GM_RESULT WHERE user_no='admin'")"
+          chk 'run1 exp' 100000000 "$(val "SELECT user_exp FROM GM_RESULT WHERE user_no='admin'")"
+          chk 'run1 level_no' 67 "$(val "SELECT level_no FROM GM_RESULT WHERE user_no='admin'")"
+          chk 'run1 level_name length' 3 "$(val "SELECT LEN(level_name) FROM GM_RESULT WHERE user_no='admin'")"
+
+          echo '== run 2: the seed must not duplicate anything'
+          q -d seedtest -i clan-src/seed-admin.sql
+          chk 'run2 MB_USR rows' 1 "$(val "SELECT COUNT(*) FROM MB_USR")"
+          chk 'run2 GM_RESULT rows' 1 "$(val "SELECT COUNT(*) FROM GM_RESULT")"
+          chk 'run2 money unchanged' 1000000000 "$(val "SELECT user_money FROM GM_RESULT WHERE user_no='admin'")"
+
+          echo '== run 3: an account that already played as a normal player gets upgraded'
+          q -d seedtest -Q "
+            UPDATE MB_USR SET user_type = 0, user_nick = N'OldNick' WHERE user_id='admin';
+            UPDATE GM_RESULT SET user_money = 500, user_exp = 0, level_no = 0, level_name = NULL WHERE user_no='admin';"
+          chk 'before run3 admin flag' 0 "$(val "SELECT user_type FROM MB_USR WHERE user_id='admin'")"
+          q -d seedtest -i clan-src/seed-admin.sql
+          chk 'run3 admin flag' 1 "$(val "SELECT user_type FROM MB_USR WHERE user_id='admin'")"
+          chk 'run3 money topped up' 1000000000 "$(val "SELECT user_money FROM GM_RESULT WHERE user_no='admin'")"
+          chk 'run3 level_no' 67 "$(val "SELECT level_no FROM GM_RESULT WHERE user_no='admin'")"
+          chk 'run3 level_name restored' 3 "$(val "SELECT LEN(level_name) FROM GM_RESULT WHERE user_no='admin'")"
+          chk 'run3 kept the existing nick' 'OldNick' "$(val "SELECT user_nick FROM MB_USR WHERE user_id='admin'")"
+
+          echo '== the row the seed prints'
+          q -d seedtest -Q "SET NOCOUNT ON; SELECT user_no, user_id, user_nick, user_type, user_money, level_no, level_name FROM MB_USR U JOIN GM_RESULT R ON R.user_no=U.user_no WHERE user_id='admin';"
+
+          echo "== failures: $fail"
+          if [ "$fail" -ne 0 ]; then echo 'SEED_TEST_FAILED'; exit 1; fi
+          echo 'SEED_TEST_OK'
