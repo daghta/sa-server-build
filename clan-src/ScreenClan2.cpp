@@ -1,0 +1,314 @@
+#include "stdafx.h"
+
+#include "ScreenClan.h"
+#include "ScreenMgr.h"
+#include "InterfaceMgr.h"
+#include "LayoutMgr.h"
+#include "GameClientShell.h"
+#include "ClientMultiplayerMgr.h"
+#include "../ClientShellShared/HanText.h"
+
+#define CLAN_PANEL_Y		100
+#define CLAN_TEXT_X			18
+#define CLAN_ROW_H			16
+
+CScreenClan*	g_pScreenClan = LTNULL;
+
+//
+// The network layer calls these; they do nothing when the window is closed,
+// so a late reply from the server is harmless.
+//
+void ClanClientOnInfo( const char * i_pTable )
+{
+	if( g_pScreenClan ) g_pScreenClan->SetInfo( i_pTable );
+}
+
+void ClanClientOnMembers( const char * i_pTable )
+{
+	if( g_pScreenClan ) g_pScreenClan->SetMembers( i_pTable );
+}
+
+void ClanClientOnResult( unsigned char i_byResult )
+{
+	if( g_pScreenClan ) g_pScreenClan->SetResult( i_byResult );
+}
+
+static const char *	s_szRankName[ 5 ] =
+{
+	"Master", "Vice Master", "Officer", "Active Member", "Member"
+};
+
+CScreenClan::CScreenClan()
+{
+	m_pBtnClose		= LTNULL;
+	m_pBtnRefresh	= LTNULL;
+	m_pTitle		= LTNULL;
+	m_hBack			= LTNULL;
+	m_ptPanel.x		= 0;
+	m_ptPanel.y		= CLAN_PANEL_Y;
+	m_bHaveClan		= false;
+	m_szClanName[ 0 ]	= '\0';
+	m_szLeader[ 0 ]		= '\0';
+	m_szNotice[ 0 ]		= '\0';
+	m_nMaxMember	= 0;
+	m_nMyRank		= 0;
+	m_nMemberCount	= 0;
+
+	for( int i = 0; i < CLAN_INFO_LINES; i++ )	m_pInfo[ i ]	= LTNULL;
+	for( int j = 0; j < CLAN_MAX_MEMBER_ROWS; j++ )	m_pMember[ j ]	= LTNULL;
+}
+
+CScreenClan::~CScreenClan()
+{
+	Term();
+}
+
+LTBOOL CScreenClan::Build()
+{
+	//
+	// No layout entry of its own: the panel is the shared dialog background
+	// and everything is placed here.
+	//
+	m_hBack		= g_pInterfaceResMgr->GetTexture( "SA_INTERFACE\\Menu\\Textures\\DlgMain\\TxBack.dtx" );
+
+	uint32	nTexW	= 0;
+	uint32	nTexH	= 0;
+	g_pTexInterface->GetTextureDims( m_hBack, nTexW, nTexH );
+
+	m_ptPanel.x	= (int)( ( (float)USABLE_WIDTH_I - (float)nTexW ) * 0.5f );
+	m_ptPanel.y	= CLAN_PANEL_Y;
+
+	g_pDrawPrim->SetUVWH( &m_Poly, 0.0f, 0.0f, 1.0f, 1.0f );
+	g_pDrawPrim->SetRGBA( &m_Poly, 0xFFFFFFFF );
+	g_pDrawPrim->SetXYWH( &m_Poly, (float)m_ptPanel.x, (float)m_ptPanel.y, (float)nTexW, (float)nTexH );
+
+	m_pTitle	= new CSAD3DText();
+	m_pTitle->CreateD3DText( 256, 20, true );
+	m_pTitle->SetPosition( m_ptPanel.x + CLAN_TEXT_X, m_ptPanel.y + 12 );
+	m_pTitle->SetTextColor( RGB(255,255,255), RGB(0,0,0) );
+	m_pTitle->SetTransparent( true );
+
+	for( int i = 0; i < CLAN_INFO_LINES; i++ )
+	{
+		m_pInfo[ i ]	= new CSAD3DText();
+		m_pInfo[ i ]->CreateD3DText( 300, CLAN_ROW_H, false );
+		m_pInfo[ i ]->SetPosition( m_ptPanel.x + CLAN_TEXT_X, m_ptPanel.y + 36 + ( CLAN_ROW_H * i ) );
+		m_pInfo[ i ]->SetTextColor( RGB(220,220,220), RGB(0,0,0) );
+		m_pInfo[ i ]->SetTransparent( true );
+	}
+
+	for( int j = 0; j < CLAN_MAX_MEMBER_ROWS; j++ )
+	{
+		m_pMember[ j ]	= new CSAD3DText();
+		m_pMember[ j ]->CreateD3DText( 280, CLAN_ROW_H, false );
+		m_pMember[ j ]->SetPosition( m_ptPanel.x + CLAN_TEXT_X, m_ptPanel.y + 128 + ( CLAN_ROW_H * j ) );
+		m_pMember[ j ]->SetTextColor( RGB(200,200,200), RGB(0,0,0) );
+		m_pMember[ j ]->SetTransparent( true );
+	}
+
+	//
+	// Buttons: the dialog art the create-room popup already uses.
+	//
+	char szStr[ 128 ]	= {0, };
+	g_pLayoutMgr->GetString( "ScreenMain", "BtnCancelTxN", szStr, 128 );
+	HTEXTURE hNormal	= g_pInterfaceResMgr->GetTexture( szStr );
+	szStr[ 0 ]	= 0;
+	g_pLayoutMgr->GetString( "ScreenMain", "BtnCancelTxH", szStr, 128 );
+	HTEXTURE hSelected	= g_pInterfaceResMgr->GetTexture( szStr );
+
+	m_pBtnClose	= debug_new( CLTGUIButton );
+	if( m_pBtnClose->Create( CMD_CLAN_CLOSE, 0, hNormal, hSelected, LTNULL, this ) )
+	{
+		LTRect	rc	= g_pLayoutMgr->GetRect( "ScreenMain", "BtnRectCRCancel" );
+		m_pBtnClose->SetRect( rc );
+		m_pBtnClose->SetScale( g_pInterfaceResMgr->GetXRatio() );
+		m_pBtnClose->SetBasePos( LTIntPt( m_ptPanel.x + CLAN_TEXT_X, m_ptPanel.y + (int)nTexH - 40 ) );
+		AddControl( m_pBtnClose );
+	}
+
+	m_pBtnRefresh	= debug_new( CLTGUIButton );
+	if( m_pBtnRefresh->Create( CMD_CLAN_REFRESH, 0, hNormal, hSelected, LTNULL, this ) )
+	{
+		LTRect	rc	= g_pLayoutMgr->GetRect( "ScreenMain", "BtnRectCRCancel" );
+		m_pBtnRefresh->SetRect( rc );
+		m_pBtnRefresh->SetScale( g_pInterfaceResMgr->GetXRatio() );
+		m_pBtnRefresh->SetBasePos( LTIntPt( m_ptPanel.x + CLAN_TEXT_X + 100, m_ptPanel.y + (int)nTexH - 40 ) );
+		AddControl( m_pBtnRefresh );
+	}
+
+	g_pScreenClan	= this;
+
+	return CScreenBase::Build();
+}
+
+void CScreenClan::Term()
+{
+	SAFE_DELETE( m_pTitle );
+	for( int i = 0; i < CLAN_INFO_LINES; i++ )		SAFE_DELETE( m_pInfo[ i ] );
+	for( int j = 0; j < CLAN_MAX_MEMBER_ROWS; j++ )	SAFE_DELETE( m_pMember[ j ] );
+}
+
+void CScreenClan::OnFocus( LTBOOL bFocus )
+{
+	if( bFocus )
+	{
+		g_Network.CS_ClanInfo();
+		g_Network.CS_ClanMembers();
+	}
+
+	CScreenBase::OnFocus( bFocus );
+}
+
+void CScreenClan::Escape()
+{
+	g_pInterfaceMgr->SwitchToScreen( SCREEN_ID_MAIN );
+}
+
+//
+// clanNo|name|leaderNick|notice|markIndex|maxMember|myRank
+//
+void CScreenClan::SetInfo( const char * i_pTable )
+{
+	if( i_pTable == NULL || i_pTable[ 0 ] == '\0' )
+	{
+		m_bHaveClan	= false;
+		return;
+	}
+
+	char	szWork[ 512 ];
+	strncpy( szWork, i_pTable, sizeof( szWork ) - 1 );
+	szWork[ sizeof( szWork ) - 1 ]	= '\0';
+
+	char *	pTok	= strtok( szWork, "|" );
+	if( pTok == NULL ) return;
+
+	strtok( NULL, "|" );
+	char *	pName	= strtok( NULL, "|" );
+	char *	pLeader	= strtok( NULL, "|" );
+	char *	pNotice	= strtok( NULL, "|" );
+	strtok( NULL, "|" );
+	char *	pMax	= strtok( NULL, "|" );
+	char *	pRank	= strtok( NULL, "\r" );
+
+	strncpy( m_szClanName, pName ? pName : "", sizeof( m_szClanName ) - 1 );
+	m_szClanName[ sizeof( m_szClanName ) - 1 ]	= '\0';
+	strncpy( m_szLeader, pLeader ? pLeader : "", sizeof( m_szLeader ) - 1 );
+	m_szLeader[ sizeof( m_szLeader ) - 1 ]		= '\0';
+	strncpy( m_szNotice, pNotice ? pNotice : "", sizeof( m_szNotice ) - 1 );
+	m_szNotice[ sizeof( m_szNotice ) - 1 ]		= '\0';
+	m_nMaxMember	= pMax ? atoi( pMax ) : 0;
+	m_nMyRank		= pRank ? atoi( pRank ) : 0;
+	m_bHaveClan		= true;
+}
+
+//
+// userNo|nick|rank  per row, rows separated by CR
+//
+void CScreenClan::SetMembers( const char * i_pTable )
+{
+	m_nMemberCount	= 0;
+	if( i_pTable == NULL ) return;
+
+	char	szWork[ 4096 ];
+	strncpy( szWork, i_pTable, sizeof( szWork ) - 1 );
+	szWork[ sizeof( szWork ) - 1 ]	= '\0';
+
+	char *	pRow	= strtok( szWork, "\r\n" );
+	while( pRow != NULL && m_nMemberCount < CLAN_MAX_MEMBER_ROWS )
+	{
+		char *	pUserNo	= strtok( pRow, "|" );
+		char *	pNick	= strtok( NULL, "|" );
+		char *	pRank	= strtok( NULL, "|" );
+
+		if( pNick != NULL )
+		{
+			char	szLine[ 96 ];
+			int		nRank	= pRank ? atoi( pRank ) : 4;
+			if( nRank < 0 || nRank > 4 ) nRank = 4;
+
+			_snprintf( szLine, sizeof( szLine ) - 1, "%-20s  %s", pNick, s_szRankName[ nRank ] );
+			szLine[ sizeof( szLine ) - 1 ]	= '\0';
+			if( m_pMember[ m_nMemberCount ] ) m_pMember[ m_nMemberCount ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+
+			m_nMemberCount++;
+		}
+
+		pRow	= strtok( NULL, "\r\n" );
+	}
+
+	for( int i = m_nMemberCount; i < CLAN_MAX_MEMBER_ROWS; i++ )
+	{
+		if( m_pMember[ i ] ) m_pMember[ i ]->DrawD3DText( "", 0 );
+	}
+}
+
+void CScreenClan::SetResult( unsigned char i_byResult )
+{
+	if( i_byResult != 0 )
+	{
+		m_bHaveClan	= false;
+	}
+}
+
+LTBOOL CScreenClan::Render( HSURFACE hDestSurf )
+{
+	if( m_hBack )
+	{
+		g_pDrawPrim->SetTexture( m_hBack );
+		g_pDrawPrim->DrawPrim( &m_Poly );
+	}
+
+	if( m_pTitle )
+	{
+		m_pTitle->DrawD3DText( "CLAN", 4, DT_LEFT, D3D_TEXT_SHADOW, false );
+	}
+
+	char	szLine[ 256 ];
+
+	if( m_bHaveClan )
+	{
+		_snprintf( szLine, sizeof( szLine ) - 1, "Name : %s", m_szClanName );
+		m_pInfo[ 0 ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+
+		_snprintf( szLine, sizeof( szLine ) - 1, "Leader : %s", m_szLeader );
+		m_pInfo[ 1 ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+
+		_snprintf( szLine, sizeof( szLine ) - 1, "Members : %d / %d", m_nMemberCount, m_nMaxMember );
+		m_pInfo[ 2 ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+
+		int nRank	= ( m_nMyRank >= 0 && m_nMyRank <= 4 ) ? m_nMyRank : 4;
+		_snprintf( szLine, sizeof( szLine ) - 1, "My rank : %s", s_szRankName[ nRank ] );
+		m_pInfo[ 3 ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+
+		_snprintf( szLine, sizeof( szLine ) - 1, "Notice : %s", m_szNotice );
+		m_pInfo[ 4 ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+	}
+	else
+	{
+		m_pInfo[ 0 ]->DrawD3DText( "You are not in a clan.", 23, DT_LEFT, D3D_TEXT_NORMAL, false );
+		for( int i = 1; i < CLAN_INFO_LINES; i++ ) m_pInfo[ i ]->DrawD3DText( "", 0 );
+	}
+
+	return CScreenBase::Render( hDestSurf );
+}
+
+uint32 CScreenClan::OnCommand( uint32 dwCommand, uint32 dwParam1, uint32 dwParam2 )
+{
+	switch( dwCommand )
+	{
+	case CMD_CLAN_CLOSE :
+		{
+			g_pInterfaceMgr->SwitchToScreen( SCREEN_ID_MAIN );
+		}
+		break;
+
+	case CMD_CLAN_REFRESH :
+		{
+			g_Network.CS_ClanInfo();
+			g_Network.CS_ClanMembers();
+		}
+		break;
+	}
+
+	return 1;
+}
