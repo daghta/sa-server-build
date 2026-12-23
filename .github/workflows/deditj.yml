@@ -1,0 +1,255 @@
+name: deditj
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deditj.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the 2009 source package
+        id: pkg
+        uses: actions/cache@v4
+        with:
+          path: pkg/sa_full.7z
+          key: sa-full-killerstefan-v1
+
+      - name: Download the 2009 source package
+        if: steps.pkg.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          $page = Invoke-WebRequest -Uri 'https://www.mediafire.com/file/urszmchz5rwx54z/' -UserAgent $ua -MaximumRedirection 5
+          $m = [regex]::Match($page.Content, 'href="(https://download[0-9]*\.mediafire\.com[^"]+)"')
+          if (-not $m.Success) { throw 'no mediafire direct link' }
+          Invoke-WebRequest -Uri $m.Groups[1].Value -UserAgent $ua -OutFile 'pkg/sa_full.7z' -MaximumRedirection 5
+          Write-Host ('pkg bytes=' + (Get-Item pkg/sa_full.7z).Length)
+
+      - name: Extract the engine tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          New-Item -ItemType Directory -Force -Path src | Out-Null
+          & $sevenZip x 'pkg/sa_full.7z' "-pKillerStefan" "-osrc" -y `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Libs/*" | Select-Object -Last 4 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z failed: $LASTEXITCODE" }
+          $dsp = Get-ChildItem src -Recurse -Filter 'dedit60.dsp' | Select-Object -First 1
+          if (-not $dsp) { throw 'dedit60.dsp not found' }
+          Write-Host ('DSP=' + $dsp.FullName)
+          "DEDIT_DIR=$($dsp.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Restore DirectX 8.1 SDK from cache
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri 'https://archive.org/download/dx81sdk_full/dx81sdk_full.exe' -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 3 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+
+      - name: Locate DX8 headers and libs
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' | Select-Object -First 1
+          if (-not $inc) { throw 'DX8 include not found' }
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          Write-Host ('d3d8.h=' + (Test-Path (Join-Path $inc.FullName 'd3d8.h')))
+
+      - name: Patch the tool's own stdafx.h and dump winnt context
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = Join-Path $env:DEDIT_DIR 'stdafx.h'
+          Write-Host '--- stdafx.h before (first 25 lines) ---'
+          Get-Content $f -TotalCount 25 | ForEach-Object { Write-Host $_ }
+          $t = [System.IO.File]::ReadAllText($f)
+          $t = [regex]::Replace($t, '(?m)^(\s*#\s*define\s+_WIN32_WINNT\s+).*$', '${1}0x0501')
+          $t = [regex]::Replace($t, '(?m)^(\s*#\s*define\s+WINVER\s+).*$', '${1}0x0501')
+          [System.IO.File]::WriteAllText($f, $t)
+          Write-Host '--- stdafx.h after (first 25 lines) ---'
+          Get-Content $f -TotalCount 25 | ForEach-Object { Write-Host $_ }
+          $w = 'C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winnt.h'
+          if (Test-Path $w) {
+            Write-Host '--- winnt.h 440-460 ---'
+            Get-Content $w | Select-Object -Skip 439 -First 21 | ForEach-Object { Write-Host $_ }
+          }
+
+      - name: Create old-iostream compat shims
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = Join-Path $env:GITHUB_WORKSPACE 'compat'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          Set-Content -Path (Join-Path $d 'iostream.h') -Encoding ascii -Value @(
+            '#pragma once',
+            '#include <iostream>',
+            '#include <iomanip>',
+            '#include <fstream>',
+            '#include <strstream>',
+            'using namespace std;')
+          foreach ($n in @('fstream.h','strstream.h','iomanip.h','sstream.h')) {
+            Set-Content -Path (Join-Path $d $n) -Encoding ascii -Value @('#pragma once','#include <iostream.h>')
+          }
+          Set-Content -Path (Join-Path $d 'ltcompat.h') -Encoding ascii -Value @(
+            '#pragma once',
+            '#ifndef POINTER_64',
+            '#define POINTER_64',
+            '#endif')
+          "COMPAT_DIR=$d" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Get-ChildItem $d | ForEach-Object { Write-Host ('shim ' + $_.Name) }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Write the build script
+        shell: pwsh
+        run: |
+          $py = @'
+          import os, re, subprocess, collections, sys, traceback
+          d = os.environ.get('DEDIT_DIR', '')
+          print('DEDIT_DIR=%r' % d)
+          if not d or not os.path.isdir(d):
+              print('BAD_DEDIT_DIR'); sys.exit(0)
+          os.chdir(d)
+          dsp = open('dedit60.dsp', 'r', errors='ignore').read()
+          cfg = dsp.split('!IF  "$(CFG)" == "DEdit - Win32 Release"')[1].split('!ELSEIF')[0]
+          incs, defs = [], []
+          for line in cfg.splitlines():
+              if line.startswith('# ADD CPP') or line.startswith('# ADD BASE CPP'):
+                  for tok in re.findall(r'/I\s+"([^"]+)"', line):
+                      if tok not in incs: incs.append(tok)
+                  for tok in re.findall(r'/D\s+"([^"]+)"', line):
+                      if tok not in defs: defs.append(tok)
+          srcs = []
+          for line in dsp.splitlines():
+              m = re.match(r'^SOURCE=(.+)$', line.strip())
+              if not m: continue
+              p = m.group(1)
+              if p.lower().endswith(('.cpp', '.c')) and p not in srcs:
+                  srcs.append(p)
+          print('incs=%d defs=%d srcs=%d' % (len(incs), len(defs), len(srcs)))
+
+          FLAGS = ('/nologo /c /W2 /O1 /MD /EHsc /D_AFXDLL /D_CRT_SECURE_NO_WARNINGS '
+                   '/D_CRT_NONSTDC_NO_WARNINGS /D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS '
+                   '/DWINVER=0x0501 /D_WIN32_WINNT=0x0501 /D_WIN32_IE=0x0501 /FI\"ltcompat.h\" /FI\"winsock2.h\" /Zc:forScope- /Y-')
+
+          def run(tag):
+              rsp = 'sources_%s.rsp' % tag
+              with open(rsp, 'w', encoding='utf-8') as f:
+                  f.write(FLAGS + '\n')
+                  for x in defs: f.write('/D"%s"\n' % x)
+                  for x in incs:
+                      if 'STLPORT' in x.upper():
+                          continue
+                      if 'vc_headers' in x.lower():
+                          continue
+                      f.write('/I"%s"\n' % x)
+                  if os.environ.get('COMPAT_DIR'): f.write('/I"%s"\n' % os.environ['COMPAT_DIR'])
+                  if os.environ.get('DX8_INC'): f.write('/I"%s"\n' % os.environ['DX8_INC'])
+                  for s in srcs: f.write('"%s"\n' % s)
+              r = subprocess.run('cl @%s' % rsp, shell=True, capture_output=True, text=True, errors='ignore')
+              out = (r.stdout or '') + (r.stderr or '')
+              open('build_%s.log' % tag, 'w', encoding='utf-8', errors='ignore').write(out)
+              errs = [l for l in out.splitlines() if re.search(r'error\s+[A-Z]+\d+|fatal error', l)]
+              codes = collections.Counter()
+              files = collections.Counter()
+              uniq = []
+              seen = set()
+              for l in errs:
+                  m = re.search(r'(fatal error [A-Z]+\d+|error [A-Z]+\d+):\s*(.*)$', l)
+                  if m:
+                      codes[m.group(1)] += 1
+                      key = m.group(1) + ' ' + m.group(2)[:90]
+                      if key not in seen:
+                          seen.add(key)
+                          uniq.append(l)
+                  fm = re.match(r'^([^(]+)\(', l)
+                  if fm: files[fm.group(1)] += 1
+              print('=== CONFIG %s CL_RC=%s errors=%d' % (tag, r.returncode, len(errs)))
+              for c, n in codes.most_common(14):
+                  print('   %-22s %d' % (c, n))
+              print('   top files:')
+              for fn, n in files.most_common(8):
+                  print('     %-55s %d' % (fn[-55:], n))
+              print('   first 16 distinct errors:')
+              for l in uniq[:16]:
+                  print('   ' + l[:230])
+              lines = out.splitlines()
+              shown = 0
+              for idx, l in enumerate(lines):
+                  if ('error ' in l or 'fatal error' in l) and shown < 3:
+                      print('   --- context around: ' + l[:110])
+                      for c in lines[max(0, idx - 6):idx + 2]:
+                          print('      | ' + c[:190])
+                      shown += 1
+
+          def smoke(tag, body):
+              p = 'smoke_%s.cpp' % tag
+              open(p, 'w').write(body)
+              cmd = 'cl /nologo /c /MD /EHsc /D_AFXDLL /DWINVER=0x0501 /D_WIN32_WINNT=0x0501 /FI"ltcompat.h" /FI"winsock2.h" /I"%s" /I"%s" %s' % (
+                  os.environ.get('COMPAT_DIR', ''), os.environ.get('DX8_INC', ''), p)
+              r = subprocess.run(cmd, shell=True, capture_output=True, text=True, errors='ignore')
+              o = (r.stdout or '') + (r.stderr or '')
+              bad = [l for l in o.splitlines() if 'error' in l.lower()]
+              print('SMOKE %s rc=%s errors=%d' % (tag, r.returncode, len(bad)))
+              for l in bad[:6]:
+                  print('   ' + l[:200])
+
+          try:
+              smoke('win', '#include <windows.h>\nint main(){return 0;}\n')
+              smoke('bdefs', '#include "bdefs.h"\nint main(){return 0;}\n')
+              smoke('afx', '#include <afxwin.h>\nint main(){return 0;}\n')
+              run('win501')
+          except Exception:
+              traceback.print_exc()
+          '@
+          Set-Content -Path 'build_dedit.py' -Value $py -Encoding UTF8
+          Write-Host ('script bytes=' + (Get-Item build_dedit.py).Length)
+
+      - name: Dump winnt context to summary
+        shell: pwsh
+        run: |
+          $w = 'C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um\winnt.h'
+          $lines = @('## winnt.h 395-455', '```')
+          if (Test-Path $w) { $lines += (Get-Content $w | Select-Object -Skip 394 -First 61) } else { $lines += 'missing' }
+          $lines += '```'
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Compile attempt
+        shell: pwsh
+        run: |
+          python build_dedit.py *> build_report.txt
+          Get-Content build_report.txt | Write-Host
+          $body = @('## DEdit compile census', '```')
+          $body += (Get-Content build_report.txt -TotalCount 200)
+          $body += '```'
+          $body | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host ('report bytes=' + (Get-Item build_report.txt).Length)
