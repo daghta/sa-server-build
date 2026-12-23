@@ -1,0 +1,298 @@
+name: clanbuild3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the server source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $a) { throw "asset missing" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+
+      - name: Apply the clan files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src\GameServer\Player\State\Login'
+          $map = @{
+            'clan-src\Lobby4.cpp'   = 'Lobby.cpp'
+            'clan-src\Lobby2.h'     = 'Lobby.h'
+            'clan-src\ClanPacket.h' = 'ClanPacket.h'
+            'clan-src\ClanMgr3.h'   = 'ClanMgr.h'
+          }
+          foreach ($k in $map.Keys) {
+            if (-not (Test-Path $k)) { throw "missing $k" }
+            Copy-Item $k (Join-Path $dst $map[$k]) -Force
+          }
+          Write-Host 'files applied'
+
+      - name: Add the clan query codes to Query.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'src\GameServer\Query.h'
+          $txt = Get-Content $f -Raw
+          if ($txt -match 'REQ_CREATE') {
+            Write-Host 'CLAN_CODES_ALREADY_PRESENT'
+          }
+          else {
+            $i = $txt.LastIndexOf('} /* Query */')
+            if ($i -lt 0) { throw 'Query.h tail marker not found' }
+            $lines = @(
+              'struct Clan',
+              '{',
+              "`tstruct E_CODE {`t`t`tenum ENUM {",
+              "`t`tREQ_CREATE`t`t`t= 400,",
+              "`t`tREQ_INFO,",
+              "`t`tREQ_MEMBERS,",
+              "`t`tREQ_APPLY,",
+              "`t`tREQ_JOIN,",
+              "`t`tREQ_LEAVE,",
+              "`t`tREQ_NOTICE,",
+              "`t}; /* ENUM */`t`t`t}; /* E_CODE */",
+              '};',
+              ''
+            )
+            $block = (($lines -join "`r`n") + "`r`n")
+            $txt = $txt.Insert($i, $block)
+            Set-Content -Path $f -Value $txt -NoNewline
+            Write-Host 'CLAN_CODES_ADDED'
+          }
+          Select-String -Path $f -Pattern 'REQ_CREATE','REQ_NOTICE','struct Clan' | ForEach-Object { Write-Host $_.Line.Trim() }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build CPSSO stub
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+
+      - name: Build the server
+        shell: cmd
+        run: |
+          msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" build.log
+          echo == last 20 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 20"
+          if %RC% neq 0 goto fail
+          echo CLAN_BUILD_OK
+          exit /b 0
+          :fail
+          echo CLAN_BUILD_FAILED rc=%RC%
+          exit /b 1
+
+  sqltest:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "ClanTest!2026pw"
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install sqlcmd
+        run: |
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc > /dev/null
+          curl -sSL https://packages.microsoft.com/config/ubuntu/22.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list > /dev/null
+          sudo apt-get update -qq
+          sudo ACCEPT_EULA=Y apt-get install -y -qq mssql-tools18
+          echo "/opt/mssql-tools18/bin" >> "$GITHUB_PATH"
+
+      - name: Wait for SQL Server
+        run: |
+          for i in $(seq 1 60); do
+            if /opt/mssql-tools18/bin/sqlcmd -S localhost,1433 -U sa -P 'ClanTest!2026pw' -C -Q "SELECT 1" > /dev/null 2>&1; then
+              echo "SQL_READY after ${i} tries"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "SQL_NOT_READY"
+          exit 1
+
+      - name: Prove the clan creation rules on a throwaway database
+        run: |
+          set -u
+          S='localhost,1433'
+          P='ClanTest!2026pw'
+          fail=0
+          q() { sqlcmd -S "$S" -U sa -P "$P" -C -b -h -1 -W "$@"; }
+          chk() {
+            if [ "$2" = "$3" ]; then echo "PASS $1 = $3"; else echo "FAIL $1: expected [$2] got [$3]"; fail=$((fail + 1)); fi
+          }
+          money() { q -d clantest -Q "SET NOCOUNT ON; SELECT user_money FROM GM_RESULT WHERE user_no='$1'" | tr -d ' \r\n'; }
+          led() { q -d clantest -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM CLAN WHERE leader_no='$1'" | tr -d ' \r\n'; }
+          total() { q -d clantest -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM $1" | tr -d ' \r\n'; }
+          create() {
+            q -d clantest -Q "SET NOCOUNT ON;
+              DECLARE @r int, @c int, @s varchar(8000);
+              EXEC dbo.SP_GS_CLAN_C @i_user_no='$1', @i_name=N'$2', @i_max=50, @i_cost=$3, @i_min_level=$4,
+                @o_clan_no=@c OUTPUT, @o_result_str=@s OUTPUT, @o_sp_rtn=@r OUTPUT;
+              SELECT CAST(@r AS varchar(10)) + '|' + CAST(@c AS varchar(10));" | tr -d ' \r\n'
+          }
+          rtn() { echo "$1" | cut -d'|' -f1; }
+
+          echo '== build the throwaway database'
+          q -Q "IF DB_ID('clantest') IS NOT NULL DROP DATABASE clantest; CREATE DATABASE clantest;"
+          q -d clantest -i clan-src/clan3.sql
+
+          echo '== stub tables and test rows (a test ladder of my own, not the live GM_LEVEL)'
+          q -d clantest -Q "
+            IF OBJECT_ID('dbo.MB_USR','U') IS NULL
+            CREATE TABLE dbo.MB_USR(user_no varchar(14) NOT NULL PRIMARY KEY, user_nick nvarchar(40) NULL);
+            IF OBJECT_ID('dbo.GM_RESULT','U') IS NULL
+            CREATE TABLE dbo.GM_RESULT(
+              user_no varchar(14) NOT NULL PRIMARY KEY,
+              user_exp bigint NOT NULL DEFAULT 0,
+              user_money bigint NOT NULL DEFAULT 0,
+              kill_cnt int NOT NULL DEFAULT 0,
+              death_cnt int NOT NULL DEFAULT 0,
+              h_kill_cnt int NOT NULL DEFAULT 0,
+              h_death_cnt int NOT NULL DEFAULT 0,
+              win_cnt int NULL, lose_cnt int NULL, draw_cnt int NULL,
+              ipt_time datetime NOT NULL DEFAULT GETDATE(),
+              upt_time datetime NOT NULL DEFAULT GETDATE(),
+              level_no int NULL,
+              level_name nvarchar(20) NULL,
+              max_kill_cnt int NULL, max_h_kill_cnt int NULL, user_rank int NULL);
+            IF OBJECT_ID('dbo.GM_LEVEL','U') IS NULL
+            CREATE TABLE dbo.GM_LEVEL(seq_no int NOT NULL PRIMARY KEY, level_name nvarchar(20) NULL,
+              from_exp int NULL, to_exp int NULL, top_ratio numeric(8,3) NULL);"
+          q -d clantest -Q "
+            DECLARE @i int = 1;
+            WHILE @i <= 40
+            BEGIN
+              INSERT INTO dbo.GM_LEVEL(seq_no, level_name, from_exp, to_exp, top_ratio)
+                VALUES (@i, N'TEST' + CAST(@i AS nvarchar(10)), @i * 1000, (@i + 1) * 1000, 0);
+              SET @i = @i + 1;
+            END
+            INSERT INTO dbo.MB_USR(user_no, user_nick) VALUES
+              ('T0001', N'T1'), ('T0002', N'T2'), ('T0003', N'T3'),
+              ('T0004', N'T4'), ('T0005', N'T5'), ('T0006', N'T6');
+            INSERT INTO dbo.GM_RESULT(user_no, user_money, level_no, level_name) VALUES
+              ('T0001', 100000, 35, N'TEST35'),
+              ('T0002', 100000, 29, N'TEST29'),
+              ('T0003',  29999, 35, N'TEST35'),
+              ('T0004', 100000, 35, N'TEST35'),
+              ('T0005', 100000, 35, N'TEST35'),
+              ('T0006', 100000, 30, N'TEST30');"
+
+          echo '== T1: the cost is taken exactly once'
+          r=$(create T0001 CLAN_ALPHA 30000 30)
+          chk 'T1 first create accepted' 0 "$(rtn "$r")"
+          chk 'T1 money after one create' 70000 "$(money T0001)"
+          r=$(create T0001 CLAN_BETA 30000 30)
+          chk 'T1 second create refused (already in a clan)' -2 "$(rtn "$r")"
+          chk 'T1 money untouched by the refused create' 70000 "$(money T0001)"
+          chk 'T1 clans led by T0001' 1 "$(led T0001)"
+
+          echo '== T2: rank below the threshold is refused with no deduction'
+          r=$(create T0002 CLAN_GAMMA 30000 30)
+          chk 'T2 low rank refused' -7 "$(rtn "$r")"
+          chk 'T2 money untouched' 100000 "$(money T0002)"
+          chk 'T2 no clan row' 0 "$(led T0002)"
+
+          echo '== T3: not enough money is refused with no deduction'
+          r=$(create T0003 CLAN_DELTA 30000 30)
+          chk 'T3 poor player refused' -6 "$(rtn "$r")"
+          chk 'T3 money untouched' 29999 "$(money T0003)"
+          chk 'T3 no clan row' 0 "$(led T0003)"
+
+          echo '== T4: exactly at the threshold passes'
+          r=$(create T0006 CLAN_EPSILON 30000 30)
+          chk 'T4 rank equal to the threshold accepted' 0 "$(rtn "$r")"
+          chk 'T4 money deducted once' 70000 "$(money T0006)"
+
+          echo '== T5: a second create for the same player waits for the open one, then is refused'
+          q -d clantest -Q "
+            SET NOCOUNT ON;
+            BEGIN TRANSACTION;
+            DECLARE @r int, @c int, @s varchar(8000);
+            EXEC dbo.SP_GS_CLAN_C @i_user_no='T0004', @i_name=N'CLAN_ZETA', @i_max=50, @i_cost=30000, @i_min_level=30,
+              @o_clan_no=@c OUTPUT, @o_result_str=@s OUTPUT, @o_sp_rtn=@r OUTPUT;
+            SELECT 'HOLDER|' + CAST(@r AS varchar(10));
+            WAITFOR DELAY '00:00:06';
+            COMMIT TRANSACTION;" > /tmp/holder.out 2>&1 &
+          holder=$!
+          sleep 2
+          t0=$(date +%s)
+          r=$(create T0004 CLAN_ETA 30000 30)
+          t1=$(date +%s)
+          wait "$holder"
+          elapsed=$((t1 - t0))
+          cat /tmp/holder.out
+          chk 'T5 racing create refused' -2 "$(rtn "$r")"
+          if [ "$elapsed" -ge 2 ]; then
+            echo "PASS T5 racing create blocked for ${elapsed}s behind the open transaction"
+          else
+            echo "FAIL T5 racing create did not block (${elapsed}s)"
+            fail=$((fail + 1))
+          fi
+          chk 'T5 money deducted exactly once' 70000 "$(money T0004)"
+          chk 'T5 one clan for T0004' 1 "$(led T0004)"
+
+          echo '== T6: eight simultaneous creates for one player, exactly one wins'
+          for i in 1 2 3 4 5 6 7 8; do
+            create T0005 "CLAN_R$i" 30000 30 > "/tmp/race$i.out" 2>&1 &
+          done
+          wait
+          ok=0
+          for i in 1 2 3 4 5 6 7 8; do
+            r=$(cat "/tmp/race$i.out")
+            echo "race$i=$r"
+            if [ "$(rtn "$r")" = "0" ]; then ok=$((ok + 1)); fi
+          done
+          chk 'T6 exactly one create won' 1 "$ok"
+          chk 'T6 money deducted once' 70000 "$(money T0005)"
+          chk 'T6 one clan for T0005' 1 "$(led T0005)"
+
+          echo '== T7: a separate process reads the clan back through the same procedure the server calls at login'
+          rows=$(q -d clantest -Q "
+            SET NOCOUNT ON;
+            DECLARE @s varchar(8000), @r int;
+            EXEC dbo.SP_GS_CLAN_R @i_user_no='T0001', @o_result_str=@s OUTPUT, @o_sp_rtn=@r OUTPUT;
+            SELECT CAST(@r AS varchar(10)) + '|' + @s;" | tr -d ' \r\n')
+          echo "T7 read back: $rows"
+          case "$rows" in
+            0\|*CLAN_ALPHA*) echo "PASS T7 clan and membership survive in the tables" ;;
+            *) echo "FAIL T7 read back did not return the clan: $rows"; fail=$((fail + 1)) ;;
+          esac
+          chk 'T7 clans stored in the table' 4 "$(total CLAN)"
+          chk 'T7 members stored in the table' 4 "$(total CLAN_MEMBER)"
+
+          echo "== failures: $fail"
+          if [ "$fail" -ne 0 ]; then echo 'CLAN_SQL_TESTS_FAILED'; exit 1; fi
+          echo 'CLAN_SQL_TESTS_OK'
