@@ -1,0 +1,107 @@
+name: deditprobe2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deditprobe2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the newest client source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rels = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases?per_page=100" -Headers $h
+          $c = @()
+          foreach ($r in $rels) { foreach ($a in $r.assets) { if ($a.name -like 'clientsrc*.zip') { $c += $a } } }
+          if (-not $c) { throw 'no clientsrc zip' }
+          $a = $c | Sort-Object updated_at -Descending | Select-Object -First 1
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'src.zip'
+          Expand-Archive -Path 'src.zip' -DestinationPath src -Force
+          "ASSET=$($a.name) size=$($a.size)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Inventory into the job summary
+        shell: pwsh
+        run: |
+          $S = $env:GITHUB_STEP_SUMMARY
+          function W($t) { $t | Out-File -FilePath $S -Append -Encoding utf8 }
+
+          W '## 1. Johnson / Tools / DEdit folders'
+          W '```'
+          $hits = Get-ChildItem src -Recurse -Directory | Where-Object { $_.Name -in @('Johnson_Engine','Tools','DEdit','lithtech','LithTech') }
+          if (-not $hits) { W 'NO HITS' }
+          $hits | ForEach-Object { W ($_.FullName.Replace((Get-Location).Path, '')) }
+          W '```'
+
+          W '## 2. Build files anywhere (dsp/vcxproj/sln/mak)'
+          W '```'
+          $ex = @('.dsp','.dsw','.vcxproj','.sln','.mak','.vcproj')
+          $pf = Get-ChildItem src -Recurse -File | Where-Object { $ex -contains $_.Extension.ToLower() }
+          W ('count=' + $pf.Count)
+          $pf | Select-Object -First 120 | ForEach-Object { W ($_.FullName.Replace((Get-Location).Path,'') + ' ' + $_.Length) }
+          W '```'
+
+          W '## 3. Top of the source tree'
+          W '```'
+          Get-ChildItem src -Directory | ForEach-Object { W ('DIR ' + $_.Name) }
+          Get-ChildItem src -Directory -Recurse -Depth 1 | ForEach-Object { W ('D2 ' + $_.FullName.Replace((Get-Location).Path,'')) }
+          W '```'
+
+          $dedit = Get-ChildItem src -Recurse -Directory -Filter 'DEdit' | Select-Object -First 1
+          W '## 4. DEdit folder contents'
+          W '```'
+          if (-not $dedit) { W 'NO_DEDIT_DIR' } else {
+            W ('ROOT ' + $dedit.FullName.Replace((Get-Location).Path,''))
+            Get-ChildItem $dedit.FullName -Directory | ForEach-Object { W ('  SUB ' + $_.Name + ' files=' + (Get-ChildItem $_.FullName -File -Recurse).Count) }
+            $fl = Get-ChildItem $dedit.FullName -File
+            W ('  FILE_COUNT ' + $fl.Count)
+            $fl | ForEach-Object { W ('  F ' + $_.Name + ' ' + $_.Length) }
+          }
+          W '```'
+
+          W '## 5. DEdit includes'
+          W '```'
+          if ($dedit) {
+            $sr = Get-ChildItem $dedit.FullName -File -Recurse | Where-Object { $_.Extension -in @('.cpp','.h','.c','.rc') }
+            W ('sources=' + $sr.Count + ' bytes=' + (($sr | Measure-Object Length -Sum).Sum))
+            $inc = $sr | Select-String -Pattern '^\s*#include' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }
+            $names = $inc | ForEach-Object { ($_ -replace '.*[<"]','') -replace '[>"].*','' } | Sort-Object -Unique
+            W ('unique_includes=' + $names.Count)
+            $names | Select-Object -First 60 | ForEach-Object { W ('  ' + $_) }
+          }
+          W '```'
+
+          W '## 6. Engine libs / dlls shipped'
+          W '```'
+          $libs = Get-ChildItem src -Recurse -File -Include *.lib,*.dll | Select-Object -First 60
+          if (-not $libs) { W 'NO_LIBS' }
+          $libs | ForEach-Object { W ($_.FullName.Replace((Get-Location).Path,'') + ' ' + $_.Length) }
+          W '```'
+
+      - name: Toolchain
+        shell: pwsh
+        run: |
+          $S = $env:GITHUB_STEP_SUMMARY
+          function W($t) { $t | Out-File -FilePath $S -Append -Encoding utf8 }
+          W '## 7. Toolchain'
+          W '```'
+          Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            $t = Join-Path $_.FullName 'VC\Tools\MSVC'
+            if (Test-Path $t) { Get-ChildItem $t -Directory | ForEach-Object { W ('TOOLSET ' + $_.Name + ' atlmfc=' + (Test-Path (Join-Path $_.FullName 'atlmfc'))) } }
+          }
+          $mfc = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022" -Recurse -Filter 'mfc140u.lib' -ErrorAction SilentlyContinue | Select-Object -First 3
+          if ($mfc) { $mfc | ForEach-Object { W ('MFCLIB ' + $_.FullName) } } else { W 'NO_MFC_LIB' }
+          Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Include" -Directory -ErrorAction SilentlyContinue | ForEach-Object { W ('WINSDK ' + $_.Name) }
+          W '```'
