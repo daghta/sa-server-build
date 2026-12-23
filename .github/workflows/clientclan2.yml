@@ -1,0 +1,238 @@
+name: clientclan2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clientclan2:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: client-src-v2
+      ASSET_NAME: clientsrc2.zip
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the client source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -like 'clientsrc*.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+          if (-not $a) { throw "no clientsrc*.zip asset" }
+          Write-Host ("using asset {0} size={1} digest={2}" -f $a.name, $a.size, $a.digest)
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+
+      - name: Patch the leftover junk shop block out of the asset's own file
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src\Game\ClientShellDLL\sa\ScreenInventory.cpp'
+          if (-not (Test-Path $dst)) { throw "missing $dst" }
+          $before = (Get-Content $dst -Raw)
+          $lines = Get-Content $dst
+          Write-Host ("lines before=" + $lines.Count)
+          $keep = New-Object System.Collections.Generic.List[string]
+          $dropped = 0
+          foreach ($ln in $lines) {
+            if ($ln -match 'AddShopWeapon\(\s*n,' -or $ln -match 'AddShopCharTab\(\s*nModelId' -or $ln -match 'AddShopCharTab\(\s*n, 1, 2') { $dropped++; continue }
+            $keep.Add($ln)
+          }
+          Set-Content -Path $dst -Value $keep -Encoding UTF8
+          Write-Host ("junk call lines dropped=" + $dropped)
+          if ($dropped -ne 4) { Write-Host 'EXPECTED_4_JUNK_LINES'; exit 1 }
+          $m = Select-String -Path $dst -Pattern 'AddShopWeapon\(\s*n,','AddShopCharTab\(\s*nModelId','AddShopCharTab\(\s*n, 1, 2'
+          if ($m) { Write-Host 'JUNK_STILL_PRESENT'; exit 1 }
+          Write-Host 'JUNK_SHOP_CALLS_REMOVED'
+          Write-Host ('AddWeapon kept: ' + (Select-String -Path $dst -Pattern 'AddWeapon\(n, 0\)').Count)
+
+      - name: Copy the clan screen into the client tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inv = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+          if (-not $inv) { throw 'ScreenInventory.cpp not found in the asset' }
+          $sa = $inv.DirectoryName
+          Write-Host ("SA_DIR=" + $sa)
+          foreach ($f in @('ScreenClan.h','ScreenClan.cpp')) {
+            $src = Join-Path 'clan-src' $f
+            if (-not (Test-Path $src)) { throw "missing $src" }
+            Copy-Item $src (Join-Path $sa $f) -Force
+          }
+          if (-not (Test-Path (Join-Path $sa 'ScreenClan.cpp'))) { throw 'copy failed' }
+          Write-Host 'CLAN_SCREEN_COPIED'
+
+      - name: Register the screen id
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter ScreenEnum.h | Select-Object -First 1)
+          if (-not $p) { throw 'ScreenEnum.h not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'ADD_SCREEN\(CLAN') {
+            $anchor = 'ADD_SCREEN(UNASSIGNED,GenericScreen)'
+            $i = $t.IndexOf($anchor)
+            if ($i -lt 0) { throw 'ScreenEnum anchor missing' }
+            $t = $t.Insert($i, "ADD_SCREEN(CLAN, ScreenClan)`r`n")
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'SCREEN_REGISTERED'
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'ADD_SCREEN\(CLAN, ScreenClan\)') { throw 'clan screen not in the enum' }
+          Select-String -Path $f -Pattern 'ADD_SCREEN\(CLAN','ADD_SCREEN\(UNASSIGNED' | ForEach-Object { Write-Host $_.Line.Trim() }
+
+      - name: Add the screen to the screen manager
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter SAScreenMgr.cpp | Select-Object -First 1)
+          if (-not $p) { throw 'SAScreenMgr.cpp not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'ScreenClan\.h') {
+            $anchor = '#include "ScreenShop.h"'
+            $i = $t.IndexOf($anchor)
+            if ($i -lt 0) { throw 'ScreenShop include missing' }
+            $t = $t.Insert($i + $anchor.Length, "`r`n#include `"ScreenClan.h`"")
+          }
+          if ($t -notmatch 'SCREEN_ID_CLAN') {
+            $t = [regex]::Replace($t, '(case SCREEN_ID_SHOP\s*:\s*\r?\n\s*pScreen = debug_new\(CScreenShop\);\s*\r?\n\s*break;)', "`$1`r`n`tcase SCREEN_ID_CLAN :`r`n`t`tpScreen = debug_new(CScreenClan);`r`n`t`tbreak;", 1)
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'SCREEN_ID_CLAN') { throw 'clan case not added' }
+          Select-String -Path $f -Pattern 'ScreenClan','SCREEN_ID_CLAN' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+
+      - name: Open the clan screen from the main screen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter ScreenMain.cpp | Select-Object -First 1)
+          if (-not $p) { throw 'ScreenMain.cpp not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          $shown = 'm_pBtnClan->Show(LTFALSE);'
+          if ($t.Contains($shown)) { $t = $t.Replace($shown, 'm_pBtnClan->Show(LTTRUE);') }
+          $box = 'g_pInterfaceMgr->ShowMessageBox( SA_TEXT_WILL_SERVICE, LTMB_OK, LTNULL, LTNULL );'
+          if ($t.Contains($box)) { $t = $t.Replace($box, 'g_pInterfaceMgr->SwitchToScreen( SCREEN_ID_CLAN );') }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -match [regex]::Escape($shown)) { throw 'clan button is still hidden' }
+          if ($t -match [regex]::Escape($box)) { throw 'CMD_CLAN still shows the service box' }
+          if ($t -notmatch 'SwitchToScreen\( SCREEN_ID_CLAN \)') { throw 'CMD_CLAN does not open the clan screen' }
+          Select-String -Path $f -Pattern 'm_pBtnClan->Show','SCREEN_ID_CLAN' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+
+      - name: Clamp the rank icon to the highest one instead of the lowest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter GlobalModule.cpp | Select-Object -First 1)
+          if (-not $p) { throw 'GlobalModule.cpp not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          $old = 'if( nGrade < 0 || nGrade >= MAX_GRADE_TEXTURE ) nGrade = 0;'
+          $new = "if( nGrade < 0 ) nGrade = 0;`r`n`tif( nGrade >= MAX_GRADE_TEXTURE ) nGrade = MAX_GRADE_TEXTURE - 1;"
+          if ($t.Contains($old)) {
+            $t = $t.Replace($old, $new)
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'GRADE_ICON_CLAMPED'
+          }
+          else {
+            Write-Host 'CLAMP_PATTERN_NOT_FOUND'
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t.Contains($old)) { throw 'the old clamp is still there' }
+          if ($t -notmatch 'MAX_GRADE_TEXTURE - 1') { throw 'the new clamp is missing' }
+          Select-String -Path $f -Pattern 'nGrade < 0','MAX_GRADE_TEXTURE - 1' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+
+      - name: Find the project that compiles ScreenInventory.cpp
+        id: proj
+        shell: pwsh
+        run: |
+          $hit = $null
+          foreach ($p in (Get-ChildItem src -Recurse -Filter *.vcxproj)) {
+            $x = [xml](Get-Content $p.FullName)
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+          }
+          if (-not $hit) { throw 'no vcxproj compiles ScreenInventory.cpp' }
+          Write-Host ('PROJECT=' + $hit)
+          "PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Add ScreenClan.cpp to the project that builds the client shell
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = $env:PROJ
+          if (-not $f) { throw 'PROJ is not set' }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -match 'ScreenClan\.cpp') { Write-Host 'PROJECT_ALREADY_HAS_IT' }
+          else {
+            $m = [regex]::Match($t, '([ \t]*)<ClCompile Include="([^"]*)ScreenInventory\.cpp"\s*/>')
+            if (-not $m.Success) { throw 'ScreenInventory ClCompile entry not found' }
+            $indent = $m.Groups[1].Value
+            $prefix = $m.Groups[2].Value
+            $line = $indent + '<ClCompile Include="' + $prefix + 'ScreenClan.cpp" />'
+            $t = $t.Insert($m.Index + $m.Length, "`r`n" + $line)
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'PROJECT_UPDATED'
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'ScreenClan\.cpp') { throw 'ScreenClan.cpp is not in the project' }
+          Select-String -Path $f -Pattern 'ScreenInventory\.cpp','ScreenClan\.cpp' | ForEach-Object { Write-Host $_.Line.Trim() }
+
+      - name: Restore DirectX 8.1 SDK from cache
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 4 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+
+      - name: Locate the SDK headers and libraries
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $inc) { throw 'DX8 include folder not found' }
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the project that owns ScreenInventory.cpp
+        shell: cmd
+        run: |
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          msbuild "%PROJ%" /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == last 20 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 20"
+          if %RC% neq 0 goto buildfail
+          echo CLIENT_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo CLIENT_BUILD_FAILED rc=%RC%
+          exit /b 1
