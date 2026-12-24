@@ -143,7 +143,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dst | Out-Null
           $deny = @('basetsd.h','windows.h','winnt.h','windef.h','winbase.h','winerror.h','minwindef.h','guiddef.h','poppack.h','pshpack1.h','pshpack2.h','pshpack4.h','pshpack8.h','wtypes.h','wtypesbase.h','unknwn.h','unknwnbase.h','objbase.h','objidl.h','objidlbase.h','ole2.h','oleidl.h','propidl.h','propidlbase.h','rpc.h','rpcdce.h','rpcdcep.h','rpcndr.h','rpcnsip.h','rpcsal.h','rpcasync.h','winsock.h','winsock2.h','ws2def.h','ws2tcpip.h','ws2ipdef.h','mswsock.h','winuser.h','wingdi.h','wincon.h','winver.h','commctrl.h','commdlg.h','shlobj.h','shellapi.h','mmsystem.h','time.h','winreg.h','winnls.h','winioctl.h','winspool.h','winperf.h','winsvc.h')
           $kept = 0
-          Get-ChildItem $inc.FullName -File -Filter *.h | ForEach-Object {
+          Get-ChildItem $inc.FullName -File | Where-Object { $_.Extension -in @('.h','.inl','.hpp','.hh') } | ForEach-Object {
             if ($deny -notcontains $_.Name.ToLower()) { Copy-Item $_.FullName $dst -Force; $kept++ }
           }
           "DX8_INC_FILTERED=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -247,15 +247,12 @@ jobs:
                   if skip and re.search(skip, fn, re.I): continue
                   c += add(os.path.join(d, fn))
               return c
-          e1 = add_dir(os.path.join(tools, 'shared', 'engine'))
-          e2 = add_dir(os.path.join(tools, 'shared', 'model'))
-          e3 = add_dir(os.path.join(tools, 'Model_Packer'), r'^Model_Packer\.cpp$')
           e4 = add_dir(os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'Libs', 'LTAMgr'))
           e5 = add_dir(os.path.join(libs, 'StdLith'))
           e6 = add_dir(os.path.join(libs, 'Lith'))
           e7 = add_dir(os.path.join(libs, 'RegMgr'))
           log('ltamgr=%d stdlith=%d lith=%d regmgr=%d' % (e4, e5, e6, e7))
-          log('shared engine=%d model=%d packer=%d total=%d' % (e1, e2, e3, len(srcs)))
+          log('total=%d' % len(srcs))
           objdir = os.path.join(W, 'obj'); os.makedirs(objdir, exist_ok=True)
           rsp = os.path.join(W, 'me.rsp')
           with open(rsp, 'w', encoding='ascii') as f:
