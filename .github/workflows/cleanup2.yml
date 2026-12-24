@@ -1,0 +1,54 @@
+name: cleanup2
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cleanup2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Cancel queued dedit runs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          ids=$(gh run list --limit 300 --json databaseId,status,name \
+            --jq '.[] | select(.status=="queued" or .status=="in_progress") | select(.name|test("^dedit")) | .databaseId')
+          echo "queued dedit runs: $(echo "$ids" | wc -w)"
+          for id in $ids; do
+            gh run cancel "$id" >/dev/null 2>&1 || true
+          done
+          echo "cancel pass done"
+          exit 0
+      - name: Delete stale dedit workflow copies
+        if: always()
+        run: |
+          set +e
+          git config user.name "cleanup-bot"
+          git config user.email "cleanup@users.noreply.github.com"
+          shopt -s nullglob
+          n=0
+          for f in .github/workflows/dedit*.yml; do
+            b=$(basename "$f")
+            if [ "$b" = "dedit91.yml" ] || [ "$b" = "dedit92.yml" ]; then continue; fi
+            echo "rm $f"
+            git rm -q -f "$f" && n=$((n+1))
+          done
+          echo "removed $n files"
+          git status --short | head -20
+          if [ "$n" -gt 0 ]; then
+            git commit -q -m "cleanup: remove stale dedit workflow copies (keep dedit91/dedit92)"
+            git push origin HEAD:main && echo "PUSH OK" || echo "PUSH FAILED"
+          fi
+          exit 0
