@@ -217,6 +217,7 @@ jobs:
           patch_file(os.path.join('ModelEdit', 'ModelEditDlg.cpp'), [
               ('(FDragListCallback)OnDropAnimList', '(FDragListCallback)&CModelEditDlg::OnDropAnimList'),
               ("char* pExt = _tcsrchr(csOpenDir,'.');", "const char* pExt = _tcsrchr(csOpenDir,'.');"),
+              ("SetCurrentPosition( (uint32)0,", "SetCurrentPosition( (DWORD)0,"),
           ])
           renamed = 0
           for base in [os.path.join(tools, 'shared'), os.path.join(tools, 'ModelEdit')]:
