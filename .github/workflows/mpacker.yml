@@ -265,7 +265,7 @@ jobs:
                   if skip and re.search(skip, fn, re.I): continue
                   c += add(os.path.join(d, fn))
               return c
-          m1 = 0
+          m1 = add_dir(os.path.join(tools, 'shared', 'model'), r'^(indexedoptimize|smmempnproc)\.cpp$')
           m2 = add_dir(os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'Libs', 'LTAMgr'))
           m3 = add_dir(os.path.join(libs, 'StdLith'))
           m4 = add_dir(os.path.join(libs, 'Lith'))
@@ -288,7 +288,7 @@ jobs:
               objs = [os.path.join(objdir, f) for f in os.listdir(objdir) if f.lower().endswith('.obj')]
               lrsp = os.path.join(W, 'mplink.rsp')
               with open(lrsp, 'w', encoding='ascii') as f:
-                  f.write('/nologo\n/SUBSYSTEM:CONSOLE\n/MACHINE:I386\n/OUT:"%s"\n' % os.path.join(W, 'Model_Packer.exe'))
+                  f.write('/nologo\n/SUBSYSTEM:CONSOLE\n/MACHINE:I386\n/NODEFAULTLIB:libci.lib\n/OUT:"%s"\n' % os.path.join(W, 'Model_Packer.exe'))
                   d8 = os.environ.get('DX8_LIB', '')
                   if d8 and os.path.isdir(d8): f.write('/LIBPATH:"%s"\n' % d8)
                   for o in objs: f.write('"%s"\n' % o)
