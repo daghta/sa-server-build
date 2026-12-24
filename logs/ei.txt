@@ -20,7 +20,7 @@ srf
 deb
 sf
 si
-dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6CC2F140 fx=6CC64940 srf=6CC44EB8 deb=6CC24B28 sf=6CC42550 si=6CC3E838
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6BC4F140 fx=6BC84940 srf=6BC64EB8 deb=6BC44B28 sf=6BC62550 si=6BC5E838
 thread done
 start
 keymgr
@@ -44,5 +44,101 @@ srf
 deb
 sf
 si
-dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6CD3F140 fx=6CD74940 srf=6CD54EB8 deb=6CD34B28 sf=6CD52550 si=6CD4E838
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6BD5F140 fx=6BD94940 srf=6BD74EB8 deb=6BD54B28 sf=6BD72550 si=6BD6E838
+thread done
+start
+keymgr
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\KeyItems.txt] attr=32
+fx
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Fx.txt] attr=32
+srf
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Surface.txt] attr=32
+deb
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Debris.txt] attr=32
+sf
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SndFilters.txt] attr=32
+si
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SearchItems.txt] attr=32
+exception caught
+InitAll done
+start
+keymgr
+fx
+srf
+deb
+sf
+si
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6BD5F140 fx=6BD94940 srf=6BD74EB8 deb=6BD54B28 sf=6BD72550 si=6BD6E838
+thread done
+start
+keymgr
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\KeyItems.txt] attr=32
+fx
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Fx.txt] attr=32
+srf
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Surface.txt] attr=32
+deb
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Debris.txt] attr=32
+sf
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SndFilters.txt] attr=32
+si
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SearchItems.txt] attr=32
+exception caught
+InitAll done
+start
+keymgr
+fx
+srf
+deb
+sf
+si
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6BD5F140 fx=6BD94940 srf=6BD74EB8 deb=6BD54B28 sf=6BD72550 si=6BD6E838
+thread done
+start
+keymgr
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\KeyItems.txt] attr=32
+fx
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Fx.txt] attr=32
+srf
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Surface.txt] attr=32
+deb
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Debris.txt] attr=32
+sf
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SndFilters.txt] attr=32
+si
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SearchItems.txt] attr=32
+exception caught
+InitAll done
+start
+keymgr
+fx
+srf
+deb
+sf
+si
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6BD5F140 fx=6BD94940 srf=6BD74EB8 deb=6BD54B28 sf=6BD72550 si=6BD6E838
+thread done
+start
+keymgr
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\KeyItems.txt] attr=32
+fx
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Fx.txt] attr=32
+srf
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Surface.txt] attr=32
+deb
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\Debris.txt] attr=32
+sf
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SndFilters.txt] attr=32
+si
+path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SearchItems.txt] attr=32
+exception caught
+InitAll done
+start
+keymgr
+fx
+srf
+deb
+sf
+si
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6BD5F140 fx=6BD94940 srf=6BD74EB8 deb=6BD54B28 sf=6BD72550 si=6BD6E838
 thread done
