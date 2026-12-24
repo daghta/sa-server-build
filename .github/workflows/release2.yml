@@ -1,0 +1,70 @@
+name: release2
+
+on:
+  workflow_run:
+    workflows: ["unit"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: v3-revo-record
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve the run that built the client
+        id: run
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            RID="${{ github.event.workflow_run.id }}"
+          else
+            RID=$(gh api "repos/${{ github.repository }}/actions/workflows/unit.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          fi
+          echo "run id: $RID"
+          echo "rid=$RID" >> "$GITHUB_OUTPUT"
+
+      - name: Download the built client artifact
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          gh run download "${{ steps.run.outputs.rid }}" --repo "${{ github.repository }}" --name client-unit --dir out
+          ls -la out
+
+      - name: Publish the release asset
+        run: |
+          set -euo pipefail
+          ZIP=$(find out -name 'client-full-*.zip' | head -1)
+          if [ -z "$ZIP" ]; then echo "no client-full zip in the artifact"; exit 1; fi
+          echo "zip: $ZIP $(stat -c%s "$ZIP") bytes"
+          {
+            echo "## publish"
+            echo "zip: $ZIP $(stat -c%s "$ZIP") bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "release exists"
+          else
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "Client with the Record screen (revo assets)" --notes "Client shell built from the 2009 source with the Record screen, the revo lobby layout, the lobby textures and the shop assets."
+          fi
+          gh release upload "$TAG" "$ZIP" --repo "${{ github.repository }}" --clobber
+          URL=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq ".assets[] | select(.name == \"$(basename "$ZIP")\") | .url")
+          echo "asset api url: $URL" >> "$GITHUB_STEP_SUMMARY"
+          DL="https://github.com/${{ github.repository }}/releases/download/$TAG/$(basename "$ZIP")"
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -L -r 0-1023 "$DL")
+          echo "download: $DL" >> "$GITHUB_STEP_SUMMARY"
+          echo "anonymous ranged GET status: $CODE" >> "$GITHUB_STEP_SUMMARY"
+          echo "download: $DL"
+          echo "anonymous ranged GET status: $CODE"
+          if [ "$CODE" != "200" ] && [ "$CODE" != "206" ]; then
+            echo "the link does not open without a login"
+            exit 1
+          fi
