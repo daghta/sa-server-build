@@ -1,0 +1,457 @@
+name: clientrecord4
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clientrecord4:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      ASSET_TAG: client-src-v2
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the client source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+            $a = $rel.assets | Where-Object { $_.name -like 'clientsrc*.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+            if (-not $a) { throw "no clientsrc*.zip asset" }
+            Write-Host ("using asset {0} size={1}" -f $a.name, $a.size)
+            Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'clientsrc.zip'
+            Expand-Archive -Path 'clientsrc.zip' -DestinationPath src -Force
+            Write-Host 'CLIENT_SOURCE_READY'
+            "OK: Fetch the client source asset" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Fetch the client source asset" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Copy the Record screen into the client tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Stop'
+            $inv = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+            if (-not $inv) { throw 'ScreenInventory.cpp not found in the asset' }
+            $sa = $inv.DirectoryName
+            Write-Host ("SA_DIR=" + $sa)
+            foreach ($pair in @(@('ScreenRecord.cpp','ScreenRecord.cpp'), @('ScreenRecord.h','ScreenRecord.h'))) {
+              if (-not (Test-Path $pair[0])) { throw "missing $($pair[0])" }
+              Copy-Item $pair[0] (Join-Path $sa $pair[1]) -Force
+            }
+            if (-not (Test-Path (Join-Path $sa 'ScreenRecord.cpp'))) { throw 'ScreenRecord.cpp not copied' }
+            Write-Host 'RECORD_SCREEN_COPIED'
+            "OK: Copy the Record screen into the client tree" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Copy the Record screen into the client tree" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Register the screen id
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Stop'
+            $p = (Get-ChildItem src -Recurse -Filter ScreenEnum.h | Select-Object -First 1)
+            if (-not $p) { throw 'ScreenEnum.h not found' }
+            $f = $p.FullName
+            $t = [System.IO.File]::ReadAllText($f)
+            if ($t -notmatch 'ADD_SCREEN\(RECORD') {
+              $anchor = 'ADD_SCREEN(UNASSIGNED,GenericScreen)'
+              $i = $t.IndexOf($anchor)
+              if ($i -lt 0) { throw 'ScreenEnum anchor missing' }
+              $t = $t.Insert($i, "ADD_SCREEN(RECORD, ScreenRecord)`r`n")
+              [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+              Write-Host 'SCREEN_REGISTERED'
+            }
+            $t = [System.IO.File]::ReadAllText($f)
+            if ($t -notmatch 'ADD_SCREEN\(RECORD, ScreenRecord\)') { throw 'record screen not in the enum' }
+            Select-String -Path $f -Pattern 'ADD_SCREEN\(RECORD','ADD_SCREEN\(UNASSIGNED' | ForEach-Object { Write-Host $_.Line.Trim() }
+            "OK: Register the screen id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Register the screen id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Add the screen command id
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Stop'
+            $p = (Get-ChildItem src -Recurse -Filter ScreenCommands.h | Select-Object -First 1)
+            if (-not $p) { throw 'ScreenCommands.h not found' }
+            $f = $p.FullName
+            $t = [System.IO.File]::ReadAllText($f)
+            if ($t -notmatch 'CMD_RECORD,') {
+              $m = [regex]::Match($t, '(\r?\n)([ \t]*)CMD_CLAN,')
+              if (-not $m.Success) { throw 'CMD_CLAN entry not found' }
+              $ins = $m.Groups[1].Value + $m.Groups[2].Value + 'CMD_RECORD,' 
+              $t = $t.Insert($m.Index + $m.Length, $ins)
+              [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+              Write-Host 'CMD_RECORD_ADDED'
+            }
+            $t = [System.IO.File]::ReadAllText($f)
+            if ($t -notmatch 'CMD_RECORD,') { throw 'CMD_RECORD missing' }
+            Select-String -Path $f -Pattern 'CMD_CLAN,','CMD_RECORD,' | ForEach-Object { Write-Host $_.Line.Trim() }
+            "OK: Add the screen command id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Add the screen command id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Add the screen to the screen manager
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Stop'
+            $p = (Get-ChildItem src -Recurse -Filter SAScreenMgr.cpp | Select-Object -First 1)
+            if (-not $p) { throw 'SAScreenMgr.cpp not found' }
+            $f = $p.FullName
+            $t = [System.IO.File]::ReadAllText($f)
+            if ($t -notmatch 'ScreenRecord\.h') {
+              $anchor = '#include "ScreenShop.h"'
+              $i = $t.IndexOf($anchor)
+              if ($i -lt 0) { throw 'ScreenShop include missing' }
+              $t = $t.Insert($i + $anchor.Length, "`r`n#include `"ScreenRecord.h`"")
+            }
+            if ($t -notmatch 'SCREEN_ID_RECORD') {
+              $t = [regex]::Replace($t, '(case SCREEN_ID_SHOP\s*:\s*\r?\n\s*pScreen = debug_new\(CScreenShop\);\s*\r?\n\s*break;)', "`$1`r`n`tcase SCREEN_ID_RECORD :`r`n`t`tpScreen = debug_new(CScreenRecord);`r`n`t`tbreak;", 1)
+            }
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            $t = [System.IO.File]::ReadAllText($f)
+            if ($t -notmatch 'SCREEN_ID_RECORD') { throw 'record case not added' }
+            Select-String -Path $f -Pattern 'ScreenRecord','SCREEN_ID_RECORD' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+            "OK: Add the screen to the screen manager" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Add the screen to the screen manager" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Add the Record button to the main screen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Stop'
+
+            # --- header member
+            $ph = (Get-ChildItem src -Recurse -Filter ScreenMain.h | Select-Object -First 1)
+            if (-not $ph) { throw 'ScreenMain.h not found' }
+            $fh = $ph.FullName
+            $th = [System.IO.File]::ReadAllText($fh)
+            if ($th -notmatch 'm_pBtnRecord') {
+              $m = [regex]::Match($th, '([ \t]*)CLTGUIButton\*[ \t]*m_pBtnClan\s*;')
+              if (-not $m.Success) { throw 'm_pBtnClan member not found' }
+              $line = $m.Groups[1].Value + 'CLTGUIButton*' + "`t" + 'm_pBtnRecord;'
+              $th = $th.Insert($m.Index + $m.Length, "`r`n" + $line)
+              [System.IO.File]::WriteAllText($fh, $th, (New-Object System.Text.UTF8Encoding($false)))
+              Write-Host 'HEADER_MEMBER_ADDED'
+            }
+
+            # --- build + command handler
+            $p = (Get-ChildItem src -Recurse -Filter ScreenMain.cpp | Select-Object -First 1)
+            if (-not $p) { throw 'ScreenMain.cpp not found' }
+            $f = $p.FullName
+            $t = [System.IO.File]::ReadAllText($f)
+
+            if ($t -notmatch 'TBtnRecordRt') {
+              $m = [regex]::Match($t, 'm_pBtnClan\s*=\s*AddButton\([^;]*;')
+              if (-not $m.Success) { throw 'm_pBtnClan AddButton block not found' }
+              $block = "`r`n`tm_pBtnRecord`t`t`t= AddButton(CMD_RECORD, `"TBtnRecordRt`",`r`n`t`t`t`t`t`t`t`t`t`"TBtnRecordN`", `"TBtnRecordH`",`r`n`t`t`t`t`t`t`t`t`t`"TBtnRecordD`", `"TBtnRecordC`", LTTRUE );"
+              $t = $t.Insert($m.Index + $m.Length, $block)
+              Write-Host 'BUTTON_ADDED'
+            }
+
+            if ($t -notmatch 'case CMD_RECORD') {
+              $m = [regex]::Match($t, 'case CMD_CLAN\s*:')
+              if (-not $m.Success) { throw 'CMD_CLAN case not found' }
+              $block = "`tcase CMD_RECORD:`r`n`t`t{`r`n`t`t`tg_pInterfaceMgr->SwitchToScreen( SCREEN_ID_RECORD );`r`n`t`t}`r`n`t`tbreak;`r`n`r`n`t"
+              $t = $t.Insert($m.Index, $block)
+              Write-Host 'COMMAND_ADDED'
+            }
+
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            $t = [System.IO.File]::ReadAllText($f)
+            foreach ($need in @('TBtnRecordRt','case CMD_RECORD','SCREEN_ID_RECORD')) {
+              if ($t -notmatch [regex]::Escape($need)) { throw "ScreenMain.cpp missing $need" }
+            }
+            Select-String -Path $f -Pattern 'TBtnRecordRt','case CMD_RECORD','SCREEN_ID_RECORD' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+            "OK: Add the Record button to the main screen" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Add the Record button to the main screen" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Add the layout section and the main menu button rect
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Stop'
+            $p = (Get-ChildItem src -Recurse -Filter LAYOUT.TXT | Select-Object -First 1)
+            if (-not $p) { throw 'LAYOUT.TXT not found in the client source' }
+            $f = $p.FullName
+            Write-Host ('LAYOUT=' + $f)
+            $t = [System.IO.File]::ReadAllText($f)
+
+            if ($t -notmatch '\[ScreenRecord\]') {
+              $sec = [System.IO.File]::ReadAllText('LAYOUT-ScreenRecord-section.txt')
+              $t = $t.TrimEnd() + "`r`n`r`n" + $sec + "`r`n"
+              Write-Host 'RECORD_SECTION_APPENDED'
+            }
+
+            if ($t -notmatch 'TBtnRecordRt') {
+              $i = $t.IndexOf('[ScreenMain]')
+              if ($i -lt 0) { throw '[ScreenMain] not found' }
+              $j = $t.IndexOf('TBtnExitRt', $i)
+              if ($j -lt 0) { throw 'TBtnExitRt not found inside [ScreenMain]' }
+              $block = "// Record`r`nTBtnRecordRt`t`t= (99,186,194,218)`r`nTBtnRecordN`t`t= `"sa_interface\menu\Textures\Record\TBtnRecordN.dtx`"`r`nTBtnRecordH`t`t= `"sa_interface\menu\Textures\Record\TBtnRecordH.dtx`"`r`nTBtnRecordD`t`t= `"sa_interface\menu\Textures\Record\TBtnRecordD.dtx`"`r`nTBtnRecordC`t`t= `"sa_interface\menu\Textures\Record\TBtnRecordC.dtx`"`r`n`r`n"
+              $t = $t.Insert($j, $block)
+              Write-Host 'MAIN_BUTTON_ADDED'
+            }
+
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            $t = [System.IO.File]::ReadAllText($f)
+            foreach ($need in @('[ScreenRecord]','TBtnRecordRt','LTabRecordRt','StepMedal0Rt','AchieveBarRt')) {
+              if ($t -notmatch [regex]::Escape($need)) { throw "LAYOUT.TXT missing $need" }
+            }
+            Select-String -Path $f -Pattern '\[ScreenRecord\]','TBtnRecordRt' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+            "OK: Add the layout section and the main menu button rect" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Add the layout section and the main menu button rect" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Apply the cleaned lobby backframe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Continue'
+            $sum = $env:GITHUB_STEP_SUMMARY
+            "## lobby backframe" | Out-File -FilePath $sum -Append -Encoding utf8
+            "zip present: $(Test-Path 'lobby-norevo.zip')" | Out-File -FilePath $sum -Append -Encoding utf8
+            Get-ChildItem -Filter 'lobby-norevo.zip' | ForEach-Object { "zip size: $($_.Length)" | Out-File -FilePath $sum -Append -Encoding utf8 }
+            Get-ChildItem src -Directory | ForEach-Object { "src dir: $($_.Name)" } | Out-File -FilePath $sum -Append -Encoding utf8
+            $game = Join-Path 'src' 'Game'
+            "game path: $game exists=$(Test-Path $game)" | Out-File -FilePath $sum -Append -Encoding utf8
+            try {
+              if (-not (Test-Path $game)) { New-Item -ItemType Directory -Force -Path $game | Out-Null }
+              Expand-Archive -Path 'lobby-norevo.zip' -DestinationPath $game -Force -ErrorAction Stop
+              "expand: ok" | Out-File -FilePath $sum -Append -Encoding utf8
+            }
+            catch {
+              "expand failed: $($_.Exception.Message)" | Out-File -FilePath $sum -Append -Encoding utf8
+            }
+            Get-ChildItem $game -Recurse -Filter 'Backframe3.dtx' -ErrorAction SilentlyContinue | ForEach-Object {
+              "found: $($_.FullName) $($_.Length)" | Out-File -FilePath $sum -Append -Encoding utf8
+            }
+            Write-Host 'LOBBY_STEP_DONE'
+            "OK: Apply the cleaned lobby backframe" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Apply the cleaned lobby backframe" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Convert the Record textures to DTX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+          $sum = $env:GITHUB_STEP_SUMMARY
+          "python: $((& python -V 2>&1) -join ' ')" | Out-File -FilePath $sum -Append -Encoding utf8
+          "pwd: $(Get-Location)" | Out-File -FilePath $sum -Append -Encoding utf8
+          "zip: $(Test-Path 'record-assets.zip')" | Out-File -FilePath $sum -Append -Encoding utf8
+            $ErrorActionPreference = 'Stop'
+            python --version
+            if ($LASTEXITCODE -ne 0) { throw 'python is not on the runner PATH' }
+            $ErrorActionPreference = 'Continue'
+            python -m pip install --quiet --disable-pip-version-check pillow
+            $pipRc = $LASTEXITCODE
+            $ErrorActionPreference = 'Stop'
+            Write-Host ("PIP_RC=" + $pipRc)
+            "PIP_RC=$pipRc" | Out-File -FilePath $sum -Append -Encoding utf8
+            "PIL: $((& python -c 'import PIL;print(PIL.__version__)' 2>&1) -join ' ')" | Out-File -FilePath $sum -Append -Encoding utf8
+            if ($pipRc -ne 0) { throw ("pillow install failed rc=" + $pipRc) }
+            if (-not (Test-Path 'record-assets.zip')) { throw 'record-assets.zip missing from the repo' }
+            Expand-Archive -Path 'record-assets.zip' -DestinationPath recassets -Force
+            $png = Get-ChildItem recassets -Recurse -Filter *.png
+            Write-Host ('PNG_COUNT=' + $png.Count)
+            $game = Join-Path 'src' 'Game'
+            if (-not (Test-Path $game)) {
+              $sa = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+              $game = Split-Path (Split-Path $sa.DirectoryName -Parent) -Parent
+            }
+            $outDir = Join-Path $game 'sa_interface\menu\Textures\Record'
+            New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+            Write-Host ('DTX_OUT=' + $outDir)
+            $n = 0
+            foreach ($p in $png) {
+              $dst = Join-Path $outDir ($p.BaseName + '.dtx')
+              python png2dtx.py $p.FullName $dst
+              if ($LASTEXITCODE -ne 0) { throw ("png2dtx failed on " + $p.Name) }
+              $n++
+            }
+            Write-Host ('DTX_CONVERTED=' + $n)
+            $made = Get-ChildItem $outDir -Filter *.dtx
+            Write-Host ('DTX_FILES=' + $made.Count)
+            if ($made.Count -lt 90) { throw 'too few dtx files' }
+            Get-ChildItem $outDir -Filter *.dtx | Select-Object -First 5 | ForEach-Object { Write-Host ('  ' + $_.Name + ' ' + $_.Length) }
+            "OK: Convert the Record textures to DTX" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Convert the Record textures to DTX" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Find the project that compiles ScreenInventory.cpp
+        id: proj
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $hit = $null
+            foreach ($p in (Get-ChildItem src -Recurse -Filter *.vcxproj)) {
+              $x = [xml](Get-Content $p.FullName)
+              foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+            }
+            if (-not $hit) { throw 'no vcxproj compiles ScreenInventory.cpp' }
+            Write-Host ('PROJECT=' + $hit)
+            "PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "OK: Find the project that compiles ScreenInventory.cpp" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Find the project that compiles ScreenInventory.cpp" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Add ScreenRecord.cpp to the client shell project
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Stop'
+            $f = $env:PROJ
+            if (-not $f) { throw 'PROJ is not set' }
+            $t = [System.IO.File]::ReadAllText($f)
+            if ($t -match 'ScreenRecord\.cpp') { Write-Host 'PROJECT_ALREADY_HAS_IT' }
+            else {
+              $m = [regex]::Match($t, '([ \t]*)<ClCompile Include="([^"]*)ScreenInventory\.cpp"\s*/>')
+              if (-not $m.Success) { throw 'ScreenInventory ClCompile entry not found' }
+              $indent = $m.Groups[1].Value
+              $prefix = $m.Groups[2].Value
+              $line = $indent + '<ClCompile Include="' + $prefix + 'ScreenRecord.cpp" />'
+              $t = $t.Insert($m.Index + $m.Length, "`r`n" + $line)
+              [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+              Write-Host 'PROJECT_UPDATED'
+            }
+            $t = [System.IO.File]::ReadAllText($f)
+            if ($t -notmatch 'ScreenRecord\.cpp') { throw 'ScreenRecord.cpp is not in the project' }
+            "OK: Add ScreenRecord.cpp to the client shell project" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Add ScreenRecord.cpp to the client shell project" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Cache the DirectX 8.1 SDK
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ErrorActionPreference = 'Stop'
+            $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+            Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+            New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+            & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 4 | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+            "OK: Fetch and unpack the DirectX 8.1 SDK" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Fetch and unpack the DirectX 8.1 SDK" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Locate the SDK headers and libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+            $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $inc) { throw 'DX8 include folder not found' }
+            "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+            "OK: Locate the SDK headers and libraries" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } catch {
+            "FAILED: Locate the SDK headers and libraries" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 1
+          }
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the client shell
+        shell: cmd
+        run: |
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          msbuild "%PROJ%" /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == last 20 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 20"
+          if %RC% neq 0 goto buildfail
+          echo CLIENT_RECORD_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo CLIENT_RECORD_BUILD_FAILED rc=%RC%
+          exit /b 1
