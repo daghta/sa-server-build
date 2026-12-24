@@ -1,4 +1,4 @@
-name: clientrecord8
+name: clientrecord9
 
 on:
   workflow_dispatch:
@@ -467,3 +467,15 @@ jobs:
           :buildfail
           echo CLIENT_RECORD_BUILD_FAILED rc=%RC%
           exit /b 1
+
+      - name: Upload the built client
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-shell
+          path: |
+            build.log
+            src/Game/**/Release/*.dll
+            src/Game/**/Release/*.exe
+            src/Game/**/Release/*.pdb
+          if-no-files-found: warn
