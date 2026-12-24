@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -294,6 +294,19 @@ jobs:
           $py | Out-File -FilePath build_buteedit.py -Encoding utf8
           python build_buteedit.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish to release
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'tools-v1'
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --title 'Johnson tools built from the 2009 source' --notes 'ModelEdit and ButeEdit built from the 2009 source package (MSVC 2022 x86 + DX8.1 SDK).'
+          }
+          gh release upload $tag 'ButeEdit.exe' --repo $env:GITHUB_REPOSITORY --clobber
 
       - name: Upload the exe
         if: always()
