@@ -213,13 +213,20 @@ jobs:
           log('renamed CKeyFrame in %d files' % renamed)
           incs = [
               os.environ['SDK_INC_PATCHED'], raw_inc,
-              os.path.join(tools, 'Model_Packer'), os.path.join(tools, 'Model_Packer', 'lta2ltb_d3d'),
+              os.path.join(tools, 'ModelEdit'), os.path.join(tools, 'Model_Packer'), os.path.join(tools, 'Model_Packer', 'lta2ltb_d3d'),
               os.path.join(tools, 'shared', 'engine'), os.path.join(tools, 'shared', 'model'),
               os.path.join(libs, 'StdLith'), os.path.join(libs, 'Lith'), os.path.join(libs, 'RegMgr'),
               os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'Libs', 'LTAMgr'),
               os.environ.get('MFC_INC', ''), os.environ['DX8_INC_FILTERED'], os.environ['COMPAT_DIR'],
           ]
           incs = [i for i in incs if os.path.isdir(i)]
+          ms = os.path.join(tools, 'shared', 'model', 'model_save.cpp')
+          if os.path.exists(ms):
+              d = open(ms, 'rb').read().decode('latin-1')
+              if 'using namespace std;' not in d:
+                  d = d.replace('#include <vector>', '#include <vector>\r\n#include <iostream>\r\nusing namespace std;', 1)
+                  open(ms, 'wb').write(d.encode('latin-1'))
+                  log('patched model_save.cpp: added <iostream> + using namespace std')
           log('incs=%d' % len(incs))
           defs = ['NDEBUG','WIN32','_WINDOWS','_CONSOLE','MODEL_STANDALONE','BDEFS_SIM','LT15_COMPAT',
                   'NO_PRAGMA_LIBS','BDEFS_WINDOWS_H','LTA2LTB_D3D','_MBCS','_AFXDLL','AFXDLL',
