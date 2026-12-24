@@ -1,0 +1,380 @@
+name: mpacker
+# v6: canonical lta layout (lod-groups under on-load-cmds), packer log instrumentation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mpacker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the 2009 source package
+        id: pkg
+        uses: actions/cache@v4
+        with:
+          path: pkg/sa_full.7z
+          key: sa-full-killerstefan-v1
+
+      - name: Download the 2009 source package
+        if: steps.pkg.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          $page = Invoke-WebRequest -Uri 'https://www.mediafire.com/file/urszmchz5rwx54z/' -UserAgent $ua -MaximumRedirection 5
+          $m = [regex]::Match($page.Content, 'href="(https://download[0-9]*\.mediafire\.com[^"]+)"')
+          if (-not $m.Success) { throw 'no mediafire direct link' }
+          Invoke-WebRequest -Uri $m.Groups[1].Value -UserAgent $ua -OutFile 'pkg/sa_full.7z' -MaximumRedirection 5
+
+      - name: Extract the model editor tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          New-Item -ItemType Directory -Force -Path src | Out-Null
+          & $sevenZip x 'pkg/sa_full.7z' "-pKillerStefan" "-osrc" -y `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Tools/ModelEdit/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Tools/ltbhead/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Tools/shared/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Tools/Model_Packer/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Libs/LTAMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/SDK/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Runtime/shared/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/*" | Select-Object -Last 3 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z failed: $LASTEXITCODE" }
+          $root = Join-Path $env:GITHUB_WORKSPACE 'src\Sudden Attack Full Source + Dev Tools'
+          $me = Join-Path $root 'Johnson_Code\Johnson_Engine\Tools\ModelEdit'
+          "ME_DIR=$me" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "OS_DIR=$me" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $lines = @('## model editor tree', '```')
+          $lines += ('ModelEdit cpp=' + (Get-ChildItem $me -Filter *.cpp -File).Count + ' h=' + (Get-ChildItem $me -Filter *.h -File).Count)
+          foreach ($d in @('shared\engine','shared\model','shared\world','Model_Packer')) {
+            $p = Join-Path $root ('Johnson_Code\Johnson_Engine\Tools\' + $d)
+            if (Test-Path $p) { $lines += ($d + ' cpp=' + (Get-ChildItem $p -Filter *.cpp -File).Count) } else { $lines += ('missing ' + $d) }
+          }
+          $lines += '```'
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Patch the SDK interface headers into a build copy
+        shell: pwsh
+        run: |
+          $S = $env:GITHUB_STEP_SUMMARY
+          $root = Join-Path $env:GITHUB_WORKSPACE 'src\Sudden Attack Full Source + Dev Tools'
+          $src = Join-Path $root 'Johnson_Code\Johnson_Engine\SDK\Inc'
+          $dst = Join-Path $env:GITHUB_WORKSPACE 'sdkinc'
+          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          Copy-Item (Join-Path $src '*') $dst -Force -Recurse
+          $f = Join-Path $dst 'iltclient.h'
+          $t = [System.IO.File]::ReadAllText($f)
+          $log = @('## sdk header patches (build copy only)', '```')
+          $pairs = @(
+            @('uint32 * dwSize = NULL','uint32 * dwSize'),
+            @('LTRGB* pClearColor = 0','LTRGB* pClearColor'),
+            @('uint32 flags = END3D_CANDRAWCONSOLE','uint32 flags'),
+            @('bool bTermShell=true','bool bTermShell'),
+            @('bool bTermShell = true','bool bTermShell')
+          )
+          foreach ($p in $pairs) {
+            $n = ([regex]::Matches($t, [regex]::Escape($p[0]))).Count
+            if ($n -gt 0) { $t = $t.Replace($p[0], $p[1]); $log += ('patched ' + $n + 'x: ' + $p[0] + ' -> ' + $p[1]) }
+          }
+          [System.IO.File]::WriteAllText($f, $t)
+          $p2 = Join-Path $dst 'ltproperty.h'
+          if (Test-Path $p2) {
+            $t2 = [System.IO.File]::ReadAllText($p2)
+            $n2 = ([regex]::Matches($t2, 'static const knExtraReserveBuffer = 3;')).Count
+            if ($n2 -gt 0) { $t2 = $t2.Replace('static const knExtraReserveBuffer = 3;','static const int knExtraReserveBuffer = 3;'); [System.IO.File]::WriteAllText($p2, $t2); $log += ('patched ' + $n2 + 'x: ltproperty.h implicit int -> int') }
+          }
+          $p4 = Join-Path $dst 'iltrefcount.h'
+          if (Test-Path $p4) {
+            $t4 = [System.IO.File]::ReadAllText($p4)
+            if ($t4 -notmatch 'operator==\(T \*pPtr\) const') {
+              $nl = [Environment]::NewLine
+              $ins = 'bool operator==(T *pPtr) const {' + $nl + 'return m_pPtr == pPtr;' + $nl + '}' + $nl
+              $t4 = $t4.Replace('bool operator==(const T *pPtr) const {', $ins + 'bool operator==(const T *pPtr) const {')
+              [System.IO.File]::WriteAllText($p4, $t4)
+              $log += 'patched 1x: iltrefcount.h non-const operator== overload added'
+            }
+          }
+          $p3 = Join-Path $root 'Johnson_Code\Libs\ButeMgr\ButeMgr.h'
+          if (Test-Path $p3) {
+            $t3 = [System.IO.File]::ReadAllText($p3)
+            $n3 = ([regex]::Matches($t3, 'new std::istrstream\(buf2, pOss->pcount\(\)\)')).Count
+            if ($n3 -gt 0) { $t3 = $t3.Replace('new std::istrstream(buf2, pOss->pcount())','new std::istrstream(buf2, (int)pOss->pcount())'); [System.IO.File]::WriteAllText($p3, $t3); $log += ('patched ' + $n3 + 'x: ButeMgr.h istrstream streamsize -> int cast') }
+          }
+          $log += '```'
+          $log | Out-File -FilePath $S -Append -Encoding utf8
+          $log | ForEach-Object { Write-Host $_ }
+          "SDK_INC_PATCHED=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: DirectX 8.1 SDK
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch DX8
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri 'https://archive.org/download/dx81sdk_full/dx81sdk_full.exe' -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 2 | Write-Host
+
+      - name: Locate DX8 and build a core-filtered include dir
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' | Select-Object -First 1
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          $dst = Join-Path $env:GITHUB_WORKSPACE 'dx8inc'
+          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          $deny = @('basetsd.h','windows.h','winnt.h','windef.h','winbase.h','winerror.h','minwindef.h','guiddef.h','poppack.h','pshpack1.h','pshpack2.h','pshpack4.h','pshpack8.h','wtypes.h','wtypesbase.h','unknwn.h','unknwnbase.h','objbase.h','objidl.h','objidlbase.h','ole2.h','oleidl.h','propidl.h','propidlbase.h','rpc.h','rpcdce.h','rpcdcep.h','rpcndr.h','rpcnsip.h','rpcsal.h','rpcasync.h','winsock.h','winsock2.h','ws2def.h','ws2tcpip.h','ws2ipdef.h','mswsock.h','winuser.h','wingdi.h','wincon.h','winver.h','commctrl.h','commdlg.h','shlobj.h','shellapi.h','mmsystem.h','time.h','winreg.h','winnls.h','winioctl.h','winspool.h','winperf.h','winsvc.h')
+          $kept = 0
+          Get-ChildItem $inc.FullName -File | Where-Object { $_.Extension -in @('.h','.inl','.hpp','.hh') } | ForEach-Object {
+            if ($deny -notcontains $_.Name.ToLower()) { Copy-Item $_.FullName $dst -Force; $kept++ }
+          }
+          "DX8_INC_FILTERED=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @('## filtered DX8 include', '```', ('kept=' + $kept), '```') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Compat shims
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:GITHUB_WORKSPACE 'compat'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          Set-Content -Path (Join-Path $d 'iostream.h') -Encoding ascii -Value @('#pragma once','#include <iostream>','#include <iomanip>','#include <fstream>','#include <strstream>','using namespace std;')
+          foreach ($n in @('fstream.h','strstream.h','iomanip.h','sstream.h')) { Set-Content -Path (Join-Path $d $n) -Encoding ascii -Value @('#pragma once','#include <iostream.h>') }
+          Set-Content -Path (Join-Path $d 'new.h') -Encoding ascii -Value @('#pragma once','#include <new>')
+          "COMPAT_DIR=$d" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Locate MFC
+        shell: pwsh
+        run: |
+          $vct = $env:VCToolsInstallDir
+          if (-not $vct) {
+            $vct = (Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          }
+          $atlmfc = Join-Path $vct 'atlmfc'
+          $inc = Join-Path $atlmfc 'include'
+          $lib = Join-Path $atlmfc 'lib\x86'
+          if (Test-Path $inc) { "MFC_INC=$inc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          if (Test-Path $lib) { "MFC_LIB=$lib" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          "ATLMFC=$atlmfc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @('## mfc', '```', ('vct=' + $vct), ('atlmfc_inc=' + (Test-Path $inc)), ('atlmfc_lib=' + (Test-Path $lib)), '```') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Build Model_Packer
+        shell: pwsh
+        run: |
+          $py = @'
+          import os, re, subprocess, shutil, sys
+          W = os.environ['GITHUB_WORKSPACE']
+          root = os.path.join(W, 'src', 'Sudden Attack Full Source + Dev Tools')
+          tools = os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'Tools')
+          libs = os.path.join(root, 'Johnson_Code', 'Libs')
+          out = []
+          def log(m):
+              print(m); out.append(m)
+          raw_inc = os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'SDK', 'Inc')
+          patched = os.environ.get('SDK_INC_PATCHED', '')
+          n = 0
+          if os.path.isdir(raw_inc) and os.path.isdir(patched):
+              for fn in sorted(os.listdir(patched)):
+                  if fn.lower().endswith('.h'):
+                      shutil.copyfile(os.path.join(patched, fn), os.path.join(raw_inc, fn)); n += 1
+          log('patched headers copied: %d' % n)
+          # same source-hygiene patches the ModelEdit build needed
+          renamed = 0
+          for base in [os.path.join(tools, 'shared'), os.path.join(tools, 'Model_Packer')]:
+              for dp, dn, fns in os.walk(base):
+                  for fn in fns:
+                      if not fn.lower().endswith(('.h', '.cpp')): continue
+                      p = os.path.join(dp, fn)
+                      d = open(p, 'rb').read()
+                      if b'CKeyFrame' in d:
+                          open(p, 'wb').write(d.replace(b'CKeyFrame', b'CLithKeyFrame')); renamed += 1
+          log('renamed CKeyFrame in %d files' % renamed)
+          incs = [
+              os.environ['SDK_INC_PATCHED'], raw_inc,
+              os.path.join(tools, 'ModelEdit'), os.path.join(tools, 'Model_Packer'), os.path.join(tools, 'Model_Packer', 'lta2ltb_d3d'),
+              os.path.join(tools, 'shared', 'engine'), os.path.join(tools, 'shared', 'model'),
+              os.path.join(libs, 'StdLith'), os.path.join(libs, 'Lith'), os.path.join(libs, 'RegMgr'),
+              os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'Libs', 'LTAMgr'),
+              os.environ.get('MFC_INC', ''), os.environ['DX8_INC_FILTERED'], os.environ['COMPAT_DIR'],
+          ]
+          incs = [i for i in incs if os.path.isdir(i)]
+          ms = os.path.join(tools, 'shared', 'model', 'model_save.cpp')
+          if os.path.exists(ms):
+              d = open(ms, 'rb').read().decode('latin-1')
+              if 'using namespace std;' not in d:
+                  d = d.replace('#include <vector>', '#include <vector>\r\n#include <iostream>\r\nusing namespace std;', 1)
+                  open(ms, 'wb').write(d.encode('latin-1'))
+                  log('patched model_save.cpp: added <iostream> + using namespace std')
+          mp = os.path.join(tools, 'Model_Packer', 'Model_Packer.cpp')
+          if os.path.exists(mp):
+              d = open(mp, 'rb').read().decode('latin-1')
+              if 'setvbuf' not in d:
+                  d = d.replace('int main(int argc, char* argv[])\r\n{',
+                                'int main(int argc, char* argv[])\r\n{\r\n\tsetvbuf(stdout,NULL,_IONBF,0); setvbuf(stderr,NULL,_IONBF,0);', 1)
+                  d = d.replace('\tcout << str ;',
+                                '\tcout << str ; cout.flush(); { ofstream lf("packer_log.txt", ios::app); lf << str; lf.flush(); }', 1)
+                  open(mp, 'wb').write(d.encode('latin-1'))
+                  log('patched Model_Packer.cpp: unbuffered stdout + flushed log callback')
+          log('incs=%d' % len(incs))
+          defs = ['NDEBUG','WIN32','_WINDOWS','_CONSOLE','MODEL_STANDALONE','BDEFS_SIM','LT15_COMPAT',
+                  'NO_PRAGMA_LIBS','BDEFS_WINDOWS_H','LTA2LTB_D3D','_MBCS','_AFXDLL','AFXDLL',
+                  '_WIN32_WINNT=0x0601','WINVER=0x0601','_CRT_SECURE_NO_WARNINGS','_CRT_NONSTDC_NO_WARNINGS',
+                  '_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS']
+          srcs = []
+          seen = set()
+          def add(p):
+              if not p or not os.path.exists(p): return 0
+              k = os.path.normcase(os.path.abspath(p))
+              if k in seen: return 0
+              seen.add(k); srcs.append(p); return 1
+          # packer's own sources
+          dsp = os.path.join(tools, 'Model_Packer', 'Model_Packer.dsp')
+          d0 = os.path.dirname(dsp)
+          nsrc = 0
+          for m in re.finditer(r'^SOURCE=(.+)$', open(dsp,'rb').read().decode('latin-1'), re.M):
+              raw = m.group(1).strip().strip('"')
+              if '$(InputPath)' in raw or not raw: continue
+              p = os.path.normpath(os.path.join(d0, raw))
+              if not p.lower().endswith(('.cpp','.c')): continue
+              if add(p): nsrc += 1
+          log('packer dsp sources=%d' % nsrc)
+          # shared engine files that ModelEdit.dsp lists (known-good set)
+          me = os.path.join(tools, 'ModelEdit', 'ModelEdit.dsp')
+          shared_ok = 0
+          for m in re.finditer(r'^SOURCE=\.\.\\shared\\(engine|model)\\([^"\\]+)$', open(me,'rb').read().decode('latin-1'), re.M):
+              sub, fn = m.group(1), m.group(2)
+              if add(os.path.join(tools, 'shared', sub, fn)): shared_ok += 1
+          log('shared engine/model from ModelEdit.dsp=%d' % shared_ok)
+          def add_dir(d, skip=None):
+              c = 0
+              if not os.path.isdir(d): return 0
+              for fn in sorted(os.listdir(d)):
+                  if not fn.lower().endswith(('.cpp','.c')): continue
+                  if skip and re.search(skip, fn, re.I): continue
+                  c += add(os.path.join(d, fn))
+              return c
+          m1 = add_dir(os.path.join(tools, 'shared', 'model'), r'^(indexedoptimize|smmempnproc)\.cpp$')
+          m2 = add_dir(os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'Libs', 'LTAMgr'))
+          m3 = add_dir(os.path.join(libs, 'StdLith'))
+          m4 = add_dir(os.path.join(libs, 'Lith'))
+          m5 = add_dir(os.path.join(libs, 'RegMgr'))
+          log('shared/model=%d ltamgr=%d stdlith=%d lith=%d regmgr=%d total=%d' % (m1,m2,m3,m4,m5,len(srcs)))
+          objdir = os.path.join(W, 'objp'); os.makedirs(objdir, exist_ok=True)
+          rsp = os.path.join(W, 'mp.rsp')
+          with open(rsp, 'w', encoding='ascii') as f:
+              f.write('/nologo\n/c\n/W0\n/O2\n/MD\n/EHsc\n/Zc:forScope-\n')
+              for d in defs: f.write('/D%s\n' % d)
+              for i in incs: f.write('/I"%s"\n' % i)
+          ok = 0; bad = []
+          for s in srcs:
+              o = os.path.join(objdir, os.path.basename(s) + '.obj')
+              r = subprocess.run('cl @%s /Fo"%s" "%s"' % (rsp, o, s), capture_output=True, text=True, shell=True)
+              if r.returncode != 0: bad.append((os.path.basename(s), (r.stdout + r.stderr)))
+              else: ok += 1
+          log('compile ok=%d failed=%d' % (ok, len(bad)))
+          if not bad:
+              objs = [os.path.join(objdir, f) for f in os.listdir(objdir) if f.lower().endswith('.obj')]
+              lrsp = os.path.join(W, 'mplink.rsp')
+              with open(lrsp, 'w', encoding='ascii') as f:
+                  f.write('/nologo\n/SUBSYSTEM:CONSOLE\n/MACHINE:I386\n/NODEFAULTLIB:libci.lib\n/OUT:"%s"\n' % os.path.join(W, 'Model_Packer.exe'))
+                  d8 = os.environ.get('DX8_LIB', '')
+                  if d8 and os.path.isdir(d8): f.write('/LIBPATH:"%s"\n' % d8)
+                  for o in objs: f.write('"%s"\n' % o)
+                  for lb in ['kernel32.lib','user32.lib','gdi32.lib','winmm.lib','d3d8.lib','d3dx8.lib',
+                             'advapi32.lib','ole32.lib','oleaut32.lib','uuid.lib','shell32.lib','comdlg32.lib']:
+                      f.write(lb + '\n')
+              r = subprocess.run('link @%s' % lrsp, capture_output=True, text=True, shell=True)
+              log('link rc=%d' % r.returncode)
+              for l in (r.stdout + r.stderr).splitlines()[:30]: log('  ' + l)
+          p = os.path.join(W, 'Model_Packer.exe')
+          if os.path.exists(p): log('Model_Packer.exe bytes=%d' % os.path.getsize(p))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+              f.write('## model_packer build\n```\n' + '\n'.join(out) + '\n```\n')
+              f.write('\n### compile failures\n')
+              if bad:
+                  for nm, tx in bad[:30]:
+                      els = [l.strip() for l in tx.splitlines() if ('error' in l.lower() or 'note:' in l.lower())]
+                      f.write('- ' + nm + '\n')
+                      for el in els[:2]: f.write('    - ' + el[:180] + '\n')
+              else:
+                  f.write('- none\n')
+          if bad or not os.path.exists(p): sys.exit(1)
+          '@
+          $py | Out-File -FilePath build_packer.py -Encoding utf8
+          python build_packer.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate an LTA model and convert it to LTB
+        shell: pwsh
+        run: |
+          $py = @'
+          import os, subprocess
+          W = os.environ['GITHUB_WORKSPACE']
+          out = []
+          def log(m):
+              print(m); out.append(m)
+          gen = open(os.path.join(W, 'tools', 'gen_lta.py'), 'r', encoding='utf-8').read()
+          ns = {'__name__': 'gen'}
+          exec(compile(gen, 'tools/gen_lta.py', 'exec'), ns)
+          exe = os.path.join(W, 'Model_Packer.exe')
+          for tag, minimal in (('tri', True), ('smg', False)):
+              lta = os.path.join(W, tag + '_test.lta')
+              ltb = os.path.join(W, tag + '_test.ltb')
+              lg = os.path.join(W, 'packer_log.txt')
+              if os.path.exists(lg): os.remove(lg)
+              ns['main'](lta, minimal=minimal)
+              log('[%s] lta bytes=%d' % (tag, os.path.getsize(lta)))
+              r = subprocess.run('"%s" d3d -input "%s" -output "%s" -verbose' % (exe, lta, ltb), capture_output=True, text=True, shell=True)
+              log('[%s] packer rc=%d' % (tag, r.returncode))
+              for l in (r.stdout + r.stderr).splitlines()[:80]: log('  ' + l)
+              if os.path.exists(lg):
+                  log('[%s] logfile:' % tag)
+                  for l in open(lg, 'r', errors='replace').read().splitlines()[-40:]: log('  | ' + l)
+              if os.path.exists(ltb):
+                  log('[%s] LTB bytes=%d' % (tag, os.path.getsize(ltb)))
+                  with open(ltb, 'rb') as f: head = f.read(16)
+                  log('[%s] LTB header: %s' % (tag, ' '.join('%02x' % b for b in head)))
+              else:
+                  log('[%s] no LTB produced' % tag)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+              f.write('## lta -> ltb test\n```\n' + '\n'.join(out) + '\n```\n')
+          '@
+          $py | Out-File -FilePath run_packer.py -Encoding utf8
+          python run_packer.py
+
+      - name: Upload artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packer-test
+          path: |
+            Model_Packer.exe
+            tri_test.lta
+            tri_test.ltb
+            smg_test.lta
+            smg_test.ltb
+            packer_log.txt
+          if-no-files-found: warn
