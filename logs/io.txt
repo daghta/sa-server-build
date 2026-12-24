@@ -1,0 +1,806 @@
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Runtime\kernel\net\src\packet.cpp :: ::WriteString
+ -= 32)
+			WriteBits(*iCur, 32);
+		if (nBits)
+			WriteBits(*iCur, nBits);
+	}
+	else
+	{
+		CPacket_Read cTempPacket(cRead);
+		for (; nBits >= 32; nBits -= 32)
+			Writeuint32(cTempPacket.Readuint32());
+		if (nBits)
+			WriteBits(cTempPacket.ReadBits(nBits), nBits);
+	}
+}
+
+void CPacket_Write::WriteString(const char *pString)
+{
+	if (!pString)
+	{
+		Writeint8(0);
+		return;
+	}
+	while (*pString)
+	{
+		Writeint8(*pString);
+		++pString;
+	}
+	Writeint8(0);
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// CPacket_Read implementation
+
+uint32 CPacket_Read::ReadBits(uint32 nBits)
+{
+	ASSERT(nBits <= 32);
+	nBits = LTMIN(nBits, Size() - Tell());
+	// Implementation note: shl is masked to 0-31, so if you send in 32, you end up with 0 out of this equation.
+	// That's why there's a ternary in here.
+	uint32 nReadMask = (nBits < 32) ? ((1 << nBits) - 1) : -1;
+	uint32 nCurOffset = (m_nOffset + m_nStart) & 31;
+	uint32 nCurLoaded = 32 - nCurOffset;
+	uint32 nResult = (m_nCurData >> nCurOffset) & nReadMask;
+	m_nOffset += nBits;
+	if (nBits >= nCurLoaded)
+	{
+		++m_iCurData;
+		m_nCurData = *m_iCurData;
+		if (nBits > nCurLoaded)
+		{
+		
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Runtime\server\src\game_serialize.cpp :: ::WriteString
+essage_Write_Server::WriteData(pData, nSize); VerifyWrite(); }
+
+	// Complex data type writing functions
+	virtual void WriteMessage(const ILTMessage_Read *pMsg) { CLTMessage_Write_Server::WriteMessage(pMsg); VerifyWrite(); }
+	virtual void WriteString(const char *pString) { CLTMessage_Write_Server::WriteString(pString); VerifyWrite(); }
+	virtual void WriteHString(HSTRING hString) { CLTMessage_Write_Server::WriteHString(hString); VerifyWrite(); }
+	virtual void WriteCompLTVector(const LTVector &vVec) { CLTMessage_Write_Server::WriteCompLTVector(vVec); VerifyWrite(); }
+	virtual void WriteCompPos(const LTVector &vPos) { CLTMessage_Write_Server::WriteCompPos(vPos); VerifyWrite(); }
+	virtual void WriteCompLTRotation(const LTRotation &cRotation) { CLTMessage_Write_Server::WriteCompLTRotation(cRotation); VerifyWrite(); }
+	virtual void WriteHStringArgList(int nStringCode, va_list *pList) { CLTMessage_Write_Server::WriteHStringArgList(nStringCode, pList); VerifyWrite(); }
+	virtual void WriteStringAsHString(const char *pString) { CLTMessage_Write_Server::WriteStringAsHString(pString); VerifyWrite(); }
+	virtual void WriteObject(HOBJECT hObj) { 
+		if (hObj && !( hObj->m_InternalFlags 
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Runtime\shared\src\genltstream.cpp :: ::WriteString
+s - 1;
+
+		if(len > maxChars)
+		{
+			result = Read(pStr, maxChars);
+			pStr[maxChars] = 0;
+			len -= (uint16)maxChars;
+			while(len--)
+			{
+				*this >> dummy;
+			}
+		}
+		else
+		{
+			result = Read(pStr, len);
+			pStr[len] = 0;
+		}
+
+		return result;
+	}
+}
+	
+
+LTRESULT CGenLTStream::WriteString(const char *pStr)
+{
+	uint16 len;
+
+	len = (uint16)strlen(pStr);
+	*this << len;
+	return Write(pStr, len);
+}
+
+
+LTRESULT CGenLTStream::WriteStream(ILTStream &dsSource, uint32 dwMin, uint32 dwMax)
+{
+	uint32 blockSize, nLength;
+	char tempBlock[WRITESTREAM_BLOCKSIZE];
+
+	if(dwMin == WRITESTREAM_DEFAULT)
+		dwMin = 0;
+
+	if(dwMax == WRITESTREAM_DEFAULT)
+		dwMax = dsSource.GetLen();
+
+	if(dwMax < dwMin)
+		return LT_ERROR;
+
+	nLength = dwMax - dwMin;
+	while(nLength > 0)
+	{
+		blockSize = (nLength >= WRITESTREAM_BLOCKSIZE) ? WRITESTREAM_BLOCKSIZE : nLength;
+		
+		if(dsSource.Read(tempBlock, blockSize) != LT_OK)
+			return LT_ERROR;
+
+		if(Write(tempBlock, blockSize) != LT_OK)
+			return LT_ERROR;
+
+		nLength -= blockSize;
+	}
+
+	if(dsSource.ErrorStatus() != LT_OK || ErrorStatus() != LT_OK)
+		return LT_ERROR;
+
+	return LT_OK;
+}
+
+
+
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Runtime\shared\src\ltmessage.cpp :: ::WriteString
+r;
+	uint32 nLength;
+
+	pBuffer = FormatHString(nStringCode, pList, &nLength);
+
+	if (pBuffer)
+	{	
+		m_cPacket.Writeuint16((uint16)nLength);
+		m_cPacket.WriteData(pBuffer, nLength * 8);
+		str_FreeStringBuffer(pBuffer);
+	}
+	else
+	{
+		m_cPacket.Writeuint16(0);
+	}
+}
+
+void CLTMessage_Write::WriteStringAsHString(const char *pString)
+{
+	if (pString)
+	{
+		uint32 nLength = (strlen(pString) + 1);
+		m_cPacket.Writeuint16((uint16)nLength);
+		m_cPacket.WriteData(pString, nLength * 8);
+	}
+	else
+	{
+		m_cPacket.Writeuint16(0xFFFF);
+	}
+}
+
+void CLTMessage_Write::WriteObject(CPacket_Write &cPacket, HOBJECT hObj)
+{
+	if (hObj)
+	{
+		cPacket.Writeuint16(hObj->m_ObjectID);
+	}
+	else
+	{
+		cPacket.Writeuint16(0xFFFF);
+	}
+}
+
+void CLTMessage_Write::WriteYRotation(CPacket_Write &cPacket, const LTRotation &cRotation)
+{
+	const int nTotalSize	= 8;
+	const int nLossSize		= 2;
+	
+	LTVector forward = cRotation.Forward();
+	float fAngle = (float)atan2(forward.x, forward.z);
+	int8 nAngle = (int8)(fAngle * (127.0f / MATH_PI));
+
+//	cPacket.Writeint8( nAngle );
+	cPacket.WriteBits( nAngle >> nLossSize, nTotalSize - nLossSize );
+}
+
+//////////////////////////////////////////
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Tools\shared\engine\genltstream.cpp :: ::WriteString
+
+
+		if(len > maxChars)
+		{
+			LTRESULT = Read(pStr, maxChars);
+			pStr[maxChars] = 0;
+			len -= (uint16)maxChars;
+			while(len--)
+			{
+				*this >> dummy;
+			}
+		}
+		else
+		{
+			LTRESULT = Read(pStr, len);
+			pStr[len] = 0;
+		}
+
+		return LTRESULT;
+	}
+}
+	
+
+LTRESULT CGenLTStream::WriteString(const char *pStr)
+{
+	uint16 len;
+
+	len = (uint16)strlen(pStr);
+	*this << len;
+	return Write(pStr, len);
+}
+
+
+LTRESULT CGenLTStream::WriteStream(ILTStream &dsSource, uint32 dwMin, uint32 dwMax)
+{
+	uint32 blockSize, nLength;
+	char tempBlock[WRITESTREAM_BLOCKSIZE];
+
+	if(dwMin == WRITESTREAM_DEFAULT)
+		dwMin = 0;
+
+	if(dwMax == WRITESTREAM_DEFAULT)
+		dwMax = dsSource.GetLen();
+
+	if(dwMax < dwMin)
+		return LT_ERROR;
+
+	nLength = dwMax - dwMin;
+	while(nLength > 0)
+	{
+		blockSize = (nLength >= WRITESTREAM_BLOCKSIZE) ? WRITESTREAM_BLOCKSIZE : nLength;
+		
+		if(dsSource.Read(tempBlock, blockSize) != LT_OK)
+			return LT_ERROR;
+
+		if(Write(tempBlock, blockSize) != LT_OK)
+			return LT_ERROR;
+
+		nLength -= blockSize;
+	}
+
+	if(dsSource.ErrorStatus() != LT_OK || ErrorStatus() != LT_OK)
+		return LT_ERROR;
+
+	return LT_OK;
+}
+
+
+
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Libs\StdLith\abstractio.cpp :: ::WriteString
+tIO::CAbstractIO()
+{
+	m_bExceptionsEnabled = TRUE;
+}
+
+
+CAbstractIO::~CAbstractIO()
+{
+}
+
+
+void CAbstractIO::EnableExceptions( LTBOOL bEnable )
+{
+	m_bExceptionsEnabled = bEnable;
+}
+
+
+LTBOOL CAbstractIO::IsExceptionsEnabled()
+{
+	return m_bExceptionsEnabled;
+}
+
+
+LTBOOL CAbstractIO::WriteString(const char *pStr )
+{
+	uint16	len = (uint16)strlen(pStr);
+	
+	if( !Write(&len, sizeof(len)) )
+		return FALSE;
+
+	return Write( pStr, len );
+}
+
+
+LTBOOL CAbstractIO::ReadString( char *pStr, uint32 maxLen )
+{
+	uint16		len;
+
+	if( !Read(&len, sizeof(len)) )
+		return FALSE;
+
+	if( (uint16)(len+1) > maxLen )
+		return FALSE;
+
+	if( !Read(pStr, len) )
+		return FALSE;
+	
+	pStr[len] = 0;
+	return TRUE;
+}
+
+LTBOOL CAbstractIO::ReadTextString(char *pStr, uint32 maxLen)
+{
+	if (maxLen > 4096) maxLen = 4096;
+
+	memset(pStr, 0, maxLen);
+
+	uint32 i = 0;
+
+	while (i < maxLen)
+	{		
+		Read(&pStr[i], 1);
+
+		if (pStr[i] == 0x0A)
+		{
+			if (pStr[i - 1] == 0x0D)
+			{
+				pStr[i - 1] = 0;
+				
+				return TRUE;
+			}
+		}
+			
+		i ++;
+	}
+
+	return TRUE;
+}
+
+
+void CAbstractIO::MaybeThrowIOException( LithIOExceptionType code )
+{
+#ifndef NO_EXCEPTIONS
+	if( m_
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Runtime\kernel\net\src\packet.cpp :: ::ReadString
+ta32;
+		nBits -= 32;
+	}
+	// Read out whatever's left
+	if (nBits)
+	{
+		uint8 *pData8 = reinterpret_cast<uint8*>(pData32);
+		while (nBits)
+		{
+			uint32 nNumRead = LTMIN(8, nBits);
+			*pData8 = (uint8)ReadBits(nNumRead);
+			++pData8;
+			nBits -= nNumRead;
+		}
+	}
+}
+
+uint32 CPacket_Read::ReadString(char *pDest, uint32 nMaxLen)
+{
+	uint32 nResult = 0;
+	char nNextChar;
+	char *pEnd = (pDest) ? (pDest + nMaxLen) : 0;
+	do
+	{
+		nNextChar = Readint8();
+		++nResult;
+		if (pDest != pEnd)
+		{
+			*pDest = nNextChar;
+			++pDest;
+		}
+	} while (nNextChar != 0);
+	return nResult - 1;
+}
+
+// Table management class
+class CRC32Table
+{
+public:
+	CRC32Table();
+	enum { k_Polynomial = 0xedb88320L };
+	enum { k_CRCTableSize = 256 };
+	uint32 m_Table[k_CRCTableSize];
+	inline void Calc(uint32 &nCurCRC, uint8 nData) { 
+		nCurCRC = m_Table[(nCurCRC ^ nData) & 0xFF] ^ (nCurCRC >> 8);
+	}
+};
+
+CRC32Table::CRC32Table()
+{
+	for (uint32 nCurEntry = 0; nCurEntry < k_CRCTableSize; ++nCurEntry)
+	{
+		uint32 nAccumulator = nCurEntry;
+		for (uint32 nModEntry = 0; nModEntry < 8; ++nModEntry)
+		{
+			if (nAccumulator & 1)
+				nAccumulator = k_Polynomial ^ (nAccumulator >> 1);
+		
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Runtime\server\src\game_serialize.cpp :: ::ReadString
+
+	}
+
+	virtual ILTMessage_Read *ReadMessage() { 
+		ASSERT(!EOM());
+		ILTMessage_Read *pResult = CLTMessage_Read_Server::ReadMessage();
+		VerifyRead();
+		return pResult;
+	}
+	virtual uint32 ReadString(char *pDest, uint32 nMaxLen) { 
+		ASSERT(!EOM());
+		uint32 nResult = CLTMessage_Read_Server::ReadString(pDest, nMaxLen); 
+		VerifyRead();
+		return nResult;
+	}
+	virtual HSTRING ReadHString() {
+		ASSERT(!EOM());
+		HSTRING hResult = CLTMessage_Read_Server::ReadHString();
+		VerifyRead();
+		return hResult;
+	}
+	virtual LTVector ReadCompLTVector() { 
+		ASSERT(!EOM());
+		LTVector vResult = CLTMessage_Read_Server::ReadCompLTVector();
+		VerifyRead();
+		return vResult;
+	}
+	virtual LTVector ReadCompPos() {
+		ASSERT(!EOM());
+		LTVector vResult = CLTMessage_Read_Server::ReadCompPos();
+		VerifyRead();
+		return vResult;
+	}
+	virtual LTRotation ReadCompLTRotation() { 
+		ASSERT(!EOM());
+		LTRotation cResult = CLTMessage_Read_Server::ReadCompLTRotation();
+		VerifyRead();
+		return cResult;
+	}
+	virtual uint32 ReadHStringAsString(char *pDest, uint32 nMaxLen) {
+		ASSERT(!EOM());
+		uint32 nResult = CLTMessage_Read_Server::ReadHStringAsString(pDest, nMaxLen);
+		VerifyRead
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Runtime\shared\src\genltstream.cpp :: ::ReadString
+
+#include "bdefs.h"
+#include "genltstream.h"
+
+
+
+#define WRITESTREAM_BLOCKSIZE	512
+
+
+
+LTRESULT CGenLTStream::ReadString(char *pStr, uint32 maxBytes)
+{
+	LTRESULT result;
+	uint32 i, maxChars;
+	uint16 len;
+	char dummy;
+
+	*this >> len;
+	if(len == 0)
+	{
+		pStr[0] = 0;
+		return LT_OK;
+	}
+
+	if(maxBytes == 0)
+	{
+		for(i=0; i < len; i++)
+			*this >> dummy;
+	
+		return LT_OK;
+	}
+	else
+	{
+		maxChars = maxBytes - 1;
+
+		if(len > maxChars)
+		{
+			result = Read(pStr, maxChars);
+			pStr[maxChars] = 0;
+			len -= (uint16)maxChars;
+			while(len--)
+			{
+				*this >> dummy;
+			}
+		}
+		else
+		{
+			result = Read(pStr, len);
+			pStr[len] = 0;
+		}
+
+		return result;
+	}
+}
+	
+
+LTRESULT CGenLTStream::WriteString(const char *pStr)
+{
+	uint16 len;
+
+	len = (uint16)strlen(pStr);
+	*this << len;
+	return Write(pStr, len);
+}
+
+
+LTRESULT CGenLTStream::WriteStream(ILTStream &dsSource, uint32 dwMin, uint32 dwMax)
+{
+	uint32 blockSize, nLength;
+	char tempBlock[WRITESTREAM_BLOCKSIZE];
+
+	if(dwMin == WRITESTREAM_DEFAULT)
+		dwMin = 0;
+
+	if(dwMax == WRITESTREAM_DEFAULT)
+		dwMax = dsSource.GetLen();
+
+	if(dwMax < dwMin)
+		return LT_ERROR;
+
+	nLength = dwMax
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Tools\Plugins\sdkfiles\MAX7SDK\samples\maxscrpt\gScript\MemStream.cpp :: ::ReadString
+++;
+}
+
+TCHAR* CMemStream::ReadChar( )
+{
+	static TCHAR ch[2];
+	ch[0] = *m_cur++;
+	ch[1] = _T('\0');
+	return ch;
+}
+TCHAR* CMemStream::PeekChar( )
+{
+	static TCHAR ch[2];
+	ch[0] = *m_cur;
+	ch[1] = _T('\0');
+	return ch;
+}
+
+#if MEMSTREAM_READSTRING	// russom - 08/24/01
+TCHAR* CMemStream::ReadString( )
+{
+	return NULL;
+}
+#endif
+
+TCHAR* CMemStream::ReadLine( )
+{
+	static TCHAR buf[MEMSTREAM_MAXLINE];
+	TCHAR *b = buf;
+	int iBufLen = 0;
+
+	// russom - 07/11/01
+	// reset m_next to NULL.  This will prevent
+	// a call to ReadToken from using an obsolete
+	// m_next value.
+	m_next = NULL;
+
+	TCHAR c = *m_cur++;
+	while( !IsNewline(c) && ((iBufLen++) < MEMSTREAM_MAXLINE)) {
+		*b++ = c;
+		c = *m_cur++;
+	}
+	*b = _T('\0');
+
+	// Make sure to skip CR/LF combos.
+	if(c == _T('\r') && *m_cur == _T('\n'))
+		m_cur++;
+
+	return buf;
+}
+
+// ============================================================================
+TCHAR* CMemStream::ReadToken( )
+{
+	static TCHAR token[MEMSTREAM_MAXLINE];
+	int iBufLen = 0;
+
+	m_last = m_cur;
+
+	if(m_next)
+	{
+		m_cur = m_next;
+		m_next = NULL;
+		return token;
+	}
+	TCHAR *t = token; *t = _T('\0');
+
+retry:;
+	// Skip leadi
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\Tools\shared\engine\genltstream.cpp :: ::ReadString
+
+#include "bdefs.h"
+#include "genltstream.h"
+
+
+
+#define WRITESTREAM_BLOCKSIZE	512
+
+
+
+LTRESULT CGenLTStream::ReadString(char *pStr, uint32 maxBytes)
+{
+	LTRESULT LTRESULT;
+	uint32 i, maxChars;
+	uint16 len;
+	char dummy;
+
+	*this >> len;
+	if(len == 0)
+	{
+		pStr[0] = 0;
+		return LT_OK;
+	}
+
+	if(maxBytes == 0)
+	{
+		for(i=0; i < len; i++)
+			*this >> dummy;
+	
+		return LT_OK;
+	}
+	else
+	{
+		maxChars = maxBytes - 1;
+
+		if(len > maxChars)
+		{
+			LTRESULT = Read(pStr, maxChars);
+			pStr[maxChars] = 0;
+			len -= (uint16)maxChars;
+			while(len--)
+			{
+				*this >> dummy;
+			}
+		}
+		else
+		{
+			LTRESULT = Read(pStr, len);
+			pStr[len] = 0;
+		}
+
+		return LTRESULT;
+	}
+}
+	
+
+LTRESULT CGenLTStream::WriteString(const char *pStr)
+{
+	uint16 len;
+
+	len = (uint16)strlen(pStr);
+	*this << len;
+	return Write(pStr, len);
+}
+
+
+LTRESULT CGenLTStream::WriteStream(ILTStream &dsSource, uint32 dwMin, uint32 dwMax)
+{
+	uint32 blockSize, nLength;
+	char tempBlock[WRITESTREAM_BLOCKSIZE];
+
+	if(dwMin == WRITESTREAM_DEFAULT)
+		dwMin = 0;
+
+	if(dwMax == WRITESTREAM_DEFAULT)
+		dwMax = dsSource.GetLen();
+
+	if(dwMax < dwMin)
+		return LT_ERROR;
+
+	nLength
+### \Sudden Attack Full Source + Dev Tools\Johnson_Code\Libs\StdLith\abstractio.cpp :: ::ReadString
+able;
+}
+
+
+LTBOOL CAbstractIO::IsExceptionsEnabled()
+{
+	return m_bExceptionsEnabled;
+}
+
+
+LTBOOL CAbstractIO::WriteString(const char *pStr )
+{
+	uint16	len = (uint16)strlen(pStr);
+	
+	if( !Write(&len, sizeof(len)) )
+		return FALSE;
+
+	return Write( pStr, len );
+}
+
+
+LTBOOL CAbstractIO::ReadString( char *pStr, uint32 maxLen )
+{
+	uint16		len;
+
+	if( !Read(&len, sizeof(len)) )
+		return FALSE;
+
+	if( (uint16)(len+1) > maxLen )
+		return FALSE;
+
+	if( !Read(pStr, len) )
+		return FALSE;
+	
+	pStr[len] = 0;
+	return TRUE;
+}
+
+LTBOOL CAbstractIO::ReadTextString(char *pStr, uint32 maxLen)
+{
+	if (maxLen > 4096) maxLen = 4096;
+
+	memset(pStr, 0, maxLen);
+
+	uint32 i = 0;
+
+	while (i < maxLen)
+	{		
+		Read(&pStr[i], 1);
+
+		if (pStr[i] == 0x0A)
+		{
+			if (pStr[i - 1] == 0x0D)
+			{
+				pStr[i - 1] = 0;
+				
+				return TRUE;
+			}
+		}
+			
+		i ++;
+	}
+
+	return TRUE;
+}
+
+
+void CAbstractIO::MaybeThrowIOException( LithIOExceptionType code )
+{
+#ifndef NO_EXCEPTIONS
+	if( m_bExceptionsEnabled )
+		throw CLithIOException( code );
+#endif
+}
+
+
+
+
+
+
+### GetLayoutFilename body
+GetLayoutFilename( pPathName, layoutFilename );
+	
+	//figure out what the path is for this project
+	char directoryName[MAX_PATH];
+	char fileName[MAX_PATH];
+	CHelpers::ExtractPathAndFileName( pPathName, directoryName, fileName );
+
+
+	if( file.Open(layoutFilename, "rb") )
+	{
+		// Read in all the Region docs and views.
+		file >> nRegionDocs;
+		nRegionDocs = MIN(nRegionDocs, 20);
+		
+		for( i=0; i < nRegionDocs; i++ )
+		{
+   			// Read document name...
+   			file.ReadString(docName, MAX_PATH);
+			
+			//if the file is relative, we need to prepend the directory name onto it
+			if(!CHelpers::IsFileAbsolute(docName))
+			{
+				strncpy(docName, (const char*)dfm_BuildName(directoryName, docName), MAX_PATH);
+			}
+
+			//now figure out the filename and extension
+ 			char filename[MAX_PATH];
+ 			char filenameExt[MAX_PATH];
+			CHelpers::ExtractFileNameAndExtension( docName, filename, filenameExt );
+
+ 			if( (stricmp(filenameExt, "lta") == 0) || (stricmp(filenameExt, "ltc") == 0) )
+   			{
+				// Open the region document...
+				pRegionDoc = OpenRegionDoc( docName );
+				if( pRegionDoc )
+				{
+					// Read all views...
+					pos = pRegionDoc->GetFirstViewPosition();
