@@ -154,6 +154,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $d | Out-Null
           Set-Content -Path (Join-Path $d 'iostream.h') -Encoding ascii -Value @('#pragma once','#include <iostream>','#include <iomanip>','#include <fstream>','#include <strstream>','using namespace std;')
           foreach ($n in @('fstream.h','strstream.h','iomanip.h','sstream.h')) { Set-Content -Path (Join-Path $d $n) -Encoding ascii -Value @('#pragma once','#include <iostream.h>') }
+          Set-Content -Path (Join-Path $d 'new.h') -Encoding ascii -Value @('#pragma once','#include <new>')
           "COMPAT_DIR=$d" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Set up MSVC
@@ -200,7 +201,7 @@ jobs:
               os.environ['SDK_INC_PATCHED'], raw_inc, be,
               os.path.join(libs, 'ButeMgr'), os.path.join(libs, 'CryptMgr'),
               os.path.join(libs, 'StdLith'), os.path.join(libs, 'Lith'),
-              os.path.join(libs, 'RegMgr'), os.path.join(libs, 'STLPort-4.0', 'STLPORT'),
+              os.path.join(libs, 'RegMgr'),
               os.environ.get('MFC_INC',''), os.environ['DX8_INC_FILTERED'], os.environ['COMPAT_DIR'],
           ]
           incs = [i for i in incs if os.path.isdir(i)]
