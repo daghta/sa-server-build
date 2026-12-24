@@ -162,11 +162,26 @@ jobs:
         with:
           arch: x86
 
+      - name: Locate MFC
+        shell: pwsh
+        run: |
+          $vct = $env:VCToolsInstallDir
+          if (-not $vct) {
+            $vct = (Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          }
+          $atlmfc = Join-Path $vct 'atlmfc'
+          $inc = Join-Path $atlmfc 'include'
+          $lib = Join-Path $atlmfc 'lib\x86'
+          if (Test-Path $inc) { "MFC_INC=$inc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          if (Test-Path $lib) { "MFC_LIB=$lib" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          "ATLMFC=$atlmfc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @('## mfc', '```', ('vct=' + $vct), ('atlmfc_inc=' + (Test-Path $inc)), ('atlmfc_lib=' + (Test-Path $lib)), '```') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Build ModelEdit
         shell: pwsh
         run: |
           $py = @'
-          import os, re, subprocess, shutil
+          import os, re, subprocess, shutil, sys
           W = os.environ['GITHUB_WORKSPACE']
           root = os.path.join(W, 'src', 'Sudden Attack Full Source + Dev Tools')
           me = os.environ['ME_DIR']
@@ -195,7 +210,7 @@ jobs:
               os.path.join(libs, 'RegMgr'),
               os.path.join(libs, 'ltamgr'),
               os.path.join(libs, 'ButeMgr'),
-              os.environ['DX8_INC_FILTERED'], os.environ['COMPAT_DIR'],
+              os.environ.get('MFC_INC',''), os.environ['DX8_INC_FILTERED'], os.environ['COMPAT_DIR'],
           ]
           incs = [i for i in incs if os.path.isdir(i)]
           log('incs=%d' % len(incs))
@@ -278,10 +293,19 @@ jobs:
               log('ModelEdit.exe bytes=%d' % os.path.getsize(p))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
               f.write('## modeledit build\n```\n' + '\n'.join(out) + '\n```\n')
+              f.write('\n### compile failures\n')
+              if bad:
+                  for nm, tx in bad[:40]:
+                      el = [l.strip() for l in tx.splitlines() if 'error' in l.lower()]
+                      f.write('- ' + nm + ': ' + (el[0][:170] if el else 'unknown') + '\n')
+              else:
+                  f.write('- none\n')
+          if bad or not os.path.exists(os.path.join(W, 'ModelEdit.exe')):
+              sys.exit(1)
           '@
           $py | Out-File -FilePath build_modeledit.py -Encoding utf8
           python build_modeledit.py
-          exit 0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload the exe
         if: always()
