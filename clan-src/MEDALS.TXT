@@ -1,0 +1,45 @@
+; Sudden Attack - medal definitions
+;
+; One [medal] block per box on the right of the medal screen, in drawing order.
+; targets and rewards are seven comma separated values, one per grade.
+; condition is the line the middle panel shows for that medal.
+; progress is the number the server sends; the client only displays it and
+; never decides on its own that a medal is earned.
+;
+; The screen falls back to built-in defaults if this file is missing.
+
+[medal]
+id=battlefield
+name=Battlefield
+category=Battlefield
+condition=- Win a team match with the highest score on the winning side.
+targets=1,2,4,6,12,20,40
+rewards=1500,2000,3000,5000,10000,15000,20000
+progress=0
+
+[medal]
+id=military
+name=Military
+category=Military
+condition=- Earn military merit in ranked play.
+targets=1,2,4,6,12,20,40
+rewards=1500,2000,3000,5000,10000,15000,20000
+progress=0
+
+[medal]
+id=war
+name=War
+category=War
+condition=- Take part in clan wars and win them.
+targets=1,2,4,6,12,20,40
+rewards=1500,2000,3000,5000,10000,15000,20000
+progress=0
+
+[medal]
+id=operation
+name=Operation
+category=Operation
+condition=- Clear operation missions with your squad.
+targets=1,2,4,6,12,20,40
+rewards=1500,2000,3000,5000,10000,15000,20000
+progress=0
