@@ -1,0 +1,825 @@
+name: clanprofile2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clanapply:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: client-src-v2
+      ASSET_NAME: clientsrc2.zip
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the client source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -like 'clientsrc*.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+          if (-not $a) { throw "no clientsrc*.zip asset" }
+          Write-Host ("using asset {0} size={1} digest={2}" -f $a.name, $a.size, $a.digest)
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+
+      - name: Patch the leftover junk shop block out of the asset's own file
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src\Game\ClientShellDLL\sa\ScreenInventory.cpp'
+          if (-not (Test-Path $dst)) { throw "missing $dst" }
+          $before = (Get-Content $dst -Raw)
+          $lines = Get-Content $dst
+          Write-Host ("lines before=" + $lines.Count)
+          $keep = New-Object System.Collections.Generic.List[string]
+          $dropped = 0
+          foreach ($ln in $lines) {
+            if ($ln -match 'AddShopWeapon\(\s*n,' -or $ln -match 'AddShopCharTab\(\s*nModelId' -or $ln -match 'AddShopCharTab\(\s*n, 1, 2') { $dropped++; continue }
+            $keep.Add($ln)
+          }
+          Set-Content -Path $dst -Value $keep -Encoding UTF8
+          Write-Host ("junk call lines dropped=" + $dropped)
+          if ($dropped -ne 4) { Write-Host 'EXPECTED_4_JUNK_LINES'; exit 1 }
+          $m = Select-String -Path $dst -Pattern 'AddShopWeapon\(\s*n,','AddShopCharTab\(\s*nModelId','AddShopCharTab\(\s*n, 1, 2'
+          if ($m) { Write-Host 'JUNK_STILL_PRESENT'; exit 1 }
+          Write-Host 'JUNK_SHOP_CALLS_REMOVED'
+          Write-Host ('AddWeapon kept: ' + (Select-String -Path $dst -Pattern 'AddWeapon\(n, 0\)').Count)
+
+      - name: Fetch the server source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/source-v1" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq 'server-src.zip' }
+          if (-not $a) { throw 'server-src.zip missing from the source-v1 release' }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'server-src.zip'
+          Expand-Archive -Path 'server-src.zip' -DestinationPath srv -Force
+          Write-Host 'server source ready'
+
+      - name: Apply the shop and clan to the server source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'srv\GameServer\Player\State\Login'
+          if (-not (Test-Path $dst)) { throw "missing $dst" }
+          $map = @{
+            'shop-src\ShopPacket.h'   = 'ShopPacket.h'
+            'shop-src\ShopList.h'     = 'ShopList.h'
+            'clan-src\Lobby8.cpp'     = 'Lobby.cpp'
+            'clan-src\Lobby6.h'       = 'Lobby.h'
+            'clan-src\ClanPacket5.h'  = 'ClanPacket.h'
+            'clan-src\ClanMgr3.h'     = 'ClanMgr.h'
+          }
+          foreach ($k in $map.Keys) {
+            if (-not (Test-Path $k)) { throw "missing $k" }
+            Copy-Item $k (Join-Path $dst $map[$k]) -Force
+          }
+          Write-Host 'SERVER_FILES_APPLIED'
+
+      - name: Add the clan query codes to the server Query.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'srv\GameServer\Query.h'
+          if (-not (Test-Path $f)) { throw 'server Query.h not found' }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_CREATE') {
+            $i = $t.LastIndexOf('} /* Query */')
+            if ($i -lt 0) { throw 'Query.h tail marker not found' }
+            $lines = @(
+              'struct Clan',
+              '{',
+              "`tstruct E_CODE {`t`t`tenum ENUM {",
+              "`t`tREQ_CREATE`t`t`t= 400,",
+              "`t`tREQ_INFO,",
+              "`t`tREQ_MEMBERS,",
+              "`t`tREQ_APPLY,",
+              "`t`tREQ_JOIN,",
+              "`t`tREQ_LEAVE,",
+              "`t`tREQ_NOTICE,",
+              "`t`tREQ_APPLY_LIST,",
+              "`t`tREQ_REJECT,",
+              "`t}; /* ENUM */`t`t`t}; /* E_CODE */",
+              '};',
+              ''
+            )
+            $block = (($lines -join "`r`n") + "`r`n")
+            $t = $t.Insert($i, $block)
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_CREATE') { throw 'clan query codes not added' }
+          Write-Host 'SERVER_QUERY_CODES_OK'
+
+      - name: Add the clan profile query code to the server Query.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'srv\GameServer\Query.h'
+          if (-not (Test-Path $f)) { throw 'server Query.h not found' }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_PROFILE') {
+            $a = "`t`tREQ_REJECT,"
+            if (-not $t.Contains($a)) { throw 'clan query anchor missing' }
+            $t = $t.Replace($a, $a + "`r`n`t`tREQ_PROFILE,")
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_PROFILE') { throw 'clan profile query code not added' }
+          Write-Host 'SERVER_QUERY_PROFILE_OK'
+
+      - name: Copy the clan screen into the client tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inv = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+          if (-not $inv) { throw 'ScreenInventory.cpp not found in the asset' }
+          $sa = $inv.DirectoryName
+          Write-Host ("SA_DIR=" + $sa)
+          foreach ($pair in @(@('ScreenClan8.h','ScreenClan.h'), @('ScreenClan8.cpp','ScreenClan.cpp'))) {
+            $src = Join-Path 'clan-src' $pair[0]
+            if (-not (Test-Path $src)) { throw "missing $src" }
+            Copy-Item $src (Join-Path $sa $pair[1]) -Force
+          }
+          $item = Get-ChildItem src -Recurse -Filter Item.h | Where-Object { $_.FullName -match 'Lib_Packet' } | Select-Object -First 1
+          if (-not $item) { throw 'Lib_Packet Service Item.h not found' }
+          Copy-Item 'clan-src\ClanPkt8.h' (Join-Path $item.DirectoryName 'Clan.h') -Force
+          if (-not (Test-Path (Join-Path $item.DirectoryName 'Clan.h'))) { throw 'clan packet header not copied' }
+          Write-Host 'CLAN_PACKETS_COPIED'
+          if (-not (Test-Path (Join-Path $sa 'ScreenClan.cpp'))) { throw 'copy failed' }
+          Write-Host 'CLAN_SCREEN_COPIED'
+
+      - name: Register the screen id
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter ScreenEnum.h | Select-Object -First 1)
+          if (-not $p) { throw 'ScreenEnum.h not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'ADD_SCREEN\(CLAN') {
+            $anchor = 'ADD_SCREEN(UNASSIGNED,GenericScreen)'
+            $i = $t.IndexOf($anchor)
+            if ($i -lt 0) { throw 'ScreenEnum anchor missing' }
+            $t = $t.Insert($i, "ADD_SCREEN(CLAN, ScreenClan)`r`n")
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'SCREEN_REGISTERED'
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'ADD_SCREEN\(CLAN, ScreenClan\)') { throw 'clan screen not in the enum' }
+          Select-String -Path $f -Pattern 'ADD_SCREEN\(CLAN','ADD_SCREEN\(UNASSIGNED' | ForEach-Object { Write-Host $_.Line.Trim() }
+
+      - name: Add the screen to the screen manager
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter SAScreenMgr.cpp | Select-Object -First 1)
+          if (-not $p) { throw 'SAScreenMgr.cpp not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'ScreenClan\.h') {
+            $anchor = '#include "ScreenShop.h"'
+            $i = $t.IndexOf($anchor)
+            if ($i -lt 0) { throw 'ScreenShop include missing' }
+            $t = $t.Insert($i + $anchor.Length, "`r`n#include `"ScreenClan.h`"")
+          }
+          if ($t -notmatch 'SCREEN_ID_CLAN') {
+            $t = [regex]::Replace($t, '(case SCREEN_ID_SHOP\s*:\s*\r?\n\s*pScreen = debug_new\(CScreenShop\);\s*\r?\n\s*break;)', "`$1`r`n`tcase SCREEN_ID_CLAN :`r`n`t`tpScreen = debug_new(CScreenClan);`r`n`t`tbreak;", 1)
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'SCREEN_ID_CLAN') { throw 'clan case not added' }
+          Select-String -Path $f -Pattern 'ScreenClan','SCREEN_ID_CLAN' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+
+      - name: Open the clan screen from the main screen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter ScreenMain.cpp | Select-Object -First 1)
+          if (-not $p) { throw 'ScreenMain.cpp not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          $shown = 'm_pBtnClan->Show(LTFALSE);'
+          if ($t.Contains($shown)) { $t = $t.Replace($shown, 'm_pBtnClan->Show(LTTRUE);') }
+          $box = 'g_pInterfaceMgr->ShowMessageBox( SA_TEXT_WILL_SERVICE, LTMB_OK, LTNULL, LTNULL );'
+          if ($t.Contains($box)) { $t = $t.Replace($box, 'g_pInterfaceMgr->SwitchToScreen( SCREEN_ID_CLAN );') }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -match [regex]::Escape($shown)) { throw 'clan button is still hidden' }
+          if ($t -match [regex]::Escape($box)) { throw 'CMD_CLAN still shows the service box' }
+          if ($t -notmatch 'SwitchToScreen\( SCREEN_ID_CLAN \)') { throw 'CMD_CLAN does not open the clan screen' }
+          Select-String -Path $f -Pattern 'm_pBtnClan->Show','SCREEN_ID_CLAN' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+
+      - name: Clamp the rank icon to the highest one instead of the lowest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter GlobalModule.cpp | Select-Object -First 1)
+          if (-not $p) { throw 'GlobalModule.cpp not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          $old = 'if( nGrade < 0 || nGrade >= MAX_GRADE_TEXTURE ) nGrade = 0;'
+          $new = "if( nGrade < 0 ) nGrade = 0;`r`n`tif( nGrade >= MAX_GRADE_TEXTURE ) nGrade = MAX_GRADE_TEXTURE - 1;"
+          if ($t.Contains($old)) {
+            $t = $t.Replace($old, $new)
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'GRADE_ICON_CLAMPED'
+          }
+          else {
+            Write-Host 'CLAMP_PATTERN_NOT_FOUND'
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t.Contains($old)) { throw 'the old clamp is still there' }
+          if ($t -notmatch 'MAX_GRADE_TEXTURE - 1') { throw 'the new clamp is missing' }
+          Select-String -Path $f -Pattern 'nGrade < 0','MAX_GRADE_TEXTURE - 1' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+
+      - name: Wire the clan packets into the network layer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter Network.h | Select-Object -First 1)
+          if (-not $p) { throw 'Network.h not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'Service/Clan\.h') {
+            $a = '#include "../Lib_Packet/Service/Item.h"'
+            if (-not $t.Contains($a)) { throw 'Item.h include anchor missing' }
+            $t = $t.Replace($a, $a + "`r`n#include `"../Lib_Packet/Service/Clan.h`"")
+          }
+          if ($t -notmatch 'CQ_ClanInfo') {
+            $a = '__P_I::CN_EnterShop			CS_EnterShop;'
+            if (-not $t.Contains($a)) { throw 'packet member anchor missing' }
+            $add = $a + "`r`n`t::Packet::Service::Clan::CQ_Info			CQ_ClanInfo;`r`n`t::Packet::Service::Clan::CQ_MemberList	CQ_ClanMembers;"
+            $t = $t.Replace($a, $add)
+          }
+          if ($t -notmatch 'CS_ClanInfo') {
+            $a = 'void			CS_EnterShop();'
+            if (-not $t.Contains($a)) { throw 'method anchor missing' }
+            $add = $a + "`r`n`tvoid			CS_ClanInfo();`r`n`tvoid			CS_ClanMembers();`r`n`tvoid			SC_ClanResult( CPacket* pPacket );`r`n`tvoid			SC_ClanInfo( CPacket* pPacket );`r`n`tvoid			SC_ClanMembers( CPacket* pPacket );"
+            $t = $t.Replace($a, $add)
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('Service/Clan.h','CQ_ClanInfo','CS_ClanInfo','SC_ClanMembers')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.h missing $need" }
+          }
+          Write-Host 'NETWORK_H_WIRED'
+
+      - name: Wire the clan packets into Network.cpp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = (Get-ChildItem src -Recurse -Filter Network.cpp | Select-Object -First 1)
+          if (-not $p) { throw 'Network.cpp not found' }
+          $f = $p.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          $N = '::Packet::Service::Clan'
+
+          if ($t -notmatch 'SC_ClanInfo') {
+            $a = 'void CNetwork::SC_ShopItemList( CPacket* pPacket )'
+            if (-not $t.Contains($a)) { throw 'handler anchor missing' }
+            $h = @(
+              'extern void ClanClientOnInfo( const char * i_pTable );',
+              'extern void ClanClientOnMembers( const char * i_pTable );',
+              'extern void ClanClientOnResult( unsigned char i_byResult );',
+              '',
+              'void CNetwork::SC_ClanResult( CPacket* pPacket )',
+              '{',
+              "	$N::SN_Result* p = static_cast< $N::SN_Result* >( pPacket );",
+              '	ClanClientOnResult( p->m_byResult );',
+              '}',
+              '',
+              'void CNetwork::SC_ClanInfo( CPacket* pPacket )',
+              '{',
+              "	$N::SN_Info* p = static_cast< $N::SN_Info* >( pPacket );",
+              '	ClanClientOnInfo( p->m_strTable );',
+              '}',
+              '',
+              'void CNetwork::SC_ClanMembers( CPacket* pPacket )',
+              '{',
+              "	$N::SN_MemberList* p = static_cast< $N::SN_MemberList* >( pPacket );",
+              '	ClanClientOnMembers( p->m_strTable );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanInfo()',
+              '{',
+              '	SendPacket( &m_Packets.CQ_ClanInfo );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanMembers()',
+              '{',
+              '	SendPacket( &m_Packets.CQ_ClanMembers );',
+              '}',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $h + $a)
+          }
+
+          if ($t -notmatch 'SC_ClanMembers\( pPacket \)') {
+            $a = '	case __P_I::SN_Shop::s_nCode:'
+            if (-not $t.Contains($a)) { throw 'switch anchor missing' }
+            $c = @(
+              "	case $N::SN_Result::s_nCode:",
+              '		SC_ClanResult( pPacket );',
+              '		break;',
+              '',
+              "	case $N::SN_Info::s_nCode:",
+              '		SC_ClanInfo( pPacket );',
+              '		break;',
+              '',
+              "	case $N::SN_MemberList::s_nCode:",
+              '		SC_ClanMembers( pPacket );',
+              '		break;',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $c + $a)
+          }
+
+          if ($t -notmatch 'CQ_ClanInfo.SetCommand') {
+            $a = '	m_Packets.CS_EnterShop.SetCommand( m_Packets.CS_EnterShop.s_nCode );'
+            if (-not $t.Contains($a)) { throw 'packet init anchor missing' }
+            $i = $a + "`r`n	m_Packets.CQ_ClanInfo.SetCommand( m_Packets.CQ_ClanInfo.s_nCode );`r`n	m_Packets.CQ_ClanInfo.SetLength( sizeof(m_Packets.CQ_ClanInfo) );`r`n	m_Packets.CQ_ClanMembers.SetCommand( m_Packets.CQ_ClanMembers.s_nCode );`r`n	m_Packets.CQ_ClanMembers.SetLength( sizeof(m_Packets.CQ_ClanMembers) );"
+            $t = $t.Replace($a, $i)
+          }
+
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('SC_ClanResult','SC_ClanInfo','SC_ClanMembers','CS_ClanInfo','CQ_ClanInfo.SetCommand')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.cpp missing $need" }
+          }
+          Write-Host 'NETWORK_CPP_WIRED'
+
+      - name: Extend the network layer for the application list
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $N = '::Packet::Service::Clan'
+
+          $ph = (Get-ChildItem src -Recurse -Filter Network.h | Select-Object -First 1)
+          if (-not $ph) { throw 'Network.h not found' }
+          $f = $ph.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'CQ_ClanApprove') {
+            $a = '	::Packet::Service::Clan::CQ_MemberList	CQ_ClanMembers;'
+            if (-not $t.Contains($a)) { throw 'clan member packet anchor missing' }
+            $add = $a + "`r`n`t::Packet::Service::Clan::CQ_ApplyList	CQ_ClanApplyList;`r`n`t::Packet::Service::Clan::CQ_Approve	CQ_ClanApprove;`r`n`t::Packet::Service::Clan::CQ_Reject	CQ_ClanReject;"
+            $t = $t.Replace($a, $add)
+          }
+          if ($t -notmatch 'CS_ClanApprove') {
+            $a = '	void			CS_ClanMembers();'
+            if (-not $t.Contains($a)) { throw 'clan method anchor missing' }
+            $add = $a + "`r`n`tvoid			CS_ClanApplyList();`r`n`tvoid			CS_ClanApprove( const char * i_szUserNo );`r`n`tvoid			CS_ClanReject( const char * i_szUserNo );`r`n`tvoid			SC_ClanApplyList( CPacket* pPacket );"
+            $t = $t.Replace($a, $add)
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('CQ_ClanApprove','CQ_ClanReject','CQ_ClanApplyList','CS_ClanApprove','CS_ClanReject','CS_ClanApplyList','SC_ClanApplyList')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.h missing $need" }
+          }
+          Write-Host 'NETWORK_H_APPLICATIONS_OK'
+
+          $pc = (Get-ChildItem src -Recurse -Filter Network.cpp | Select-Object -First 1)
+          if (-not $pc) { throw 'Network.cpp not found' }
+          $f = $pc.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+
+          if ($t -notmatch 'SC_ClanApplyList') {
+            $a = 'void CNetwork::SC_ClanResult( CPacket* pPacket )'
+            if (-not $t.Contains($a)) { throw 'clan handler anchor missing' }
+            $h = @(
+              'extern void ClanClientOnApplies( const char * i_pTable );',
+              '',
+              'void CNetwork::SC_ClanApplyList( CPacket* pPacket )',
+              '{',
+              "	$N::SN_ApplyList* p = static_cast< $N::SN_ApplyList* >( pPacket );",
+              '	ClanClientOnApplies( p->m_strTable );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanApplyList()',
+              '{',
+              '	SendPacket( &m_Packets.CQ_ClanApplyList );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanApprove( const char * i_szUserNo )',
+              '{',
+              '	m_Packets.CQ_ClanApprove.SetUserNo( i_szUserNo );',
+              '	SendPacket( &m_Packets.CQ_ClanApprove );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanReject( const char * i_szUserNo )',
+              '{',
+              '	m_Packets.CQ_ClanReject.SetUserNo( i_szUserNo );',
+              '	SendPacket( &m_Packets.CQ_ClanReject );',
+              '}',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $h + $a)
+          }
+
+          if ($t -notmatch 'SC_ClanApplyList\( pPacket \)') {
+            $a = "	case $N::SN_Info::s_nCode:"
+            if (-not $t.Contains($a)) { throw 'clan switch anchor missing' }
+            $c = @(
+              "	case $N::SN_ApplyList::s_nCode:",
+              '		SC_ClanApplyList( pPacket );',
+              '		break;',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $c + $a)
+          }
+
+          if ($t -notmatch 'CQ_ClanApplyList.SetCommand') {
+            $a = '	m_Packets.CQ_ClanInfo.SetCommand( m_Packets.CQ_ClanInfo.s_nCode );'
+            if (-not $t.Contains($a)) { throw 'clan packet init anchor missing' }
+            $i = $a + "`r`n	m_Packets.CQ_ClanApplyList.SetCommand( m_Packets.CQ_ClanApplyList.s_nCode );`r`n	m_Packets.CQ_ClanApplyList.SetLength( sizeof(m_Packets.CQ_ClanApplyList) );`r`n	m_Packets.CQ_ClanApprove.SetCommand( m_Packets.CQ_ClanApprove.s_nCode );`r`n	m_Packets.CQ_ClanApprove.SetLength( sizeof(m_Packets.CQ_ClanApprove) );`r`n	m_Packets.CQ_ClanReject.SetCommand( m_Packets.CQ_ClanReject.s_nCode );`r`n	m_Packets.CQ_ClanReject.SetLength( sizeof(m_Packets.CQ_ClanReject) );"
+            $t = $t.Replace($a, $i)
+          }
+
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('SC_ClanApplyList','CS_ClanApplyList','CS_ClanApprove','CS_ClanReject','CQ_ClanApplyList.SetCommand','ClanClientOnApplies')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.cpp missing $need" }
+          }
+          Write-Host 'NETWORK_CPP_APPLICATIONS_OK'
+
+      - name: Wire the clan chat and the notice editor into the network layer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $N = '::Packet::Service::Clan'
+
+          $ph = (Get-ChildItem src -Recurse -Filter Network.h | Select-Object -First 1)
+          if (-not $ph) { throw 'Network.h not found' }
+          $f = $ph.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'CQ_ClanChat') {
+            $a = '	::Packet::Service::Clan::CQ_Reject	CQ_ClanReject;'
+            if (-not $t.Contains($a)) { throw 'clan reject packet anchor missing' }
+            $add = $a + "`r`n`t::Packet::Service::Clan::CQ_Chat	CQ_ClanChat;`r`n`t::Packet::Service::Clan::CQ_Notice	CQ_ClanNotice;"
+            $t = $t.Replace($a, $add)
+          }
+          if ($t -notmatch 'CS_ClanChat') {
+            $a = '	void			CS_ClanReject( const char * i_szUserNo );'
+            if (-not $t.Contains($a)) { throw 'clan reject method anchor missing' }
+            $add = $a + "`r`n`tvoid			CS_ClanChat( const char * i_szText );`r`n`tvoid			CS_ClanNotice( const char * i_szNotice );`r`n`tvoid			SC_ClanChat( CPacket* pPacket );"
+            $t = $t.Replace($a, $add)
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('CQ_ClanChat','CQ_ClanNotice','CS_ClanChat','CS_ClanNotice','SC_ClanChat')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.h missing $need" }
+          }
+          Write-Host 'NETWORK_H_CHAT_NOTICE_OK'
+
+          $pc = (Get-ChildItem src -Recurse -Filter Network.cpp | Select-Object -First 1)
+          if (-not $pc) { throw 'Network.cpp not found' }
+          $f = $pc.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+
+          if ($t -notmatch 'SC_ClanChat') {
+            $a = 'void CNetwork::CS_ClanReject( const char * i_szUserNo )'
+            if (-not $t.Contains($a)) { throw 'clan reject handler anchor missing' }
+            $h = @(
+              'extern void ClanClientOnChat( const char * i_pNick, const char * i_pText );',
+              '',
+              'void CNetwork::SC_ClanChat( CPacket* pPacket )',
+              '{',
+              "	$N::SN_Chat* p = static_cast< $N::SN_Chat* >( pPacket );",
+              '	ClanClientOnChat( p->GetNick(), p->GetText() );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanChat( const char * i_szText )',
+              '{',
+              '	m_Packets.CQ_ClanChat.SetText( i_szText );',
+              '	SendPacket( &m_Packets.CQ_ClanChat );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanNotice( const char * i_szNotice )',
+              '{',
+              '	m_Packets.CQ_ClanNotice.SetNotice( i_szNotice );',
+              '	SendPacket( &m_Packets.CQ_ClanNotice );',
+              '}',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $h + $a)
+          }
+
+          if ($t -notmatch 'SC_ClanChat\( pPacket \)') {
+            $a = "	case $N::SN_ApplyList::s_nCode:"
+            if (-not $t.Contains($a)) { throw 'clan switch anchor missing' }
+            $c = @(
+              "	case $N::SN_Chat::s_nCode:",
+              '		SC_ClanChat( pPacket );',
+              '		break;',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $c + $a)
+          }
+
+          if ($t -notmatch 'CQ_ClanChat.SetCommand') {
+            $a = '	m_Packets.CQ_ClanReject.SetCommand( m_Packets.CQ_ClanReject.s_nCode );'
+            if (-not $t.Contains($a)) { throw 'clan packet init anchor missing' }
+            $i = $a + "`r`n	m_Packets.CQ_ClanChat.SetCommand( m_Packets.CQ_ClanChat.s_nCode );`r`n	m_Packets.CQ_ClanChat.SetLength( sizeof(m_Packets.CQ_ClanChat) );`r`n	m_Packets.CQ_ClanNotice.SetCommand( m_Packets.CQ_ClanNotice.s_nCode );`r`n	m_Packets.CQ_ClanNotice.SetLength( sizeof(m_Packets.CQ_ClanNotice) );"
+            $t = $t.Replace($a, $i)
+          }
+
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('SC_ClanChat','CS_ClanChat','CS_ClanNotice','CQ_ClanChat.SetCommand','ClanClientOnChat')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.cpp missing $need" }
+          }
+          Write-Host 'NETWORK_CPP_CHAT_NOTICE_OK'
+
+      - name: Wire the clan create, search and apply into the network layer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $N = '::Packet::Service::Clan'
+
+          $ph = (Get-ChildItem src -Recurse -Filter Network.h | Select-Object -First 1)
+          if (-not $ph) { throw 'Network.h not found' }
+          $f = $ph.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'CQ_ClanCreate') {
+            $a = '	::Packet::Service::Clan::CQ_Notice	CQ_ClanNotice;'
+            if (-not $t.Contains($a)) { throw 'clan notice packet anchor missing' }
+            $add = $a + "`r`n`t::Packet::Service::Clan::CQ_Create	CQ_ClanCreate;`r`n`t::Packet::Service::Clan::CQ_Search	CQ_ClanSearch;`r`n`t::Packet::Service::Clan::CQ_Apply	CQ_ClanApply;"
+            $t = $t.Replace($a, $add)
+          }
+          if ($t -notmatch 'CS_ClanCreate') {
+            $a = '	void			SC_ClanChat( CPacket* pPacket );'
+            if (-not $t.Contains($a)) { throw 'clan chat method anchor missing' }
+            $add = $a + "`r`n`tvoid			CS_ClanCreate( const char * i_szName );`r`n`tvoid			CS_ClanSearch();`r`n`tvoid			CS_ClanApply( int i_nClanNo );`r`n`tvoid			SC_ClanList( CPacket* pPacket );"
+            $t = $t.Replace($a, $add)
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('CQ_ClanCreate','CQ_ClanSearch','CQ_ClanApply','CS_ClanCreate','CS_ClanSearch','CS_ClanApply','SC_ClanList')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.h missing $need" }
+          }
+          Write-Host 'NETWORK_H_CREATE_OK'
+
+          $pc = (Get-ChildItem src -Recurse -Filter Network.cpp | Select-Object -First 1)
+          if (-not $pc) { throw 'Network.cpp not found' }
+          $f = $pc.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+
+          if ($t -notmatch 'SC_ClanList') {
+            $a = 'void CNetwork::CS_ClanNotice( const char * i_szNotice )'
+            if (-not $t.Contains($a)) { throw 'clan notice handler anchor missing' }
+            $h = @(
+              'extern void ClanClientOnClanList( const char * i_pTable );',
+              '',
+              'void CNetwork::SC_ClanList( CPacket* pPacket )',
+              '{',
+              "	$N::SN_ClanList* p = static_cast< $N::SN_ClanList* >( pPacket );",
+              '	ClanClientOnClanList( p->m_strTable );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanCreate( const char * i_szName )',
+              '{',
+              '	m_Packets.CQ_ClanCreate.SetName( i_szName );',
+              '	SendPacket( &m_Packets.CQ_ClanCreate );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanSearch()',
+              '{',
+              '	SendPacket( &m_Packets.CQ_ClanSearch );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanApply( int i_nClanNo )',
+              '{',
+              '	m_Packets.CQ_ClanApply.SetClanNo( i_nClanNo );',
+              '	SendPacket( &m_Packets.CQ_ClanApply );',
+              '}',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $h + $a)
+          }
+
+          if ($t -notmatch 'SC_ClanList\( pPacket \)') {
+            $a = "	case $N::SN_Chat::s_nCode:"
+            if (-not $t.Contains($a)) { throw 'clan switch anchor missing' }
+            $c = @(
+              "	case $N::SN_ClanList::s_nCode:",
+              '		SC_ClanList( pPacket );',
+              '		break;',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $c + $a)
+          }
+
+          if ($t -notmatch 'CQ_ClanCreate.SetCommand') {
+            $a = '	m_Packets.CQ_ClanNotice.SetLength( sizeof(m_Packets.CQ_ClanNotice) );'
+            if (-not $t.Contains($a)) { throw 'clan packet init anchor missing' }
+            $i = $a + "`r`n	m_Packets.CQ_ClanCreate.SetCommand( m_Packets.CQ_ClanCreate.s_nCode );`r`n	m_Packets.CQ_ClanCreate.SetLength( sizeof(m_Packets.CQ_ClanCreate) );`r`n	m_Packets.CQ_ClanSearch.SetCommand( m_Packets.CQ_ClanSearch.s_nCode );`r`n	m_Packets.CQ_ClanSearch.SetLength( sizeof(m_Packets.CQ_ClanSearch) );`r`n	m_Packets.CQ_ClanApply.SetCommand( m_Packets.CQ_ClanApply.s_nCode );`r`n	m_Packets.CQ_ClanApply.SetLength( sizeof(m_Packets.CQ_ClanApply) );"
+            $t = $t.Replace($a, $i)
+          }
+
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('SC_ClanList','CS_ClanCreate','CS_ClanSearch','CS_ClanApply','CQ_ClanCreate.SetCommand','ClanClientOnClanList')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.cpp missing $need" }
+          }
+          Write-Host 'NETWORK_CPP_CREATE_OK'
+
+      - name: Wire the clan profile into the network layer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $N = '::Packet::Service::Clan'
+
+          $ph = (Get-ChildItem src -Recurse -Filter Network.h | Select-Object -First 1)
+          if (-not $ph) { throw 'Network.h not found' }
+          $f = $ph.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'CQ_ClanProfile') {
+            $a = '	::Packet::Service::Clan::CQ_Apply	CQ_ClanApply;'
+            if (-not $t.Contains($a)) { throw 'clan apply packet anchor missing' }
+            $add = $a + "`r`n`t::Packet::Service::Clan::CQ_ClanProfile	CQ_ClanProfile;"
+            $t = $t.Replace($a, $add)
+          }
+          if ($t -notmatch 'CS_ClanProfile') {
+            $a = '	void			SC_ClanList( CPacket* pPacket );'
+            if (-not $t.Contains($a)) { throw 'clan list method anchor missing' }
+            $add = $a + "`r`n`tvoid			CS_ClanProfile( const char * i_szUserNo );`r`n`tvoid			SC_ClanProfile( CPacket* pPacket );"
+            $t = $t.Replace($a, $add)
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('CQ_ClanProfile','CS_ClanProfile','SC_ClanProfile')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.h missing $need" }
+          }
+          Write-Host 'NETWORK_H_PROFILE_OK'
+
+          $pc = (Get-ChildItem src -Recurse -Filter Network.cpp | Select-Object -First 1)
+          if (-not $pc) { throw 'Network.cpp not found' }
+          $f = $pc.FullName
+          $t = [System.IO.File]::ReadAllText($f)
+
+          if ($t -notmatch 'SC_ClanProfile') {
+            $a = 'void CNetwork::CS_ClanApply( int i_nClanNo )'
+            if (-not $t.Contains($a)) { throw 'clan apply handler anchor missing' }
+            $h = @(
+              'extern void ClanClientOnProfile( const char * i_pTable );',
+              '',
+              'void CNetwork::SC_ClanProfile( CPacket* pPacket )',
+              '{',
+              "	$N::SN_ClanProfile* p = static_cast< $N::SN_ClanProfile* >( pPacket );",
+              '	ClanClientOnProfile( p->m_strTable );',
+              '}',
+              '',
+              'void CNetwork::CS_ClanProfile( const char * i_szUserNo )',
+              '{',
+              '	m_Packets.CQ_ClanProfile.SetUserNo( i_szUserNo );',
+              '	SendPacket( &m_Packets.CQ_ClanProfile );',
+              '}',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $h + $a)
+          }
+
+          if ($t -notmatch 'SC_ClanProfile\( pPacket \)') {
+            $a = "	case $N::SN_ClanList::s_nCode:"
+            if (-not $t.Contains($a)) { throw 'clan switch anchor missing' }
+            $c = @(
+              "	case $N::SN_ClanProfile::s_nCode:",
+              '		SC_ClanProfile( pPacket );',
+              '		break;',
+              '',
+              ''
+            ) -join "`r`n"
+            $t = $t.Replace($a, $c + $a)
+          }
+
+          if ($t -notmatch 'CQ_ClanProfile.SetCommand') {
+            $a = '	m_Packets.CQ_ClanApply.SetLength( sizeof(m_Packets.CQ_ClanApply) );'
+            if (-not $t.Contains($a)) { throw 'clan packet init anchor missing' }
+            $i = $a + "`r`n	m_Packets.CQ_ClanProfile.SetCommand( m_Packets.CQ_ClanProfile.s_nCode );`r`n	m_Packets.CQ_ClanProfile.SetLength( sizeof(m_Packets.CQ_ClanProfile) );"
+            $t = $t.Replace($a, $i)
+          }
+
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          foreach ($need in @('SC_ClanProfile','CS_ClanProfile','CQ_ClanProfile.SetCommand','ClanClientOnProfile')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "Network.cpp missing $need" }
+          }
+          Write-Host 'NETWORK_CPP_PROFILE_OK'
+
+      - name: Find the project that compiles ScreenInventory.cpp
+        id: proj
+        shell: pwsh
+        run: |
+          $hit = $null
+          foreach ($p in (Get-ChildItem src -Recurse -Filter *.vcxproj)) {
+            $x = [xml](Get-Content $p.FullName)
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+          }
+          if (-not $hit) { throw 'no vcxproj compiles ScreenInventory.cpp' }
+          Write-Host ('PROJECT=' + $hit)
+          "PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Add ScreenClan.cpp to the project that builds the client shell
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = $env:PROJ
+          if (-not $f) { throw 'PROJ is not set' }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -match 'ScreenClan\.cpp') { Write-Host 'PROJECT_ALREADY_HAS_IT' }
+          else {
+            $m = [regex]::Match($t, '([ \t]*)<ClCompile Include="([^"]*)ScreenInventory\.cpp"\s*/>')
+            if (-not $m.Success) { throw 'ScreenInventory ClCompile entry not found' }
+            $indent = $m.Groups[1].Value
+            $prefix = $m.Groups[2].Value
+            $line = $indent + '<ClCompile Include="' + $prefix + 'ScreenClan.cpp" />'
+            $t = $t.Insert($m.Index + $m.Length, "`r`n" + $line)
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'PROJECT_UPDATED'
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'ScreenClan\.cpp') { throw 'ScreenClan.cpp is not in the project' }
+          Select-String -Path $f -Pattern 'ScreenInventory\.cpp','ScreenClan\.cpp' | ForEach-Object { Write-Host $_.Line.Trim() }
+
+      - name: Restore DirectX 8.1 SDK from cache
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 4 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+
+      - name: Locate the SDK headers and libraries
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $inc) { throw 'DX8 include folder not found' }
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the server
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:srv\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+          msbuild srv\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > srvbuild.log 2>&1
+          set RC=%ERRORLEVEL%
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" srvbuild.log
+          powershell -NoProfile -Command "Get-Content srvbuild.log -Tail 15"
+          if %RC% neq 0 (echo SERVER_BUILD_FAILED & exit /b 1)
+          echo SERVER_BUILD_OK
+
+      - name: Build the project that owns ScreenInventory.cpp
+        shell: cmd
+        run: |
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          msbuild "%PROJ%" /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == last 20 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 20"
+          if %RC% neq 0 goto buildfail
+          echo CLIENT_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo CLIENT_BUILD_FAILED rc=%RC%
+          exit /b 1
+
