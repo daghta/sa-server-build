@@ -1,0 +1,65 @@
+name: unit
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      ASSET_TAG: client-src-v2
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the DirectX 8.1 SDK
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Run the unit script
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'build-lobby.ps1')) {
+            "no build-lobby.ps1 in this commit, nothing to do" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+          & pwsh -NoProfile -File build-lobby.ps1
+          exit $LASTEXITCODE
+
+      - name: Upload the built client
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-unit
+          path: |
+            build.log
+            src/**/*.dll
+            src/**/*.exe
+          if-no-files-found: warn
+
+      - name: Upload the layout and lobby data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-data
+          path: |
+            src/Game/SA_SCRIPTS/LAYOUT.TXT
+            src/Game/sa_interface/**
+          if-no-files-found: warn
