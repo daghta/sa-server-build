@@ -1,0 +1,2072 @@
+/*------------------------------*/
+/* Layout.txt 			*/
+/*				*/
+/* 2004 (c) GameHI 		*/
+/*------------------------------*/
+
+/************************************************************************
+**
+** Basic Screen Layout
+** screen components.
+**
+**	HelpRect (Rect)
+**		The space allocated to display the rollover help
+**	HelpFont (int)
+**		Index of the font to use rollover help.
+**	BackPos (Point)	
+**		The upper-left corner of the "back" item.
+**	ContinuePos (Point)
+**		The upper-left corner of the "continue" item.
+**	BackColor	(Vector)
+**		The color to use for background fills.
+**		<r, g, b>
+**      	Texture 는 "XXX.DTX" File 을 사용한다.
+**	BossRect (Rect)
+**		The space allocated to display the boss meter
+*************************************************************************/
+
+[BasicLayout]
+HelpRect	= (150,430,560,470)
+HelpFont	= 4 
+HelpSize	= 20
+HUDFont		= 3
+BackFont	= 0
+BackSize	= 16
+BackPos		= (32,436)
+NextPos		= (569,436)
+MainPos		= (128,390)
+BackColor	= <185.0, 205.0, 95.0>
+BackSprite  = "sa_interface\menu\Textures\common\background.dtx"
+
+
+
+/************************************************************************
+**
+** Screen Layout
+**
+** Screen layout 은 Screen 구성하는 특별한 위치와 싸이즈 로 정의 되어있다.
+**
+**	TitlePos (Point)
+**	-The 좌측위코너"corner" of the title string.
+**
+**	TitleFont (Integer)
+**	-Specifices which font to use for the title.
+**
+**	TitleSize (Integer)
+**	-Specifices the size to use for the title.
+**
+**	PageRect (Rect)
+**	-The rectangle used by the screen items.
+**	-(left,top,right,bottom)
+**
+**	ItemSpace (Integer)
+**	-The vertical space between menu items.
+**
+**	FontFace
+**	-Specifices which font to use by default for items.
+**
+**	FontSize
+**	-Specifices default size at which to render text.
+**
+**	MusicIntensity
+**	-Specifies what the menu intensity should be for this
+**	-screen (1-7, with 1=silence, 7=high action)
+*/
+
+[GenericScreen] 
+TitlePos		= (250,18)
+TitleFont		= 1
+TitleSize		= 24
+PageRect		= (0,0,800,600)
+FontFace		= 0
+FontSize		= 12
+ItemSpace		= 20 //60
+MusicIntensity		= 2
+SelectedColor		= <222.0, 222.0, 0.0>
+NonSelectedColor	= <255.0, 255.0, 255.0>
+DisabledColor		= <128.0, 128.0, 128.0>
+MouseFX			= "" // "MouseFX"
+//SelectFX		= "" // "SelectFX"
+FX0			= "" // "MainBackFX"
+//ShortIntroFX1		= "MainLoopFX"
+//LoopFX1		= "MainLoopFX"
+//IntroFX0		= "CateInterfaceFX"
+SelectFXCenter		= 1
+
+[ScreenCommon]
+// 등급에 따른 계급
+TotalGridNumber		= 20
+GridString0		= 142
+GridString1		= 143
+GridString2		= 144
+GridString3		= 145
+GridString4		= 146
+GridString5		= 147
+GridString6		= 148
+GridString7		= 149
+GridString8		= 150
+GridString9		= 151
+GridString10		= 152
+GridString11		= 153
+GridString12		= 154
+GridString13		= 155
+GridString14		= 156
+GridString15		= 157
+GridString16		= 158
+GridString17		= 159
+GridString18		= 160
+GridString19		= 161
+GridTx0			= "sa_interface\menu\Textures\Common\Grid_0.dtx"
+GridTx1			= "sa_interface\menu\Textures\Common\Grid_1.dtx"
+GridTx2			= "sa_interface\menu\Textures\Common\Grid_2.dtx"
+GridTx3			= "sa_interface\menu\Textures\Common\Grid_3.dtx"
+GridTx4			= "sa_interface\menu\Textures\Common\Grid_4.dtx"
+GridTx5			= "sa_interface\menu\Textures\Common\Grid_5.dtx"
+GridTx6			= "sa_interface\menu\Textures\Common\Grid_6.dtx"
+GridTx7			= "sa_interface\menu\Textures\Common\Grid_7.dtx"
+GridTx8			= "sa_interface\menu\Textures\Common\Grid_8.dtx"
+GridTx9			= "sa_interface\menu\Textures\Common\Grid_9.dtx"
+GridTx10		= "sa_interface\menu\Textures\Common\Grid_10.dtx"
+GridTx11		= "sa_interface\menu\Textures\Common\Grid_11.dtx"
+GridTx12		= "sa_interface\menu\Textures\Common\Grid_12.dtx"
+GridTx13		= "sa_interface\menu\Textures\Common\Grid_13.dtx"
+GridTx14		= "sa_interface\menu\Textures\Common\Grid_14.dtx"
+GridTx15		= "sa_interface\menu\Textures\Common\Grid_15.dtx"
+GridTx16		= "sa_interface\menu\Textures\Common\Grid_16.dtx"
+GridTx17		= "sa_interface\menu\Textures\Common\Grid_17.dtx"
+GridTx18		= "sa_interface\menu\Textures\Common\Grid_18.dtx"
+GridTx19		= "sa_interface\menu\Textures\Common\Grid_19.dtx"
+DefaultMaxGrid		= 19
+DefaultMinGrid		= 0
+
+
+// 가입 초기에 character 선택 화면 : 처음 가입 시 한 번만 보여줌.
+[ScreenCharacter]
+BGTexture		= "sa_interface\menu\Textures\Common\TxBackFrame.dtx"
+BGTexture_0		= "sa_interface\menu\Textures\Character\Backframe0.dtx"
+BGTexture_1		= "sa_interface\menu\Textures\Character\Backframe1.dtx"
+BGTexture_2		= "sa_interface\menu\Textures\Character\Backframe2.dtx"
+BGTexture_3		= "sa_interface\menu\Textures\Character\Backframe3.dtx"
+BGTexture_4		= "sa_interface\menu\Textures\Character\Backframe4.dtx"
+BGTexture_5		= "sa_interface\menu\Textures\Character\Backframe5.dtx"
+BGTexture_6		= "sa_interface\menu\Textures\Character\Backframe6.dtx"
+BGTexture_7		= "sa_interface\menu\Textures\Character\Backframe7.dtx"
+BGTexture_8		= "sa_interface\menu\Textures\Character\Backframe8.dtx"
+BackFrameTxPos_0	= (0, 0)
+BackFrameTxPos_1	= (512, 0)
+BackFrameTxPos_2	= (768, 0)
+BackFrameTxPos_3	= (0, 512)
+BackFrameTxPos_4	= (512, 512)
+BackFrameTxPos_5	= (768, 512)
+BackFrameTxPos_6	= (0, 576)
+BackFrameTxPos_7	= (512, 576)
+BackFrameTxPos_8	= (768, 576)
+
+CharacterBackTx		= "sa_interface\menu\Textures\Character\TxCharBack.dtx"
+CharacterBackTxRect0	= (418, 145, 624, 519)
+CharacterBackTxRect1	= (177, 145, 382, 519)
+
+BtnOkRect		= (490, 557, 619, 589)
+BtnOkNTx		= "sa_interface\menu\Textures\Character\ExitNormal.dtx"
+BtnOkSTx		= "sa_interface\menu\Textures\Character\ExitSelect.dtx"
+BtnOkDTx		= "sa_interface\menu\Textures\Character\ExitDisable.dtx"
+BtnOkCTx		= "sa_interface\menu\Textures\Character\ExitClick.dtx"
+
+CheckRedARect		= (209, 524, 225, 540)
+CheckRedBRect		= (298, 524, 314, 540)
+CheckBlueARect		= (450, 524, 466, 540)
+CheckBlueBRect		= (539, 524, 555, 540)
+CheckOff		= "sa_interface\menu\Textures\Common\BtnNonCheck.dtx"
+CheckOn			= "sa_interface\menu\Textures\Common\BtnChecked.dtx"
+
+BtnOKTxN		= "sa_interface\menu\Textures\Common\BtnOk.dtx"
+BtnOKTxH		= "sa_interface\menu\Textures\Common\BtnOkH.dtx"
+BtnOKTxC		= "sa_interface\menu\Textures\Common\BtnOkC.dtx"
+BtnOKTxD		= "sa_interface\menu\Textures\Common\BtnOkD.dtx"
+BtnRectOk		= (215,53,301,80)
+
+// 2 차 클베
+BtnLRedRect		= (215, 524, 247, 556)
+BtnLBlueRect		= (457, 524, 489, 556)
+BtnLeftNTx		= "sa_interface\menu\Textures\Character\BtnLeftN.dtx"
+BtnLeftSTx		= "sa_interface\menu\Textures\Character\BtnLeftH.dtx"
+BtnLeftDTx		= "sa_interface\menu\Textures\Character\BtnLeftD.dtx"
+BtnLeftCTx		= "sa_interface\menu\Textures\Character\BtnLeftC.dtx"
+
+BtnRRedRect		= (328, 524, 360, 556)
+BtnRBlueRect		= (570, 524, 602, 556)
+BtnRightNTx		= "sa_interface\menu\Textures\Character\BtnRightN.dtx"
+BtnRightSTx		= "sa_interface\menu\Textures\Character\BtnRightH.dtx"
+BtnRightDTx		= "sa_interface\menu\Textures\Character\BtnRightD.dtx"
+BtnRightCTx		= "sa_interface\menu\Textures\Character\BtnRightC.dtx"	
+
+FrameRedPos		= (238, 522)
+FrameBluePos		= (480, 522)
+CharTypeTx0		= "sa_interface\menu\Textures\Character\atype.dtx"
+CharTypeTx1		= "sa_interface\menu\Textures\Character\btype.dtx"
+CharTypeTx2		= "sa_interface\menu\Textures\Character\ctype.dtx"
+
+// Screen 상의 Character FX 관련
+//---------------------------------------------------
+Light0			= "RedLight"
+Light1			= "RedLightFloor"
+Light2			= "BlueLight"
+Light3			= "BlueLightFloor"
+Character0		= "BlueBase"
+character1		= "RedBase"
+//---------------------------------------------------
+
+
+[ScreenInventory]
+BGTexture		= "sa_interface\menu\Textures\Common\TxBackFrame.dtx"
+BGTexture_0		= "sa_interface\menu\Textures\Inventory\Backframe0.dtx"
+BGTexture_1		= "sa_interface\menu\Textures\Inventory\Backframe1.dtx"
+BGTexture_2		= "sa_interface\menu\Textures\Inventory\Backframe2.dtx"
+BGTexture_3		= "sa_interface\menu\Textures\Inventory\Backframe3.dtx"
+BGTexture_4		= "sa_interface\menu\Textures\Inventory\Backframe4.dtx"
+BGTexture_5		= "sa_interface\menu\Textures\Inventory\Backframe5.dtx"
+BGTexture_6		= "sa_interface\menu\Textures\Inventory\Backframe6.dtx"
+BGTexture_7		= "sa_interface\menu\Textures\Inventory\Backframe7.dtx"
+BGTexture_8		= "sa_interface\menu\Textures\Inventory\Backframe8.dtx"
+BackFrameTxPos_0	= (0, 0)
+BackFrameTxPos_1	= (512, 0)
+BackFrameTxPos_2	= (768, 0)
+BackFrameTxPos_3	= (0, 512)
+BackFrameTxPos_4	= (512, 512)
+BackFrameTxPos_5	= (768, 512)
+BackFrameTxPos_6	= (0, 576)
+BackFrameTxPos_7	= (512, 576)
+BackFrameTxPos_8	= (768, 576)
+
+/////////////////////////////////////// Tool Tip
+TBGTexture		= "sa_interface\menu\Textures\Inventory\Tool\ToolTipBase.dtx"
+TBGTextureRect		= (0, 0, 512, 512)
+TBGRect			= (0, 0, 319, 326)
+TBGBasePos		= (300, 100)
+
+TBtnExitRect		= (290, 7, 306, 23)
+TBtnExitN		= "sa_interface\menu\Textures\Inventory\Tool\BtnQuitN.dtx"
+TBtnExitH		= "sa_interface\menu\Textures\Inventory\Tool\BtnQuitH.dtx"
+TBtnExitC		= "sa_interface\menu\Textures\Inventory\Tool\BtnQuitC.dtx"
+TBtnExitD		= "sa_interface\menu\Textures\Inventory\Tool\BtnQuitD.dtx"
+FrmWeaponTiRect		= (90, 0, 218, 32)
+FrmWeaponTiTx		= "sa_interface\menu\Textures\Inventory\EmptyItemTitleTx.dtx"
+
+//FrmGaugeTx		= "sa_interface\menu\Textures\Inventory\Tool\gauge.dtx"
+FrmDamagePt		= (62, 143)
+FrmShootPt		= (62, 157)
+FrmHitPt		= (62, 171)
+FrmReactPt		= (62, 185)
+
+/////////////////////////////////////// Inven Tab
+//CheckRedRect		= (35, 80, 51, 96)
+//CheckBlueRect		= (124, 80, 140, 96)
+//CheckOff		= "sa_interface\menu\Textures\Common\BtnNonCheck.dtx"
+//CheckOn			= "sa_interface\menu\Textures\Common\BtnChecked.dtx"
+EmptyInvenRect0		= (21, 430, 69, 477)
+EmptyInvenRect1		= (71, 430, 119, 477)
+EmptyInvenRect2		= (121, 430, 169, 477)
+EmptyInvenRect3		= (171, 430, 219, 477)
+EmptyInvenTx		= "sa_interface\menu\Textures\Inventory\EmptyInven.dtx"
+CharBackRect		= (17, 132, 220, 410)
+CharBackTx		= "sa_interface\menu\Textures\Inventory\TxCharBack.dtx"
+ScrollItemRect		= (761, 124, 777, 154)
+ScrollItemUpRect	= (761, 107, 777, 123)
+ScrollItemDownRect	= (761, 562, 777, 578)
+ScrollHandleN		= "sa_interface\menu\Textures\Common\ScrollHandle1N.dtx"
+ScrollHandleH		= "sa_interface\menu\Textures\Common\ScrollHandle2H.dtx"
+ScrollHandleC		= "sa_interface\menu\Textures\Common\ScrollHandle3C.dtx"
+ScrollUpN		= "sa_interface\menu\Textures\Common\ScrollUp1N.dtx"
+ScrollUpH		= "sa_interface\menu\Textures\Common\ScrollUp2H.dtx"
+ScrollUpD		= "sa_interface\menu\Textures\Common\ScrollUp3D.dtx"
+ScrollUpC		= "sa_interface\menu\Textures\Common\ScrollUp4C.dtx"
+ScrollDnN		= "sa_interface\menu\Textures\Common\ScrollDn1N.dtx"
+ScrollDnH		= "sa_interface\menu\Textures\Common\ScrollDn2H.dtx"
+ScrollDnD		= "sa_interface\menu\Textures\Common\ScrollDn3D.dtx"
+ScrollDnC		= "sa_interface\menu\Textures\Common\ScrollDn4C.dtx"
+
+FrmWeaponRect		= (8, 28, 310, 134)
+FrmWeaponTx		= "sa_interface\menu\Textures\Inventory\EmptyItemTx.dtx"
+
+/////////////////////////////////////// My Char Tab
+ArsenalRect		= (249, 74, 357, 106)
+ArsenalOff		= "sa_interface\menu\Textures\Inventory\BtnArsenalNonCheck.dtx"
+ArsenalOn		= "sa_interface\menu\Textures\Inventory\BtnArsenalCheck.dtx"
+
+PresentRect		= (358, 74, 480, 106)
+PresentOff		= "sa_interface\menu\Textures\Inventory\BtnPresentNonCheck.dtx"
+PresentOn		= "sa_interface\menu\Textures\Inventory\BtnPresentCheck.dtx"
+
+/////////////////////////////////////// Arsenal Tab
+EmptyItemBackRect0	= (258, 108, 504, 261)
+EmptyItemBackRect1	= (512, 108, 758, 261)
+EmptyItemBackRect2	= (258, 268, 504, 421)
+EmptyItemBackRect3	= (512, 268, 758, 421)
+EmptyItemBackRect4	= (258, 427, 504, 580)
+EmptyItemBackRect5	= (512, 427, 758, 580)
+
+EmptyItemRect0		= (264, 133, 497, 225)
+EmptyItemRect1		= (517, 133, 751, 225)
+EmptyItemRect2		= (264, 292, 497, 382)
+EmptyItemRect3		= (517, 292, 751, 382)
+EmptyItemRect4		= (264, 451, 497, 543)
+EmptyItemRect5		= (517, 451, 751, 543)
+
+EmptyItemTitleRect0	= (318, 104, 446, 136)
+EmptyItemTitleRect1	= (572, 104, 700, 136)
+EmptyItemTitleRect2	= (318, 264, 446, 296)
+EmptyItemTitleRect3	= (572, 264, 700, 296)
+EmptyItemTitleRect4	= (318, 423, 446, 455)
+EmptyItemTitleRect5	= (572, 423, 700, 455)
+
+EmptyItemTx		= "sa_interface\menu\Textures\Inventory\EmptyItemTx.dtx"
+EmptyItemBackTx		= "sa_interface\menu\Textures\Inventory\EmptyItemBackTx.dtx"
+EmptyItemTitleTx	= "sa_interface\menu\Textures\Inventory\EmptyItemTitleTx.dtx"
+SelectItemBackTx	= "sa_interface\menu\Textures\Inventory\SelectedItemBackTx.dtx"
+BtnUseRect0		= (273, 231, 398, 256)
+BtnUseRect1		= (528, 231, 653, 256)
+BtnUseRect2		= (273, 389, 398, 414)
+BtnUseRect3		= (528, 389, 653, 414)
+BtnUseRect4		= (273, 547, 398, 572)
+BtnUseRect5		= (528, 547, 653, 572)
+//BtnUseNTx		= "sa_interface\menu\Textures\Inventory\BtnUseNTx.dtx"
+//BtnUseSTx		= "sa_interface\menu\Textures\Inventory\BtnUseSTx.dtx"
+//BtnUseDTx		= "sa_interface\menu\Textures\Inventory\BtnUseDTx.dtx"
+//BtnUseCTx		= "sa_interface\menu\Textures\Inventory\BtnUseCTx.dtx"
+BtnDetailRect0		= (405, 231, 487, 256)
+BtnDetailRect1		= (660, 231, 742, 256)
+BtnDetailRect2		= (405, 389, 487, 414)
+BtnDetailRect3		= (660, 389, 742, 414)
+BtnDetailRect4		= (405, 547, 487, 572)
+BtnDetailRect5		= (660, 547, 742, 572)
+BtnDetailNTx		= "sa_interface\menu\Textures\Inventory\BtnDetailNTx.dtx"
+BtnDetailSTx		= "sa_interface\menu\Textures\Inventory\BtnDetailSTx.dtx"
+BtnDetailDTx		= "sa_interface\menu\Textures\Inventory\BtnDetailDTx.dtx"
+BtnDetailCTx		= "sa_interface\menu\Textures\Inventory\BtnDetailCTx.dtx"
+UsedTxRect		= (0, 0, 64, 32)
+UsedTx			= "sa_interface\menu\Textures\Inventory\used.dtx"
+
+//================================================================================
+//------------------------------- Open 이후 작업 ---------------------------------
+//================================================================================
+InvenBackRt		= (8,61,402,573)
+InvenBackTx		= "sa_interface\menu\Textures\Inventory\InvenBack.dtx"
+FrmDetailRt		= (420,379,778,549)
+FrmDetailTx		= "sa_interface\menu\Textures\Inventory\detailImg.dtx"
+//CheckRedRect		= (72, 74, 88, 90)
+//CheckBlueRect		= (199, 74, 215, 90)
+CheckRedRect		= (72, 74, 200, 90)
+CheckBlueRect		= (199, 74, 327, 90)
+CheckOff		= "sa_interface\menu\Textures\Common\BtnNonCheck.dtx"
+CheckOn			= "sa_interface\menu\Textures\Common\BtnChecked.dtx"
+BlueCheckOn		= "sa_interface\menu\Textures\inventory\blue_checkon.dtx"
+BlueCheckOff		= "sa_interface\menu\Textures\inventory\blue_checkoff.dtx"
+RedCheckOn		= "sa_interface\menu\Textures\inventory\red_checkon.dtx"
+RedCheckOff		= "sa_interface\menu\Textures\inventory\red_checkoff.dtx"
+
+BtnExitRect		= (711,17,788,49)
+BtnExitNTx		= "sa_interface\menu\Textures\common\tbtnexit1N.dtx"
+BtnExitSTx		= "sa_interface\menu\Textures\common\tbtnexit2H.dtx"
+BtnExitDTx		= "sa_interface\menu\Textures\common\tbtnexit3D.dtx"
+BtnExitCTx		= "sa_interface\menu\Textures\common\tbtnexit4C.dtx"
+CheckMWeapon		= (416,75,511,100)
+CheckMWeaponOff		= "sa_interface\menu\Textures\Inventory\MWeaponTiN.dtx"
+CheckMWeaponOn		= "sa_interface\menu\Textures\Inventory\MWeaponTiH.dtx"
+CheckMChar		= (513,75,610,100)
+CheckMCharOff		= "sa_interface\menu\Textures\Inventory\MCharTiN.dtx"
+CheckMCharOn		= "sa_interface\menu\Textures\Inventory\MCharTiH.dtx"
+CheckMEtc		= (610,75,705,100)
+CheckMEtcOff		= "sa_interface\menu\Textures\Inventory\MEtcTiN.dtx"
+CheckMEtcOn		= "sa_interface\menu\Textures\Inventory\MEtcTiH.dtx"
+BtnSAllRt		= (417,101,489,126)
+BtnSAllNTx		= "sa_interface\menu\Textures\Inventory\SAllN.dtx"
+BtnSAllSTx		= "sa_interface\menu\Textures\Inventory\SAllH.dtx"
+BtnSAllDTx		= "sa_interface\menu\Textures\Inventory\SAllD.dtx"
+BtnSAllCTx		= "sa_interface\menu\Textures\Inventory\SAllC.dtx"
+BtnSFirstRt		= (490,101,562,126)
+BtnSFirstNTx		= "sa_interface\menu\Textures\Inventory\SFirstN.dtx"
+BtnSFirstSTx		= "sa_interface\menu\Textures\Inventory\SFirstH.dtx"
+BtnSFirstDTx		= "sa_interface\menu\Textures\Inventory\SFirstD.dtx"
+BtnSFirstCTx		= "sa_interface\menu\Textures\Inventory\SFirstC.dtx"
+BtnSSecondRt		= (563,101,645,126)
+BtnSSecondNTx		= "sa_interface\menu\Textures\Inventory\SSecondN.dtx"
+BtnSSecondSTx		= "sa_interface\menu\Textures\Inventory\SSecondH.dtx"
+BtnSSecondDTx		= "sa_interface\menu\Textures\Inventory\SSecondD.dtx"
+BtnSSecondCTx		= "sa_interface\menu\Textures\Inventory\SSecondC.dtx"
+BtnSThirdRt		= (636,101,708,126)
+BtnSThirdNTx		= "sa_interface\menu\Textures\Inventory\SThirdN.dtx"
+BtnSThirdSTx		= "sa_interface\menu\Textures\Inventory\SThirdH.dtx"
+BtnSThirdDTx		= "sa_interface\menu\Textures\Inventory\SThirdD.dtx"
+BtnSThirdCTx		= "sa_interface\menu\Textures\Inventory\SThirdC.dtx"
+BtnSFourRt		= (709,101,782,126)
+BtnSFourNTx		= "sa_interface\menu\Textures\Inventory\SFourN.dtx"
+BtnSFourSTx		= "sa_interface\menu\Textures\Inventory\SFourH.dtx"
+BtnSFourDTx		= "sa_interface\menu\Textures\Inventory\SFourD.dtx"
+BtnSFourCTx		= "sa_interface\menu\Textures\Inventory\SFourC.dtx"
+BtnUseRt		= (597,348,685,372)
+BtnUseNTx		= "sa_interface\menu\Textures\Inventory\UseN.dtx"
+BtnUseSTx		= "sa_interface\menu\Textures\Inventory\UseH.dtx"
+BtnUseDTx		= "sa_interface\menu\Textures\Inventory\UseD.dtx"
+BtnUseCTx		= "sa_interface\menu\Textures\Inventory\UseC.dtx"
+BtnThrowRt		= (689,348,777,372)
+BtnThrowNTx		= "sa_interface\menu\Textures\Inventory\ThrowN.dtx"
+BtnThrowSTx		= "sa_interface\menu\Textures\Inventory\ThrowH.dtx"
+BtnThrowDTx		= "sa_interface\menu\Textures\Inventory\ThrowD.dtx"
+BtnThrowCTx		= "sa_interface\menu\Textures\Inventory\ThrowC.dtx"
+CheckInven		= (411, 46, 522, 73)
+CheckInvenOff		= "sa_interface\menu\Textures\Inventory\InvenOff.dtx"
+CheckInvenOn		= "sa_interface\menu\Textures\Inventory\InvenOn.dtx"
+CheckPresent		= (522, 46, 650, 73)
+CheckPresentOff		= "sa_interface\menu\Textures\Inventory\PresentOff.dtx"
+CheckPresentOn		= "sa_interface\menu\Textures\Inventory\PresentOnOn.dtx"
+ScrollHandleN		= "sa_interface\menu\Textures\Common\ScrollHandle1N.dtx"
+ScrollHandleH		= "sa_interface\menu\Textures\Common\ScrollHandle2H.dtx"
+ScrollHandleC		= "sa_interface\menu\Textures\Common\ScrollHandle3C.dtx"
+ScrollUpN		= "sa_interface\menu\Textures\Common\ScrollUp1N.dtx"
+ScrollUpH		= "sa_interface\menu\Textures\Common\ScrollUp2H.dtx"
+ScrollUpD		= "sa_interface\menu\Textures\Common\ScrollUp3D.dtx"
+ScrollUpC		= "sa_interface\menu\Textures\Common\ScrollUp4C.dtx"
+ScrollDnN		= "sa_interface\menu\Textures\Common\ScrollDn1N.dtx"
+ScrollDnH		= "sa_interface\menu\Textures\Common\ScrollDn2H.dtx"
+ScrollDnD		= "sa_interface\menu\Textures\Common\ScrollDn3D.dtx"
+ScrollDnC		= "sa_interface\menu\Textures\Common\ScrollDn4C.dtx"
+ScrollRt		= (763,148,779,196)
+ScrollUpRt		= (763,129,779,145)
+ScrollDnRt		= (763,329,779,345)
+
+InvenBoxRect		= (423,132,533,199)
+InvenWeaponRect		= (426,150,509,196)
+DetailWeaponRect	= (420,410,601,498)
+
+FrmSelectRt		= (0,0,106,50)
+FrmSelectTx		= "sa_interface\menu\Textures\Inventory\SelectImg.dtx"
+FrmUsedTxRt		= (0,0,37,13)
+FrmUsedTx		= "sa_interface\menu\Textures\Inventory\UsedIcon.dtx"
+
+BtnWeaponSlotRt0	= (423,131,533,198)
+BtnWeaponSlotRt1	= (536,131,646,198)
+BtnWeaponSlotRt2	= (650,131,760,198)
+BtnWeaponSlotRt3	= (423,204,533,271)
+BtnWeaponSlotRt4	= (536,204,646,271)
+BtnWeaponSlotRt5	= (650,204,760,271)
+BtnWeaponSlotRt6	= (423,277,533,344)
+BtnWeaponSlotRt7	= (536,277,646,344)
+BtnWeaponSlotRt8	= (650,277,760,344)
+FrmWeaponSlotRt0	= (426,147,529,193)
+FrmWeaponSlotRt1	= (539,147,642,193)
+FrmWeaponSlotRt2	= (653,147,756,193)
+FrmWeaponSlotRt3	= (426,222,529,268)
+FrmWeaponSlotRt4	= (539,222,642,268)
+FrmWeaponSlotRt5	= (653,222,756,268)
+FrmWeaponSlotRt6	= (426,295,529,341)
+FrmWeaponSlotRt7	= (539,295,642,341)
+FrmWeaponSlotRt8	= (653,295,756,341)
+BtnWeaponSlotNTx	= "sa_interface\menu\Textures\Inventory\InvenBoxN.dtx"
+BtnWeaponSlotSTx	= "sa_interface\menu\Textures\Inventory\InvenBoxH.dtx"
+BtnWeaponSlotDTx	= "sa_interface\menu\Textures\Inventory\InvenBoxD.dtx"
+BtnWeaponSlotCTx	= "sa_interface\menu\Textures\Inventory\InvenBoxC.dtx"
+FrmWeaponSlotTx		= "sa_interface\menu\Textures\Inventory\EmptyWeapon.dtx"
+//SelectedWeaponRt0	= (269,285,372,331)
+//SelectedWeaponRt1	= (269,125,372,171)
+//SelectedWeaponRt2	= (32,223,135,269)
+//SelectedWeaponRt3	= (32,125,135,171)
+SelectedWeaponRt0	= (269,285,397,349)
+SelectedWeaponRt1	= (269,125,397,189)
+SelectedWeaponRt2	= (32,223,160,287)
+SelectedWeaponRt3	= (32,125,160,189)
+// Gauge
+FrmGaugeRt0		= (658,407,742,420)
+FrmGaugeRt1		= (658,423,742,436)
+FrmGaugeRt2		= (658,445,742,458)
+FrmGaugeRt3		= (658,465,742,478)
+FrmGaugeTx		= "sa_interface\menu\Textures\Common\GaugeTx.dtx"
+FrmGaugeBarTx		= "sa_interface\menu\Textures\Common\GaugeBarTx.dtx"
+//FrmSelectWDRt		= (420,408,601,496)
+FrmSelectWDRt		= (420,408,676,536)
+FrmSelectWDTx		= "sa_interface\menu\Textures\Inventory\EmptyDetail.dtx"
+
+//char
+BtnCharSlotRt0		= (420,130,530,232)
+BtnCharSlotRt1		= (533,130,643,232)
+BtnCharSlotRt2		= (648,130,758,232)
+BtnCharSlotRt3		= (420,240,530,342)
+BtnCharSlotRt4		= (533,240,643,342)
+BtnCharSlotRt5		= (648,240,758,342)
+BtnCharSlotNTx		= "sa_interface\menu\Textures\Inventory\InvenCharN.dtx"
+BtnCharSlotSTx		= "sa_interface\menu\Textures\Inventory\InvenCharH.dtx"
+BtnCharSlotDTx		= "sa_interface\menu\Textures\Inventory\InvenCharD.dtx"
+BtnCharSlotCTx		= "sa_interface\menu\Textures\Inventory\InvenCharC.dtx"
+FrmCharInvenRt0		= (452,150,508,228)
+FrmCharInvenRt1		= (563,150,619,228)
+FrmCharInvenRt2		= (680,150,736,228)
+FrmCharInvenRt3		= (452,260,508,338)
+FrmCharInvenRt4		= (563,260,619,338)
+FrmCharInvenRt5		= (680,260,736,338)
+FrmCharInvenTx		= "sa_interface\menu\Textures\Inventory\EmptyChar.dtx"
+
+CharDetailBack		= (420,379,778,549)
+CharDetailBackTx	= "sa_interface\menu\Textures\Inventory\CharDetailTx.dtx"
+CheckSCharAllOn		= "sa_interface\menu\Textures\Inventory\SAllH.dtx"
+CheckSCharAllOff	= "sa_interface\menu\Textures\Inventory\SAllN.dtx"
+CheckSCharCharOn	= "sa_interface\menu\Textures\Inventory\SCharH.dtx"
+CheckSCharCharOff	= "sa_interface\menu\Textures\Inventory\SCharN.dtx"
+CheckSCharAccOn		= "sa_interface\menu\Textures\Inventory\SAcceH.dtx"
+CheckSCharAccOff	= "sa_interface\menu\Textures\Inventory\SAcceN.dtx"
+
+InvenCharSelectRt	= (0,0,105,83)
+InvenCharSltTx		= "sa_interface\menu\Textures\Inventory\InvCharSelectTx.dtx"
+InvenCharSelectTx	= "sa_interface\menu\Textures\Inventory\CharSelectTx.dtx"
+CharEptSltRt		= (446,417,574,545)
+CharEptSltTx		= "sa_interface\menu\Textures\Inventory\EmptySltChTx.dtx"
+
+// shop
+ShopBackRt		= (8,61,402,573)
+ShopBackTx		= "sa_interface\menu\Textures\Inventory\ShopTx.dtx"
+ShopScrollRt		= (369,171,385,219)
+ShopScrollUpRt		= (369,155,385,171)
+ShopScrollDnRt		= (369,508,385,524)
+BtnBuyRt		= (172,528,260,554)
+BuyNTx			= "sa_interface\menu\Textures\Inventory\ShopBuyN.dtx"
+BuyHTx			= "sa_interface\menu\Textures\Inventory\ShopBuyH.dtx"
+BuyDTx			= "sa_interface\menu\Textures\Inventory\ShopBuyD.dtx"
+BuyCTx			= "sa_interface\menu\Textures\Inventory\ShopBuyC.dtx"
+BtnPresentRt		= (270,528,358,554)
+PresentNTx		= "sa_interface\menu\Textures\Inventory\ShopPresentN.dtx"
+PresentHTx		= "sa_interface\menu\Textures\Inventory\ShopPresentH.dtx"
+PresentDTx		= "sa_interface\menu\Textures\Inventory\ShopPresentD.dtx"
+PresentCTx		= "sa_interface\menu\Textures\Inventory\ShopPresentC.dtx"
+
+CheckSWeapon		= (20,102,116,128)
+CheckSChar		= (117,102,213,128)
+CheckSEtc		= (214,102,310,128)
+
+ShopWpSlot0		= (24,163,360,229)
+ShopWpSlot1		= (24,233,360,299)
+ShopWpSlot2		= (24,303,360,369)
+ShopWpSlot3		= (24,373,360,439)
+ShopWpSlot4		= (24,443,360,509)
+BtnShopWpSlotNTx	= "sa_interface\menu\Textures\Inventory\ShopWpSlotN.dtx"
+BtnShopWpSlotSTx	= "sa_interface\menu\Textures\Inventory\ShopWpSlotH.dtx"
+BtnShopWpSlotDTx	= "sa_interface\menu\Textures\Inventory\ShopWpSlotD.dtx"
+BtnShopWpSlotCTx	= "sa_interface\menu\Textures\Inventory\ShopWpSlotC.dtx"
+FrmShopWSlotRt0		= (26,180,129,228)
+FrmShopWSlotRt1		= (26,250,129,298)
+FrmShopWSlotRt2		= (26,320,129,368)
+FrmShopWSlotRt3		= (26,390,129,438)
+FrmShopWSlotRt4		= (26,460,129,508)
+BtnShopChSlotNTx	= "sa_interface\menu\Textures\Inventory\ShopCharSlotN.dtx"
+BtnShopChSlotSTx	= "sa_interface\menu\Textures\Inventory\ShopCharSlotH.dtx"
+BtnShopChSlotDTx	= "sa_interface\menu\Textures\Inventory\ShopCharSlotD.dtx"
+BtnShopChSlotCTx	= "sa_interface\menu\Textures\Inventory\ShopCharSlotC.dtx"
+BtnShopChSlotRt0	= (22,159,189,326)
+BtnShopChSlotRt1	= (195,159,362,326)
+BtnShopChSlotRt2	= (22,342,189,509)
+BtnShopChSlotRt3	= (195,342,362,509)
+FrmShopChSlotRt0	= (29,178,85,323)
+FrmShopChSlotRt1	= (203,178,259,323)
+FrmShopChSlotRt2	= (29,361,85,506)
+FrmShopChSlotRt3	= (203,361,259,506)
+
+ShopCharSelectRt	= (0,0,67,148)
+
+/////////////////////////////////////////////////////////////////////////
+// Popup Item Buy
+/////////////////////////////////////////////////////////////////////////
+ItemBuyBackTx		= "sa_interface\menu\Textures\Inventory\tool\BuyBack.dtx"
+FrmChBackRect		= (287,224,543,480)
+FrmWpBackRect		= (287,222,543,480)
+FrmChBackTx		= "sa_interface\menu\Textures\Inventory\tool\BuyCharBack.dtx"
+FrmWpBackTx		= "sa_interface\menu\Textures\Inventory\tool\BuyWeaponBack.dtx"
+BtnBuyOkRt		= (312,365,398,392)
+BtnBuyOkNTx		= "sa_interface\menu\Textures\common\btnok.dtx"
+BtnBuyOkHTx		= "sa_interface\menu\Textures\common\btnokh.dtx"
+BtnBuyOkDTx		= "sa_interface\menu\Textures\common\btnokd.dtx"
+BtnBuyOkCTx		= "sa_interface\menu\Textures\common\btnokc.dtx"
+BtnBuyCancelRt		= (433,365,519,392)
+BtnBuyCancelNTx		= "sa_interface\menu\Textures\common\btncancel.dtx"
+BtnBuyCancelHTx		= "sa_interface\menu\Textures\common\btncancelh.dtx"
+BtnBuyCancelDTx		= "sa_interface\menu\Textures\common\btncanceld.dtx"
+BtnBuyCancelCTx		= "sa_interface\menu\Textures\common\btncancelc.dtx"
+//FrmEmptyWpRt		= (293,293,396,339)
+FrmEmptyWpRt		= (293,293,421,357)
+FrmEmptyWpTx		= "sa_interface\menu\Textures\Inventory\tool\EmptyWpTx.dtx"
+//FrmEmptyChRt		= (299,281,355,426)
+FrmEmptyChRt		= (299,281,363,537)
+FrmEmptyChTx		= "sa_interface\menu\Textures\Inventory\tool\EmptyChTx.dtx"
+PopCheck0		= (412,284,540,300)
+PopCheck1		= (412,301,540,317)
+PopCheck2		= (412,318,540,334)
+PopCheck3		= (412,335,540,351)
+PopCheckTx		= "sa_interface\menu\Textures\Inventory\tool\btnchecked.dtx"
+PopNonCheckTx		= "sa_interface\menu\Textures\Inventory\tool\btnnoncheck.dtx"
+
+// Screen 상의 Character FX 관련
+//---------------------------------------------------
+Light0			= "InvenLight"
+Light1			= "InvenLightFloor"
+Light2			= "InvenLightLeft"
+Light3			= "InvenLightRight"
+//Light4		= "WeaponLight"
+Character0		= "InvenBase"
+//---------------------------------------------------
+
+[ScreenChannel]
+BackFrameTxPos_0	= (0, 0)
+BackFrameTxPos_1	= (512, 0)
+BackFrameTxPos_2	= (768, 0)
+BackFrameTxPos_3	= (0, 512)
+BackFrameTxPos_4	= (512, 512)
+BackFrameTxPos_5	= (768, 512)
+BackFrameTxPos_6	= (0, 576)
+BackFrameTxPos_7	= (512, 576)
+BackFrameTxPos_8	= (768, 576)
+BGTexture_0		= "sa_interface\menu\Textures\Channel\Backframe0.dtx"
+BGTexture_1		= "sa_interface\menu\Textures\Channel\Backframe1.dtx"
+BGTexture_2		= "sa_interface\menu\Textures\Channel\Backframe2.dtx"
+BGTexture_3		= "sa_interface\menu\Textures\Channel\Backframe3.dtx"
+BGTexture_4		= "sa_interface\menu\Textures\Channel\Backframe4.dtx"
+BGTexture_5		= "sa_interface\menu\Textures\Channel\Backframe5.dtx"
+BGTexture_6		= "sa_interface\menu\Textures\Channel\Backframe6.dtx"
+BGTexture_7		= "sa_interface\menu\Textures\Channel\Backframe7.dtx"
+BGTexture_8		= "sa_interface\menu\Textures\Channel\Backframe8.dtx"
+
+BtnJoinRt		= (244,26,333,58)
+BtnJoinN		= "sa_interface\menu\Textures\Channel\BtnJoin1.dtx"
+BtnJoinH		= "sa_interface\menu\Textures\Channel\BtnJoin2.dtx"
+BtnJoinD		= "sa_interface\menu\Textures\Channel\BtnJoin4.dtx"
+BtnJoinC		= "sa_interface\menu\Textures\Channel\BtnJoin3.dtx"
+
+BtnRefreshRt		= (347,26,438,58)
+BtnRefreshN		= "sa_interface\menu\Textures\Channel\BtnRefresh1.dtx"
+BtnRefreshH		= "sa_interface\menu\Textures\Channel\BtnRefresh2.dtx"
+BtnRefreshD		= "sa_interface\menu\Textures\Channel\BtnRefresh4.dtx"
+BtnRefreshC		= "sa_interface\menu\Textures\Channel\BtnRefresh3.dtx"
+
+BtnExitRt		= (687,26,777,58)
+BtnExitN		= "sa_interface\menu\Textures\Channel\BtnExit1.dtx"
+BtnExitH		= "sa_interface\menu\Textures\Channel\BtnExit2.dtx"
+BtnExitD		= "sa_interface\menu\Textures\Channel\BtnExit4.dtx"
+BtnExitC		= "sa_interface\menu\Textures\Channel\BtnExit3.dtx"
+
+
+[ScreenMain]
+BackFrameTxPos_0	= (0, 0)
+BackFrameTxPos_1	= (512, 0)
+BackFrameTxPos_2	= (768, 0)
+BackFrameTxPos_3	= (0, 512)
+BackFrameTxPos_4	= (512, 512)
+BackFrameTxPos_5	= (768, 512)
+BackFrameTxPos_6	= (0, 576)
+BackFrameTxPos_7	= (512, 576)
+BackFrameTxPos_8	= (768, 576)
+BGTexture		= "sa_interface\menu\Textures\Common\TxBackFrame.dtx"
+BGTexture_0		= "sa_interface\menu\Textures\main\Backframe0.dtx"
+BGTexture_1		= "sa_interface\menu\Textures\main\Backframe1.dtx"
+BGTexture_2		= "sa_interface\menu\Textures\main\Backframe2.dtx"
+BGTexture_3		= "sa_interface\menu\Textures\main\Backframe3.dtx"
+BGTexture_4		= "sa_interface\menu\Textures\main\Backframe4.dtx"
+BGTexture_5		= "sa_interface\menu\Textures\main\Backframe5.dtx"
+BGTexture_6		= "sa_interface\menu\Textures\main\Backframe6.dtx"
+BGTexture_7		= "sa_interface\menu\Textures\main\Backframe7.dtx"
+BGTexture_8		= "sa_interface\menu\Textures\main\Backframe8.dtx"
+
+// (BEGIN) ///////////////////////////////////// Buttons ////////////////////////////////////////////////
+/////////// (BEGINE) ///////////////// Left Frame
+// Button Create Room
+BtnCreateRoomRt		= (322,25,420,57)
+BtnCreateRoomN		= "sa_interface\menu\Textures\Main\BtnCreateRoom1N.dtx"
+BtnCreateRoomH		= "sa_interface\menu\Textures\Main\BtnCreateRoom2H.dtx"
+BtnCreateRoomD		= "sa_interface\menu\Textures\Main\BtnCreateRoom3D.dtx"
+BtnCreateRoomC		= "sa_interface\menu\Textures\Main\BtnCreateRoom4C.dtx"
+
+// Button Quick Join
+BtnQuickJoinRt		= (223,25,321,57)
+BtnQuickJoinN		= "sa_interface\menu\Textures\Main\BtnQuickJoin1N.dtx"
+BtnQuickJoinH		= "sa_interface\menu\Textures\Main\BtnQuickJoin2H.dtx"
+BtnQuickJoinD		= "sa_interface\menu\Textures\Main\BtnQuickJoin3D.dtx"
+BtnQuickJoinC		= "sa_interface\menu\Textures\Main\BtnQuickJoin4C.dtx"
+
+// Button Inventory
+TBtnInventoryRt		= (99,27,185,59)
+TBtnInventoryN		= "sa_interface\menu\Textures\Main\TBtnInventory1N.dtx"
+TBtnInventoryH		= "sa_interface\menu\Textures\Main\TBtnInventory2H.dtx"
+TBtnInventoryD		= "sa_interface\menu\Textures\Main\TBtnInventory3D.dtx"
+TBtnInventoryC		= "sa_interface\menu\Textures\Main\TBtnInventory4C.dtx"
+
+// Button Option
+BtnOptionRt		= (99,106,185,138)
+BtnOptionN		= "sa_interface\menu\Textures\Main\BtnOption1N.dtx"
+BtnOptionH		= "sa_interface\menu\Textures\Main\BtnOption2H.dtx"
+BtnOptionD		= "sa_interface\menu\Textures\Main\BtnOption3D.dtx"
+BtnOptionC		= "sa_interface\menu\Textures\Main\BtnOption4C.dtx"
+/////////// (END) ///////////////// Left Frame
+
+/////////// (BEGINE) ///////////////// Top Frame
+// Button Shop
+TBtnShopRt		= (99,66,185,98)
+TBtnShopN		= "sa_interface\menu\Textures\Main\TBtnShop1N.dtx"
+TBtnShopH		= "sa_interface\menu\Textures\Main\TBtnShop2H.dtx"
+TBtnShopD		= "sa_interface\menu\Textures\Main\TBtnShop3D.dtx"
+TBtnShopC		= "sa_interface\menu\Textures\Main\TBtnShop4C.dtx"
+
+// Button Clan
+TBtnClanRt		= (99,146,185,178)
+TBtnClanN		= "sa_interface\menu\Textures\Main\TBtnClan1N.dtx"
+TBtnClanH		= "sa_interface\menu\Textures\Main\TBtnClan2H.dtx"
+TBtnClanD		= "sa_interface\menu\Textures\Main\TBtnClan3D.dtx"
+TBtnClanC		= "sa_interface\menu\Textures\Main\TBtnClan4C.dtx"
+
+// Button Exit
+TBtnExitRt		= (692,26,767,58)
+TBtnExitN		= "sa_interface\menu\Textures\Common\TBtnExit1N.dtx"
+TBtnExitH		= "sa_interface\menu\Textures\Common\TBtnExit2H.dtx"
+TBtnExitD		= "sa_interface\menu\Textures\Common\TBtnExit3D.dtx"
+TBtnExitC		= "sa_interface\menu\Textures\Common\TBtnExit4C.dtx"
+/////////// (END) ///////////////// Top Frame
+
+/////////// (BEGINE) ///////////////// Bottom Frame
+BBtnUserRt		= (584,400,651,424)
+BBtnUserN		= "sa_interface\menu\Textures\Main\BBtnUser1N.dtx"
+BBtnUserH		= "sa_interface\menu\Textures\Main\BBtnUser2H.dtx"
+BBtnUserD		= "sa_interface\menu\Textures\Main\BBtnUser3D.dtx"
+BBtnUserC		= "sa_interface\menu\Textures\Main\BBtnUser4C.dtx"
+
+BBtnFriendRt		= (651,400,718,424)
+BBtnFriendN		= "sa_interface\menu\Textures\Main\BBtnFriend1N.dtx"
+BBtnFriendH		= "sa_interface\menu\Textures\Main\BBtnFriend2H.dtx"
+BBtnFriendD		= "sa_interface\menu\Textures\Main\BBtnFriend3D.dtx"
+BBtnFriendC		= "sa_interface\menu\Textures\Main\BBtnFriend4C.dtx"
+
+BBtnFindRt		= (722,400,789,424)
+BBtnFindN		= "sa_interface\menu\Textures\Main\BBtnFind1N.dtx"
+BBtnFindH		= "sa_interface\menu\Textures\Main\BBtnFind2H.dtx"
+BBtnFindD		= "sa_interface\menu\Textures\Main\BBtnFind3D.dtx"
+BBtnFindC		= "sa_interface\menu\Textures\Main\BBtnFind4C.dtx"
+/////////// (END) ///////////////// Bottom Frame
+// (END) ///////////////////////////////////// Buttons ////////////////////////////////////////////////
+
+
+// (BEGIN) ///////////////////////////////////// Scroll Bar ///////////////////////////////////////////
+ScrollHandleN		= "sa_interface\menu\Textures\Common\ScrollHandle1N.dtx"
+ScrollHandleH		= "sa_interface\menu\Textures\Common\ScrollHandle2H.dtx"
+ScrollHandleC		= "sa_interface\menu\Textures\Common\ScrollHandle3C.dtx"
+
+ScrollUpN		= "sa_interface\menu\Textures\Common\ScrollUp1N.dtx"
+ScrollUpH		= "sa_interface\menu\Textures\Common\ScrollUp2H.dtx"
+ScrollUpD		= "sa_interface\menu\Textures\Common\ScrollUp3D.dtx"
+ScrollUpC		= "sa_interface\menu\Textures\Common\ScrollUp4C.dtx"
+
+ScrollDnN		= "sa_interface\menu\Textures\Common\ScrollDn1N.dtx"
+ScrollDnH		= "sa_interface\menu\Textures\Common\ScrollDn2H.dtx"
+ScrollDnD		= "sa_interface\menu\Textures\Common\ScrollDn3D.dtx"
+ScrollDnC		= "sa_interface\menu\Textures\Common\ScrollDn4C.dtx"
+
+ScrollRoomRt		= (769,124,785,156)
+ScrollRoomUpRt		= (769,108,785,124)
+ScrollRoomDnRt		= (769,374,785,392)
+
+ScrollUserRt		= (769,454,785,483)
+ScrollUserUpRt		= (769,425,785,441)
+ScrollUserDnRt		= (769,538,785,554)
+
+ScrollTextRt		= (553,454,569,483)
+ScrollTextUpRt		= (553,425,569,441)
+ScrollTextDnRt		= (553,514,569,530)
+// (END) ///////////////////////////////////// Scroll Bar ///////////////////////////////////////////
+
+//[MURSUM] DlgCommon
+BtnOKTxN		= "sa_interface\menu\Textures\Common\BtnOk.dtx"
+BtnOKTxH		= "sa_interface\menu\Textures\Common\BtnOkH.dtx"
+BtnOKTxC		= "sa_interface\menu\Textures\Common\BtnOkC.dtx"
+BtnOKTxD		= "sa_interface\menu\Textures\Common\BtnOkD.dtx"
+BtnCancelTxN		= "sa_interface\menu\Textures\Common\BtnCancel.dtx"
+BtnCancelTxH		= "sa_interface\menu\Textures\Common\BtnCancelH.dtx"
+BtnCancelTxC		= "sa_interface\menu\Textures\Common\BtnCancelC.dtx"
+BtnCancelTxD		= "sa_interface\menu\Textures\Common\BtnCancelD.dtx"
+BtnJoinTxN		= "sa_interface\menu\Textures\Common\BtnJoin.dtx"
+BtnJoinTxH		= "sa_interface\menu\Textures\Common\BtnJoinH.dtx"
+BtnJoinTxC		= "sa_interface\menu\Textures\Common\BtnJoinC.dtx"
+BtnJoinTxD		= "sa_interface\menu\Textures\Common\BtnJoinD.dtx"
+BtnAddTxN		= "sa_interface\menu\Textures\Common\BtnAdd.dtx"
+BtnAddTxH		= "sa_interface\menu\Textures\Common\BtnAddH.dtx"
+BtnAddTxC		= "sa_interface\menu\Textures\Common\BtnAddC.dtx"
+BtnAddTxD		= "sa_interface\menu\Textures\Common\BtnAddD.dtx"
+BtnCheckOff		= "sa_interface\menu\Textures\Common\BtnNonCheck.dtx"
+BtnCheckOn		= "sa_interface\menu\Textures\Common\BtnChecked.dtx"
+
+
+//[MURSUM] Password
+BtnRectPWOk		= (71,134,157,161)
+BtnRectPWCancel		= (167,134,253,161)
+
+//[MURSUM] CreateRoom
+BtnComboTxN		= "sa_interface\menu\Textures\Common\ScrollDN1N.dtx"
+BtnComboTxH		= "sa_interface\menu\Textures\Common\ScrollDN2H.dtx"
+BtnComboTxD		= "sa_interface\menu\Textures\Common\ScrollDN3D.dtx"
+BtnComboTxC		= "sa_interface\menu\Textures\Common\ScrollDN4C.dtx"
+
+CkPasswd		= "sa_interface\menu\Textures\Common\TxUnChecked.dtx"
+CkPasswdH		= "sa_interface\menu\Textures\Common\TxChecked.dtx"
+
+BtnRectCROk		= (71,154,157,181)
+BtnRectCRCancel		= (167,154,253,181)
+BtnRectCRCombo		= (279,120,296,137)
+CkRectPasswd		= (30,85,46,102)
+
+BtnRectSUOk		= (71,127,157,154)
+BtnRectSUCancel		= (167,127,253,154)
+
+BtnRectInviteMsgOk	= (71,133,157,160)
+BtnRectInviteMsgCancel	= (167,133,253,160)
+
+BtnRectSROk		= (0,134,86,161)
+BtnRectSRJoin		= (0,134,86,161)
+BtnRectSRAdd		= (0,134,86,161)
+
+BtnRectUIOk		= (217,191,303,218)
+
+CkRectRedTeam		= (140,161,156,177)
+CkRectBlueTeam		= (250,161,266,177)
+
+DefaultRoomNameCount	= 4
+DefaultRoomName_1	= 100 	// "초보매너게임"
+DefaultRoomName_2	= 101	// "원샷!! 원킬!!"
+DefaultRoomName_3	= 102	// "역시 써든어택이 최고야!!"
+DefaultRoomName_4	= 103	// "스피드 SA"
+
+FontFace		= 1
+FontSize		= 20
+HeaderFontSize		= 12
+ChatEditFontSize	= 12
+
+ChatEditWidth		= 362
+NameWidth		= 240
+PingWidth		= 40
+PlayerWidth		= 60
+LockWidth		= 40
+LogoSmallPos		= (25,-20)
+ServerNoPos		= (46,103)
+ServerNamePos		= (221,103)
+ServerStatePos		= (434,103)
+ServerMapNamePos	= (495,103)
+ServerGameTypePos	= (580,103)
+PingTimePos		= (677,103)
+PlayersCountPos		= (735,103)
+ChatEditPos		= (143,555)
+BtnSendMsgPos		= (511,558)
+
+// Character 추가
+//--------------------------------------------------
+Light0			= "MainLight"
+Light1			= "MainLightFloor"
+Light2			= "MainLightLeft"
+Light3			= "MainLightRight"
+Character0		= "MainBase"
+//--------------------------------------------------
+
+//[MURSUM] List Header
+BtnLH_1Rt		= (220,88,261,108)
+BtnLH_1n		= "sa_interface\menu\Textures\main\BtnHeader_1n.dtx"
+BtnLH_1h		= "sa_interface\menu\Textures\main\BtnHeader_1h.dtx"
+BtnLH_1d		= "sa_interface\menu\Textures\main\BtnHeader_1d.dtx"
+BtnLH_1c		= "sa_interface\menu\Textures\main\BtnHeader_1c.dtx"
+
+BtnLH_2Rt		= (262,88,463,108)
+BtnLH_2n		= "sa_interface\menu\Textures\main\BtnHeader_2n.dtx"
+BtnLH_2h		= "sa_interface\menu\Textures\main\BtnHeader_2h.dtx"
+BtnLH_2d		= "sa_interface\menu\Textures\main\BtnHeader_2d.dtx"
+BtnLH_2c		= "sa_interface\menu\Textures\main\BtnHeader_2c.dtx"
+
+BtnLH_3Rt		= (464,88,544,108)
+BtnLH_3n		= "sa_interface\menu\Textures\main\BtnHeader_3n.dtx"
+BtnLH_3h		= "sa_interface\menu\Textures\main\BtnHeader_3h.dtx"
+BtnLH_3d		= "sa_interface\menu\Textures\main\BtnHeader_3d.dtx"
+BtnLH_3c		= "sa_interface\menu\Textures\main\BtnHeader_3c.dtx"
+
+BtnLH_4Rt		= (545,88,592,108)
+BtnLH_4n		= "sa_interface\menu\Textures\main\BtnHeader_4n.dtx"
+BtnLH_4h		= "sa_interface\menu\Textures\main\BtnHeader_4h.dtx"
+BtnLH_4d		= "sa_interface\menu\Textures\main\BtnHeader_4d.dtx"
+BtnLH_4c		= "sa_interface\menu\Textures\main\BtnHeader_4c.dtx"
+
+BtnLH_5Rt		= (593,88,667,108)
+BtnLH_5n		= "sa_interface\menu\Textures\main\BtnHeader_5n.dtx"
+BtnLH_5h		= "sa_interface\menu\Textures\main\BtnHeader_5h.dtx"
+BtnLH_5d		= "sa_interface\menu\Textures\main\BtnHeader_5d.dtx"
+BtnLH_5c		= "sa_interface\menu\Textures\main\BtnHeader_5c.dtx"
+
+BtnLH_6Rt		= (668,88,721,108)
+BtnLH_6n		= "sa_interface\menu\Textures\main\BtnHeader_6n.dtx"
+BtnLH_6h		= "sa_interface\menu\Textures\main\BtnHeader_6h.dtx"
+BtnLH_6d		= "sa_interface\menu\Textures\main\BtnHeader_6d.dtx"
+BtnLH_6c		= "sa_interface\menu\Textures\main\BtnHeader_6c.dtx"
+
+BtnLH_7Rt		= (722,88,786,108)
+BtnLH_7n		= "sa_interface\menu\Textures\main\BtnHeader_7n.dtx"
+BtnLH_7h		= "sa_interface\menu\Textures\main\BtnHeader_7h.dtx"
+BtnLH_7d		= "sa_interface\menu\Textures\main\BtnHeader_7d.dtx"
+BtnLH_7c		= "sa_interface\menu\Textures\main\BtnHeader_7c.dtx"
+
+
+
+[ScreenOptions]
+// Frame
+BGTexture		= "sa_interface\menu\Textures\option\BGTexture.dtx"
+BGTextureRect		= (0, 0, 512, 512)
+BGRect			= (0, 0, 512, 512)
+BGBasePos		= (190, 80)
+
+BtnMusicDisablePos	= (15, 315, 527, 347)
+BtnSoundDisablePos	= (15, 364, 527, 396)	
+BtnMusicDisableTX	= "sa_interface\menu\Textures\option\Display\BtnSound_Disbale.dtx"
+BtnSoundDisableTX	= "sa_interface\menu\Textures\option\Display\BtnSound_Disbale.dtx"
+
+FmBasePos		= (0, 0)
+FmControlsTX		= "sa_interface\menu\Textures\option\Controls\FmControls.dtx"
+FmPerformanceTX		= "sa_interface\menu\Textures\option\Performance\FmPerformance.dtx"
+FmEtcTX			= "sa_interface\menu\Textures\option\Etc\FmEtc.dtx"
+
+// TabButton
+TabBtnDisplayRect	= (6, 28, 262, 60)
+TabBtnDisplay		= "sa_interface\menu\Textures\option\Display\BtnDisplay.dtx"
+TabBtnDisplayH		= "sa_interface\menu\Textures\option\Display\BtnDisplayH.dtx"
+TabBtnDisplayD		= "sa_interface\menu\Textures\option\Display\BtnDisplayD.dtx"
+
+TabBtnCtrlRect		= (156, 28, 284, 60)
+TabBtnCtrl		= "sa_interface\menu\Textures\option\Controls\BtnCtrl.dtx"
+TabBtnCtrlH		= "sa_interface\menu\Textures\option\Controls\BtnCtrlH.dtx"
+TabBtnCtrlD		= "sa_interface\menu\Textures\option\Controls\BtnCtrlD.dtx"
+
+TabBtnPerformanceRect	= (241, 28,  369, 60)
+TabBtnPerformance	= "sa_interface\menu\Textures\option\Performance\BtnPerformance.dtx"
+TabBtnPerformanceH	= "sa_interface\menu\Textures\option\Performance\BtnPerformanceH.dtx"
+TabBtnPerformanceD	= "sa_interface\menu\Textures\option\Performance\BtnPerformanceD.dtx"
+
+TabBtnEtcRect		= (326, 28,  454, 60)
+TabBtnEtc		= "sa_interface\menu\Textures\option\Etc\BtnEtc.dtx"
+TabBtnEtcH		= "sa_interface\menu\Textures\option\Etc\BtnEtcH.dtx"
+TabBtnEtcD		= "sa_interface\menu\Textures\option\Etc\BtnEtcD.dtx"
+
+// Display & Sound
+CkBtnResolRect0		= (23, 98,  151, 114)
+CkBtnResolRect1		= (23, 116, 151, 132)
+CkBtnResolRect2		= (23, 134, 151, 150)
+CkBtnResolRect3		= (23, 152, 151, 168)
+CkBtnResolRect4		= (23, 170, 151, 186)
+CkBtnResolRect5		= (23, 188, 151, 204)
+
+CkBtnResol16BitRect	= (218, 98,  282, 114)
+CkBtnResol32BitRect	= (218, 116, 282, 132)
+
+CkBtnMusicOffRect	= (86,  295, 150, 311)
+CkBtnMusicOnRect	= (143, 295, 207, 311)
+CkBtnSoundOffRect	= (86,  347, 150, 363)
+CkBtnSoundOnRect	= (143, 347, 207, 363)
+
+CkBtnResolH0		= "sa_interface\menu\Textures\option\Display\640_480_R.dtx"
+CkBtnResolH1		= "sa_interface\menu\Textures\option\Display\800_600_R.dtx"
+CkBtnResolH2		= "sa_interface\menu\Textures\option\Display\1024_768_R.dtx"
+CkBtnResolH3		= "sa_interface\menu\Textures\option\Display\1152_864_R.dtx"
+CkBtnResolH4		= "sa_interface\menu\Textures\option\Display\1280_1024_R.dtx"
+CkBtnResolH5		= "sa_interface\menu\Textures\option\Display\1600_1200_R.dtx"
+CkBtnResolD0		= "sa_interface\menu\Textures\option\Display\640_480.dtx"
+CkBtnResolD1		= "sa_interface\menu\Textures\option\Display\800_600.dtx"
+CkBtnResolD2		= "sa_interface\menu\Textures\option\Display\1024_768.dtx"
+CkBtnResolD3		= "sa_interface\menu\Textures\option\Display\1152_864.dtx"
+CkBtnResolD4		= "sa_interface\menu\Textures\option\Display\1280_1024.dtx"
+CkBtnResolD5		= "sa_interface\menu\Textures\option\Display\1600_1200.dtx"
+
+CkBtn16BitH		= "sa_interface\menu\Textures\option\Display\16_R.dtx"
+CkBtn16BitD		= "sa_interface\menu\Textures\option\Display\16.dtx"
+CkBtn32BitH		= "sa_interface\menu\Textures\option\Display\32_R.dtx"
+CkBtn32BitD		= "sa_interface\menu\Textures\option\Display\32.dtx"
+
+CkBtnSoundOffH		= "sa_interface\menu\Textures\option\Display\btnsoundoffH.dtx"
+CkBtnSoundOffD		= "sa_interface\menu\Textures\option\Display\btnsoundoffD.dtx"
+CkBtnSoundOnH		= "sa_interface\menu\Textures\option\Display\btnsoundonH.dtx"
+CkBtnSoundOnD		= "sa_interface\menu\Textures\option\Display\btnsoundond.dtx"
+
+
+// Performance
+PerformanceText0	= 172 //"그림자"
+PerformanceText1	= 173 //"날씨 효과"
+PerformanceText2	= 174 //"총알 궤적"
+PerformanceText3	= 175 //"탄피"
+PerformanceText4	= 176 //"파티클"
+PerformanceText5	= 177 //"수직동기"
+PerformanceTotalCount	= 6
+CkBtnPerforRect0	= (210, 106, 274, 122)
+CkBtnPerforRect1	= (282, 106, 346, 122)
+CkBtnPerforRect2	= (210, 136, 274, 152)
+CkBtnPerforRect3	= (282, 136, 346, 152)
+CkBtnPerforRect4	= (210, 166, 274, 182)
+CkBtnPerforRect5	= (282, 166, 346, 182)
+CkBtnPerforRect6	= (210, 196, 274, 212)
+CkBtnPerforRect7	= (282, 196, 346, 212)
+CkBtnPerforRect8	= (210, 226, 274, 242)
+CkBtnPerforRect9	= (282, 226, 346, 242)
+CkBtnPerforRect10	= (210, 256, 274, 272)
+CkBtnPerforRect11	= (282, 256, 346, 272)
+CkBtnPerforD0		= "sa_interface\menu\Textures\Common\BtnOnD.dtx"
+CkBtnPerforH0		= "sa_interface\menu\Textures\Common\BtnOnH.dtx"
+CkBtnPerforD1		= "sa_interface\menu\Textures\Common\BtnOffD.dtx"
+CkBtnPerforH1		= "sa_interface\menu\Textures\Common\BtnOffH.dtx"
+
+// Etc
+EtcTotalCount		= 4
+EtcText0		= 221 //"아군 표시"
+CkBtnEtcRect0		= (200, 102, 264, 118)
+CkBtnEtcRect1		= (270, 102, 334, 118)
+EtcText1		= 314 //"초대거부"
+CkBtnEtcRect2		= (200, 130, 264, 146)
+CkBtnEtcRect3		= (270, 130, 334, 146)
+EtcText2		= 315 //"귓말거부"
+CkBtnEtcRect4		= (200, 158, 264, 174)
+CkBtnEtcRect5		= (270, 158, 334, 174)
+EtcText3		= 178 //"혈흔"
+CkBtnEtcRect6		= (200, 186, 264, 202)
+CkBtnEtcRect7		= (270, 186, 334, 202)
+
+CkBtnEtcD0		= "sa_interface\menu\Textures\Common\BtnOnD.dtx"
+CkBtnEtcH0		= "sa_interface\menu\Textures\Common\BtnOnH.dtx"
+CkBtnEtcD1		= "sa_interface\menu\Textures\Common\BtnOffD.dtx"
+CkBtnEtcH1		= "sa_interface\menu\Textures\Common\BtnOffH.dtx"
+
+CkBtnCrossHairRect0	= (160, 265, 288, 281)
+CkBtnCrossHairRect1	= (160, 290, 288, 306)
+CkBtnCrossHairRect2	= (160, 315, 288, 331)
+CkBtnCrossHairRect3	= (160, 340, 288, 356)
+CkBtnCrossHairD0	= "sa_interface\menu\Textures\option\Etc\CkBtnCrossHairD0.dtx"
+CkBtnCrossHairH0	= "sa_interface\menu\Textures\option\Etc\CkBtnCrossHairH0.dtx"
+CkBtnCrossHairD1	= "sa_interface\menu\Textures\option\Etc\CkBtnCrossHairD1.dtx"
+CkBtnCrossHairH1	= "sa_interface\menu\Textures\option\Etc\CkBtnCrossHairH1.dtx"
+CkBtnCrossHairD2	= "sa_interface\menu\Textures\option\Etc\CkBtnCrossHairD2.dtx"
+CkBtnCrossHairH2	= "sa_interface\menu\Textures\option\Etc\CkBtnCrossHairH2.dtx"
+CkBtnCrossHairD3	= "sa_interface\menu\Textures\option\Etc\CkBtnCrossHairD3.dtx"
+CkBtnCrossHairH3	= "sa_interface\menu\Textures\option\Etc\CkBtnCrossHairH3.dtx"
+
+//[MURSUM]
+FmCrossHairDPPos	= (56, 285)
+FmCrossHairDP		= "SA_Interface\hud\crosshair\Basic\crosshair_00.dtx"
+
+// Button
+BtnOKRect		= (39, 407, 125, 434)
+BtnOK			= "sa_interface\menu\Textures\Common\BtnOK.dtx"
+BtnOKH			= "sa_interface\menu\Textures\Common\BtnOKH.dtx"
+BtnOKD			= "sa_interface\menu\Textures\Common\BtnOKD.dtx"
+BtnOKC			= "sa_interface\menu\Textures\Common\BtnOKC.dtx"
+BtnCancelRect		= (160, 407, 246, 434)
+BtnCancel		= "sa_interface\menu\Textures\Common\BtnCancel.dtx"
+BtnCancelH		= "sa_interface\menu\Textures\Common\BtnCancelH.dtx"
+BtnCancelD		= "sa_interface\menu\Textures\Common\BtnCancelD.dtx"
+BtnCancelC		= "sa_interface\menu\Textures\Common\BtnCancelC.dtx"
+BtnInitRect		= (279, 407, 365, 434)
+BtnInit			= "sa_interface\menu\Textures\Common\BtnInit.dtx"
+BtnInitH		= "sa_interface\menu\Textures\Common\BtnInitH.dtx"
+BtnInitD		= "sa_interface\menu\Textures\Common\BtnInitD.dtx"
+BtnInitC		= "sa_interface\menu\Textures\Common\BtnInitC.dtx"
+
+// Drag & Scroll
+BtnResolUpRect		= (530,  93, 546, 109)
+BtnResolDownRect	= (530, 186, 546, 202)
+BtnCtrlUpRect		= (379, 83,  395, 99)
+BtnCtrlDownRect		= (379, 316, 395, 332)
+
+BtnResolScrollRect	= (530, 109, 546, 141)
+BtnCtrlScrollRect	= (379, 100, 395, 132)
+
+BtnScroll		= "sa_interface\menu\Textures\common\ScrollHandle1N.dtx"
+BtnScrollH		= "sa_interface\menu\Textures\common\ScrollHandle2H.dtx"
+BtnScrollD		= "sa_interface\menu\Textures\common\ScrollHandle3D.dtx"
+BtnScrollC		= "sa_interface\menu\Textures\common\ScrollHandle4C.dtx"
+
+BtnScrollUp		= "sa_interface\menu\Textures\common\ScrollUp1N.dtx"
+BtnScrollUpH		= "sa_interface\menu\Textures\common\ScrollUp2H.dtx"
+BtnScrollUpD		= "sa_interface\menu\Textures\common\ScrollUp3D.dtx"
+BtnScrollUpC		= "sa_interface\menu\Textures\common\ScrollUp4C.dtx"
+
+BtnScrollDown		= "sa_interface\menu\Textures\common\ScrollDn1N.dtx"
+BtnScrollDownH		= "sa_interface\menu\Textures\common\ScrollDn2H.dtx"
+BtnScrollDownD		= "sa_interface\menu\Textures\common\ScrollDn3D.dtx"
+BtnScrollDownC		= "sa_interface\menu\Textures\common\ScrollDn4C.dtx"
+
+// Sensi, Gamma, Sound 
+BtnSensiLowRect	 		= (15, 365, 77, 386)
+BtnGammaLowRect	 		= (15, 236, 77, 257)
+BtnMusicLowRect	 		= (15, 315, 77, 336)
+BtnSndEffectLowRect	 	= (15, 364, 77, 385)
+
+BtnSensiHighRect	 	= (291, 365, 353, 386)
+BtnGammaHighRect	 	= (291, 236, 353, 257)
+BtnMusicHighRect	 	= (291, 315, 353, 336)
+BtnSndEffectHighRect	 	= (291, 364, 353, 385)
+
+BtnSensiMiniScrollRect		= (73, 384, 89, 400)
+BtnGammaMiniScrollRect		= (73, 254, 89, 270)
+BtnMusicMiniScrollRect		= (73, 332, 89, 348)
+BtnSndEffectMiniScrollRect	= (73, 382, 89, 398)
+
+BtnSensiScrollSupportRect	= (77, 369, 302, 382)
+BtnGammaScrollSupportRect	= (77, 240, 302, 253)
+BtnMusicScrollSupportRect	= (77, 319, 302, 332)
+BtnSndEffectScrollSupportRect	= (77, 368, 302, 382)
+
+BtnMiniScroll		= "sa_interface\menu\Textures\common\ScrollMiniHandle1N.dtx"
+BtnMiniScrollH		= "sa_interface\menu\Textures\common\ScrollMiniHandle2H.dtx"
+BtnMiniScrollD		= "sa_interface\menu\Textures\common\ScrollMiniHandle3D.dtx"
+
+BtnLow			= "sa_interface\menu\Textures\common\BtnLowN.dtx"
+BtnLowH			= "sa_interface\menu\Textures\common\BtnLowH.dtx"
+BtnLowD			= "sa_interface\menu\Textures\common\BtnLowD.dtx"
+BtnLowC			= "sa_interface\menu\Textures\common\BtnLowC.dtx"
+BtnHigh			= "sa_interface\menu\Textures\common\BtnHighN.dtx"
+BtnHighH		= "sa_interface\menu\Textures\common\BtnHighH.dtx"
+BtnHighD		= "sa_interface\menu\Textures\common\BtnHighD.dtx"
+BtnHighC		= "sa_interface\menu\Textures\common\BtnHighC.dtx"
+
+BtnDarkN		= "sa_interface\menu\Textures\common\BtnDarkN.dtx"
+BtnDarkH		= "sa_interface\menu\Textures\common\BtnDarkH.dtx"
+BtnDarkD		= "sa_interface\menu\Textures\common\BtnDarkD.dtx"
+BtnDarkC		= "sa_interface\menu\Textures\common\BtnDarkC.dtx"
+BtnBrightN		= "sa_interface\menu\Textures\common\BtnBrightN.dtx"
+BtnBrightH		= "sa_interface\menu\Textures\common\BtnBrightH.dtx"
+BtnBrightD		= "sa_interface\menu\Textures\common\BtnBrightD.dtx"
+BtnBrightC		= "sa_interface\menu\Textures\common\BtnBrightC.dtx"
+
+FmGaugeSensiPos		= (77, 369)
+FmGaugeGammaPos		= (77, 240)
+FmGaugeMusicPos		= (77, 319)
+FmGaugeSndEffectPos	= (77, 368)
+FmGaugeTX		= "sa_interface\menu\Textures\option\gauge.dtx"
+
+
+[ScreenRoom]
+BackFrameTxPos_0	= (0, 0)
+BackFrameTxPos_1	= (512, 0)
+BackFrameTxPos_2	= (768, 0)
+BackFrameTxPos_3	= (0, 512)
+BackFrameTxPos_4	= (512, 512)
+BackFrameTxPos_5	= (768, 512)
+BackFrameTxPos_6	= (0, 576)
+BackFrameTxPos_7	= (512, 576)
+BackFrameTxPos_8	= (768, 576)
+BGTexture		= "sa_interface\menu\Textures\Common\TxBackFrame.dtx"
+BGTexture_0		= "sa_interface\menu\Textures\room\Backframe0.dtx"
+BGTexture_1		= "sa_interface\menu\Textures\room\Backframe1.dtx"
+BGTexture_2		= "sa_interface\menu\Textures\room\Backframe2.dtx"
+BGTexture_3		= "sa_interface\menu\Textures\room\Backframe3.dtx"
+BGTexture_4		= "sa_interface\menu\Textures\room\Backframe4.dtx"
+BGTexture_5		= "sa_interface\menu\Textures\room\Backframe5.dtx"
+BGTexture_6		= "sa_interface\menu\Textures\room\Backframe6.dtx"
+BGTexture_7		= "sa_interface\menu\Textures\room\Backframe7.dtx"
+BGTexture_8		= "sa_interface\menu\Textures\room\Backframe8.dtx"
+
+BtnMapDownRt		= (180, 239, 197, 256)
+BtnMapDownN		= "sa_interface\menu\Textures\Common\ScrollDn1N.dtx"
+BtnMapDownH		= "sa_interface\menu\Textures\Common\ScrollDn2H.dtx"
+BtnMapDownD		= "sa_interface\menu\Textures\Common\ScrollDn3D.dtx"
+BtnMapDownC		= "sa_interface\menu\Textures\Common\ScrollDn4C.dtx"
+
+MapItemPos		= (16, 264, 198, 401)
+MapItemBackBarPos	= (94, 254)
+MapItemBackBar		= "sa_interface\menu\Textures\Host\ScrollBackBar.dtx"
+
+ScrollHandleN		= "sa_interface\menu\Textures\Common\ScrollHandle1N.dtx"
+ScrollHandleH		= "sa_interface\menu\Textures\Common\ScrollHandle2H.dtx"
+ScrollHandleC		= "sa_interface\menu\Textures\Common\ScrollHandle3C.dtx"
+
+ScrollUpN		= "sa_interface\menu\Textures\Common\ScrollUp1N.dtx"
+ScrollUpH		= "sa_interface\menu\Textures\Common\ScrollUp2H.dtx"
+ScrollUpD		= "sa_interface\menu\Textures\Common\ScrollUp3D.dtx"
+ScrollUpC		= "sa_interface\menu\Textures\Common\ScrollUp4C.dtx"
+
+ScrollDnN		= "sa_interface\menu\Textures\Common\ScrollDn1N.dtx"
+ScrollDnH		= "sa_interface\menu\Textures\Common\ScrollDn2H.dtx"
+ScrollDnD		= "sa_interface\menu\Textures\Common\ScrollDn3D.dtx"
+ScrollDnC		= "sa_interface\menu\Textures\Common\ScrollDn4C.dtx"
+
+ScrollMapRt		= (752,111,768,141)
+ScrollMapUpRt		= (752,95,768,111)
+ScrollMapDnRt		= (752,359,768,375)
+
+// Ready or Start
+BtnReadyRt		= (245,26,340,58)
+BtnReadyN		= "sa_interface\menu\Textures\Room\BtnReady1N.dtx"
+BtnReadyH		= "sa_interface\menu\Textures\Room\BtnReady2H.dtx"
+BtnReadyD		= "sa_interface\menu\Textures\Room\BtnReady3D.dtx"
+BtnReadyC		= "sa_interface\menu\Textures\Room\BtnReady4C.dtx"
+BtnStartGameN		= "sa_interface\menu\Textures\Room\BtnStartGame1N.dtx"
+BtnStartGameH		= "sa_interface\menu\Textures\Room\BtnStartGame2H.dtx"
+BtnStartGameD		= "sa_interface\menu\Textures\Room\BtnStartGame3D.dtx"
+BtnStartGameC		= "sa_interface\menu\Textures\Room\BtnStartGame4C.dtx"
+
+// Character
+BtnCharacterRt		= (100,27,195,59)
+BtnCharacterN		= "sa_interface\menu\Textures\Room\BtnCharacter1N.dtx"
+BtnCharacterH		= "sa_interface\menu\Textures\Room\BtnCharacter2H.dtx"
+BtnCharacterD		= "sa_interface\menu\Textures\Room\BtnCharacter3D.dtx"
+BtnCharacterC		= "sa_interface\menu\Textures\Room\BtnCharacter4C.dtx"
+
+// Invite
+BtnInviteRt		= (346,26,459,58)
+BtnInviteN		= "sa_interface\menu\Textures\Room\BtnInvite1N.dtx"
+BtnInviteH		= "sa_interface\menu\Textures\Room\BtnInvite2H.dtx"
+BtnInviteD		= "sa_interface\menu\Textures\Room\BtnInvite3D.dtx"
+BtnInviteC		= "sa_interface\menu\Textures\Room\BtnInvite4C.dtx"
+
+// Room Option
+BtnRoomOptionRt		= (100,66,195,98)
+BtnRoomOptionN		= "sa_interface\menu\Textures\Room\BtnRoomOption1N.dtx"
+BtnRoomOptionH		= "sa_interface\menu\Textures\Room\BtnRoomOption2H.dtx"
+BtnRoomOptionD		= "sa_interface\menu\Textures\Room\BtnRoomOption3D.dtx"
+BtnRoomOptionC		= "sa_interface\menu\Textures\Room\BtnRoomOption4C.dtx"
+
+// Team Change
+BtnTeamLeftRt		= (228,88,499,126)
+BtnTeamRightRt		= (511,88,783,126)
+
+BtnTeamChangeR_N	= "sa_interface\menu\Textures\Room\BtnTeamChangeR_N.dtx"
+BtnTeamChangeR_H	= "sa_interface\menu\Textures\Room\BtnTeamChangeR_H.dtx"
+BtnTeamChangeR_D	= "sa_interface\menu\Textures\Room\BtnTeamChangeR_D.dtx"
+BtnTeamChangeR_C	= "sa_interface\menu\Textures\Room\BtnTeamChangeR_C.dtx"
+
+BtnTeamChangeB_N	= "sa_interface\menu\Textures\Room\BtnTeamChangeB_N.dtx"
+BtnTeamChangeB_H	= "sa_interface\menu\Textures\Room\BtnTeamChangeB_H.dtx"
+BtnTeamChangeB_D	= "sa_interface\menu\Textures\Room\BtnTeamChangeB_D.dtx"
+BtnTeamChangeB_C	= "sa_interface\menu\Textures\Room\BtnTeamChangeB_C.dtx"
+
+// Top Frame Exit
+TBtnExitRt		= (690,26,787,58)
+TBtnExitN		= "sa_interface\menu\Textures\Room\TBtnExit1N.dtx"
+TBtnExitH		= "sa_interface\menu\Textures\Room\TBtnExit2H.dtx"
+TBtnExitD		= "sa_interface\menu\Textures\Room\TBtnExit3D.dtx"
+TBtnExitC		= "sa_interface\menu\Textures\Room\TBtnExit4C.dtx"
+
+ScrollTextRt		= (540,441,556,469)
+ScrollTextUpRt		= (540,425,556,441)
+ScrollTextDnRt		= (540,514,556,530)
+
+ScrollHandleN		= "sa_interface\menu\Textures\Common\ScrollHandle1N.dtx"
+ScrollHandleH		= "sa_interface\menu\Textures\Common\ScrollHandle2H.dtx"
+ScrollHandleC		= "sa_interface\menu\Textures\Common\ScrollHandle3C.dtx"
+
+ScrollUpN		= "sa_interface\menu\Textures\Common\ScrollUp1N.dtx"
+ScrollUpH		= "sa_interface\menu\Textures\Common\ScrollUp2H.dtx"
+ScrollUpD		= "sa_interface\menu\Textures\Common\ScrollUp3D.dtx"
+ScrollUpC		= "sa_interface\menu\Textures\Common\ScrollUp4C.dtx"
+
+ScrollDnN		= "sa_interface\menu\Textures\Common\ScrollDn1N.dtx"
+ScrollDnH		= "sa_interface\menu\Textures\Common\ScrollDn2H.dtx"
+ScrollDnD		= "sa_interface\menu\Textures\Common\ScrollDn3D.dtx"
+ScrollDnC		= "sa_interface\menu\Textures\Common\ScrollDn4C.dtx"
+
+////////////////////////////////맵 추가 하는 곳//////////////////////////////////
+MapSelectPos		= (16,264)
+/////////////////////////////////////////////////////////////////////////////////
+
+// Character 추가
+//--------------------------------------------------
+Light0			= "MainLight"
+Light1			= "MainLightFloor"
+Light2			= "MainLightLeft"
+Light3			= "MainLightRight"
+Character0		= "MainBase"
+//--------------------------------------------------
+
+
+ChatListRect		= (213,455,574,520)
+RoomInfoRect		= (432,325,593,385)
+SelectRect		= (212,335,397,432)
+RedTeamListRect		= (421,187,588,317)
+BlueTeamListRect	= (596,187,763,317)
+
+//[MURSUM] Option
+BtnOKTxN		= "sa_interface\menu\Textures\Common\BtnOk.dtx"
+BtnOKTxH		= "sa_interface\menu\Textures\Common\BtnOkH.dtx"
+BtnOKTxC		= "sa_interface\menu\Textures\Common\BtnOkC.dtx"
+BtnOKTxD		= "sa_interface\menu\Textures\Common\BtnOkD.dtx"
+BtnCancelTxN		= "sa_interface\menu\Textures\Common\BtnCancel.dtx"
+BtnCancelTxH		= "sa_interface\menu\Textures\Common\BtnCancelH.dtx"
+BtnCancelTxC		= "sa_interface\menu\Textures\Common\BtnCancelC.dtx"
+BtnCancelTxD		= "sa_interface\menu\Textures\Common\BtnCancelD.dtx"
+BtnScrollDownN		= "sa_interface\menu\Textures\Common\ScrollDn1N.dtx"
+BtnScrollDownH		= "sa_interface\menu\Textures\Common\ScrollDn2H.dtx"
+BtnScrollDownD		= "sa_interface\menu\Textures\Common\ScrollDn3D.dtx"
+BtnScrollDownC		= "sa_interface\menu\Textures\Common\ScrollDn4C.dtx"
+CkBtnOnD		= "sa_interface\menu\Textures\Common\BtnOnD.dtx"
+CkBtnOnH		= "sa_interface\menu\Textures\Common\BtnOnH.dtx"
+CkBtnOffD		= "sa_interface\menu\Textures\Common\BtnOffD.dtx"
+CkBtnOffH		= "sa_interface\menu\Textures\Common\BtnOffH.dtx"
+MapTypeSortN		= "sa_interface\menu\Textures\Room\BtnMapTypeN.dtx"
+MapTypeSortH		= "sa_interface\menu\Textures\Room\BtnMapTypeH.dtx"
+MapTypeSortD		= "sa_interface\menu\Textures\Room\BtnMapTypeD.dtx"
+MapTypeSortC		= "sa_interface\menu\Textures\Room\BtnMapTypeC.dtx"
+MapScrollN		= "sa_interface\menu\Textures\Common\scrollhandle1n.dtx"
+MapScrollH		= "sa_interface\menu\Textures\Common\scrollhandle2h.dtx"
+
+BtnRectCROk		= (13,409,99,436)//(13,379,99,406)
+BtnRectCRCancel		= (106,409,192,436)//(106,379,192,406)
+
+BtnPlayersDownRt	= (172, 204, 188, 220)
+BtnTimeDownRt		= (172, 234, 188, 250)
+BtnKillDownRt		= (172, 264, 188, 280)
+BtnRoundDownRt		= (172, 294, 188, 310)
+
+CkRectIntrusionOn	= (87,323,151,339)
+CkRectIntrusionOff	= (143,323,207,339)
+CkRectTeamBalOn		= (87,353,151,369)
+CkRectTeamBalOff	= (143,353,207,369)
+CkRectFreeSpecOn	= (87,383,151,399)
+CkRectFreeSpecOff	= (143,383,207,399)
+
+BtnRectMapScrollUp	= (178,80,194,96)
+BtnRectMapScrollDown	= (178,173,194,189)
+MapScrollRect		= (178,0,194,28)
+
+BtnRectMapTypeSort	= (110,63,194,77)
+
+//[MURSUM] Invite Dlg
+BtnDlgInviteRt		= (63,191,149,218)
+BtnDlgInviteN		= "sa_interface\menu\Textures\Room\BtnInviteN.dtx"
+BtnDlgInviteH		= "sa_interface\menu\Textures\Room\BtnInviteH.dtx"
+BtnDlgInviteD		= "sa_interface\menu\Textures\Room\BtnInviteD.dtx"
+BtnDlgInviteC		= "sa_interface\menu\Textures\Room\BtnInviteC.dtx"
+
+BtnDlgCancelRt		= (161,191,247,218)
+BtnDlgCancelN		= "sa_interface\menu\Textures\common\btncancel.dtx"
+BtnDlgCancelH		= "sa_interface\menu\Textures\common\btncancelH.dtx"
+BtnDlgCancelD		= "sa_interface\menu\Textures\common\btncancelD.dtx"
+BtnDlgCancelC		= "sa_interface\menu\Textures\common\btncancelC.dtx"
+
+BtnDlgInviteScroll	= (277,54,293,82)
+BtnDlgInviteScrollUp	= (277,38,293,54)
+BtnDlgInviteScrollDn	= (277,162,293,178)
+
+
+[ScreenResult]
+BackFrameTxPos_0	= (0, 0)
+BackFrameTxPos_1	= (512, 0)
+BackFrameTxPos_2	= (768, 0)
+BackFrameTxPos_3	= (0, 512)
+BackFrameTxPos_4	= (512, 512)
+BackFrameTxPos_5	= (768, 512)
+BackFrameTxPos_6	= (0, 576)
+BackFrameTxPos_7	= (512, 576)
+BackFrameTxPos_8	= (768, 576)
+BGTexture_0		= "sa_interface\menu\Textures\Result\Backframe0.dtx"
+BGTexture_1		= "sa_interface\menu\Textures\Result\Backframe1.dtx"
+BGTexture_2		= "sa_interface\menu\Textures\Result\Backframe2.dtx"
+BGTexture_3		= "sa_interface\menu\Textures\Result\Backframe3.dtx"
+BGTexture_4		= "sa_interface\menu\Textures\Result\Backframe4.dtx"
+BGTexture_5		= "sa_interface\menu\Textures\Result\Backframe5.dtx"
+BGTexture_6		= "sa_interface\menu\Textures\Result\Backframe6.dtx"
+BGTexture_7		= "sa_interface\menu\Textures\Result\Backframe7.dtx"
+BGTexture_8		= "sa_interface\menu\Textures\Result\Backframe8.dtx"
+
+BtnOkRect		= (679, 560, 765, 587)
+BtnOk			= "sa_interface\menu\Textures\Common\BtnOk.dtx"
+BtnOkH			= "sa_interface\menu\Textures\Common\BtnOkH.dtx"
+BtnOkD			= "sa_interface\menu\Textures\Common\BtnOkD.dtx"
+BtnOkC			= "sa_interface\menu\Textures\Common\BtnOkC.dtx"
+
+
+/************************************************************************
+**
+**  Font Layout
+**
+**
+**  Font<N>  (string)
+**
+**		Path to the TrueType font to use for font N
+**
+**	FontSize<N> (int)
+**
+**		Point size to use when creating the font texture for font N. The 
+**	higher the value used, the larger the font texture will be (creating
+**	cleaner text at the expense of memory. If unspecified a default value
+**	of 24 is used.
+**
+*/
+[Fonts]
+FontFile0		= "SA_Interface\Fonts\ARIALN.TTF"
+FontFace0		= "Arial Narrow"
+
+FontFile1		= "SA_Interface\Fonts\ANTQUAI.TTF"
+FontFace1		= "Book Antiqua Italic"
+
+FontFile2		= "SA_Interface\Fonts\georgiaz.ttf"
+FontFace2		= "Georgia Bold Italic"
+
+FontFile3		= "SA_Interface\Fonts\HATTEN.TTF"
+FontFace3		= "Haettenschweiler"
+
+
+
+/************************************************************************
+**
+**	HUD Layout
+**
+** The HUDLayout definitions specify positions and sizes for in-game
+** interface components. If an attribute isn't listed for a particular
+** layout, the base value defined in the default layout [HUDLayout0] will
+** be used.
+** 
+** Note:
+**		Positions (AmmoBasePos, etc.) are relative to a 640x480 resolution
+**			and will be scaled for other resolutions. 
+**		Offsets are absolute distances and are not scaled for different
+**			resolutions.
+**
+**
+**	LayoutName (Integer)
+**
+**		The string id used to identify the layout configuration.
+**
+**	BarHeight (Integer)
+**
+**		The height used for the HUD bars.
+**
+**	BarScale (Float)
+**
+**		The number of pixels per point in the various HUD bars. 
+**
+**
+**	AmmoBasePos (Point)
+**
+**		Relative position of the Ammo display.
+**
+**	UseAmmoBar (Integer)
+**
+**		0 - hides ammo bar, 1 - shows ammo bar 
+**
+**	AmmoClipOffset (Point)
+**
+**		Offset to the upper-RIGHT corner of the ammo-in-clip bar. 
+**
+**	AmmoBarOffset (Point)
+**
+**		Offset to the upper-left corner of the total ammo bar.
+**
+**	UseAmmoText (Integer)
+**
+**		0 - hides ammo text, 1 - shows ammo text 
+**
+**	AmmoTextOffset (Point)
+**
+**		Offset to the upper-left corner of the ammo text. 
+**
+**	AmmoIconOffset (Point)
+**
+**		Offset to the upper-left corner of the ammo type icon. 
+**
+**
+**	HealthBasePos (Point)
+**
+**		Relative position of the Health and Armor display.
+**
+**	UseHealthBar (Integer)
+**
+**		0 - hides health bar, 1 - shows health bar 
+**
+**	HealthBarOffset (Point)
+**
+**		Offset to the upper-left corner of the health bar.
+**
+**	ArmorBarOffset (Point)
+**
+**		Offset to the  upper-left corner of the armor bar.
+**
+**	UseHealthText (Integer)
+**
+**		0 - hides health/armor text, 1 - shows health/armor text 
+**
+**	HealthTextOffset (Point)
+**
+**		Offset to the upper-left corner of the health text. 
+**
+**
+**	ArmorTextOffset (Point)
+**
+**		Offset to the upper-left corner of the armor text. 
+**
+**	UseHealthIcon (Integer)
+**
+**		0 - hides health/armor icons, 1 - shows health/armor icons 
+**
+**	HealthIconOffset (Point)
+**
+**		Offset to the upper-left corner of the health icon. 
+**
+**	ArmorIconOffset (Point)
+**
+**		Offset to the upper-left corner of the armor icon. 
+**
+**
+**
+**	AirBasePos (Point)
+**
+**		Relative position of the Air display.
+**
+**	UseAirIcon (Integer)
+**
+**		0 - hides air icon, 1 - shows air icon
+**
+**	AirIconOffset (Point)
+**
+**		Offset to the upper-left corner of the air icon. 
+**
+**	UseAirText (Integer)
+**
+**		0 - hides air text, 1 - shows air text 
+**
+**	AirTextOffset (Point)
+**
+**		Offset to the upper-left corner of the air text. 
+**
+**	UseAirBar (Integer)
+**
+**		0 - hides air bar, 1 - shows air bar 
+**
+**	AirBarOffset (Point)
+**
+**		Offset to the upper-left corner of the air bar.
+**
+**	ModeTextPos (Point)
+**
+**		Relative position of the sunglass mode text display.
+**
+**
+**
+**	DamageBasePos (Point)
+**
+**		Relative position (upper-left corner) of the damage display.
+**
+**	DamageIconSize (int)
+**		
+**		Height and Width of the icons displaying while taking damage.
+**
+**	ActivationTextPos (Point)
+**
+**		Position of activation text
+**
+**	ActivationTextSize (int)
+**
+**		Font size of activation text
+**
+**	ActivationTextJustify (int)
+**
+**		Justification of activation text:
+**			0 = Left, 1 = Center, 2 = Right
+**
+**	ActivationTextAlpha	(float)
+**
+**		Alpha of activation text (when activation is allowed)
+**
+**	ActivationTextColor (vector)
+**
+**		Color of activation text (when activation is allowed)
+**
+**	ActivationTextDisAlpha (float)
+**
+**		Alpha of activation text (when activation is not allowed)
+**
+**	ActivationTextDisColor (vector)
+**
+**		Alpha of activation text (when activation is not allowed)
+**
+*/
+
+/*
+** 	Hud#0 (Default) is Health=baronly; Armor=baronly; Ammo=icon,text,nobar;
+*/
+
+[Scores]
+BGScore0		= "sa_interface\hud\score\scoreboard0.dtx"
+BGScore1		= "sa_interface\hud\score\scoreboard1.dtx"
+BGBasePt		= (0,0)
+BGWidth			= 556
+BGHeight		= 446
+
+TeamFrameOffset_Red	= (9,85)
+TeamFrameOffset_Blue	= (282,85)
+
+TeamFrameWidth		= 267
+TeamFrameHeight		= 320
+
+WinCountOffset		= (140,0)
+
+GameTypeTopOffset	= 27
+GameTypeMission		= "sa_interface\hud\score\GameTypeMission.dtx"
+GameTypeDeathMatch	= "sa_interface\hud\score\GameTypeDeathMatch.dtx"
+
+
+
+
+[HUDCrosshair]
+Crosshair00	= "SA_Interface\hud\crosshair\Basic\crosshair_00.dtx"
+Crosshair01	= "SA_Interface\hud\crosshair\Basic\crosshair_01.dtx"
+Crosshair02	= "SA_Interface\hud\crosshair\Basic\crosshair_02.dtx"
+Crosshair03	= "SA_Interface\hud\crosshair\Basic\crosshair_03.dtx"
+Crosshair04	= "SA_Interface\hud\crosshair\Basic\crosshair_04.dtx"
+Crosshair05	= "SA_Interface\hud\crosshair\Basic\crosshair_05.dtx"
+Crosshair06	= "SA_Interface\hud\crosshair\Basic\crosshair_06.dtx"
+Crosshair07	= "SA_Interface\hud\crosshair\Basic\crosshair_07.dtx"
+Crosshair08	= "SA_Interface\hud\crosshair\Basic\crosshair_08.dtx"
+Crosshair09	= "SA_Interface\hud\crosshair\Basic\crosshair_09.dtx"
+
+Crosshair10	= "SA_Interface\hud\crosshair\Add_1\crosshair_00.dtx"
+Crosshair11	= "SA_Interface\hud\crosshair\Add_1\crosshair_01.dtx"
+Crosshair12	= "SA_Interface\hud\crosshair\Add_1\crosshair_02.dtx"
+Crosshair13	= "SA_Interface\hud\crosshair\Add_1\crosshair_03.dtx"
+Crosshair14	= "SA_Interface\hud\crosshair\Add_1\crosshair_04.dtx"
+Crosshair15	= "SA_Interface\hud\crosshair\Add_1\crosshair_05.dtx"
+Crosshair16	= "SA_Interface\hud\crosshair\Add_1\crosshair_06.dtx"
+Crosshair17	= "SA_Interface\hud\crosshair\Add_1\crosshair_07.dtx"
+Crosshair18	= "SA_Interface\hud\crosshair\Add_1\crosshair_08.dtx"
+Crosshair19	= "SA_Interface\hud\crosshair\Add_1\crosshair_09.dtx"
+
+Crosshair20	= "SA_Interface\hud\crosshair\Add_2\crosshair_00.dtx"
+Crosshair21	= "SA_Interface\hud\crosshair\Add_2\crosshair_01.dtx"
+Crosshair22	= "SA_Interface\hud\crosshair\Add_2\crosshair_02.dtx"
+Crosshair23	= "SA_Interface\hud\crosshair\Add_2\crosshair_03.dtx"
+Crosshair24	= "SA_Interface\hud\crosshair\Add_2\crosshair_04.dtx"
+Crosshair25	= "SA_Interface\hud\crosshair\Add_2\crosshair_05.dtx"
+Crosshair26	= "SA_Interface\hud\crosshair\Add_2\crosshair_06.dtx"
+Crosshair27	= "SA_Interface\hud\crosshair\Add_2\crosshair_07.dtx"
+Crosshair28	= "SA_Interface\hud\crosshair\Add_2\crosshair_08.dtx"
+Crosshair29	= "SA_Interface\hud\crosshair\Add_2\crosshair_09.dtx"
+
+Crosshair30	= "SA_Interface\hud\crosshair\Add_3\crosshair_00.dtx"
+Crosshair31	= "SA_Interface\hud\crosshair\Add_3\crosshair_01.dtx"
+Crosshair32	= "SA_Interface\hud\crosshair\Add_3\crosshair_02.dtx"
+Crosshair33	= "SA_Interface\hud\crosshair\Add_3\crosshair_03.dtx"
+Crosshair34	= "SA_Interface\hud\crosshair\Add_3\crosshair_04.dtx"
+Crosshair35	= "SA_Interface\hud\crosshair\Add_3\crosshair_05.dtx"
+Crosshair36	= "SA_Interface\hud\crosshair\Add_3\crosshair_06.dtx"
+Crosshair37	= "SA_Interface\hud\crosshair\Add_3\crosshair_07.dtx"
+Crosshair38	= "SA_Interface\hud\crosshair\Add_3\crosshair_08.dtx"
+Crosshair39	= "SA_Interface\hud\crosshair\Add_3\crosshair_09.dtx"
+
+
+
+
+[HUDRespawn]
+BarPosY			= 360
+BarHeight		= 10
+BarScale		= 1.5
+BarTexture		= "SA_Interface\hud\bar\searchbar.dtx"
+TextPosY		= 320
+TextSize		= 18
+TextAlpha		= 1.0
+TextColor		= <192.0, 192.0, 255.0>
+TextDisAlpha		= 0.5
+TextDisColor		= <128.0, 128.0, 128.0>
+
+BarPosY			= 360
+BarHeight		= 10
+BarScale		= 1.5
+BarTexture		= "SA_Interface\hud\bar\searchbar.dtx"
+TextPosY		= 320
+TextSize		= 18
+TextAlpha		= 1.0
+TextColor		= <192.0, 192.0, 255.0>
+TextDisAlpha		= 0.5
+TextDisColor		= <128.0, 128.0, 128.0>
+
+
+
+[HUDLayout0]
+LayoutName			= 385
+BarHeight			= 22 // HealthBar,AmorBar size.
+TextHeight			= 22 // Bulet Text "1/200"
+BarScale			= 1
+
+UseAmmoBar			= 0
+AmmoBasePos			= (655,562 ) //(655,557 ) // Current Weapon Image "Left,Right Position"
+AmmoClipOffset			= (0,0) 
+AmmoClipUnitSize		= (6, 12)
+AmmoBarOffset			= (0,0) 
+UseAmmoText			= 1
+AmmoTextOffset			= (32, 6) 
+AmmoTextColor			= <255.0, 255.0, 255.0>//<255, 96, 0>
+AmmoTextAlpha			= 1.0
+AmmoIconOffset			= (2,-17) //(9,9) // Current Weapon Image "W,H Position" 
+AmmoIconSize			= (128,32) //150        // Current Weapon Image "Size"
+
+UseHealthBar			= 0
+HealthBasePos			= (16,537) // HealthBar,AmorBar position.
+HealthBarOffset			= (15,-17) // HealthBar Icon Position.
+ArmorBarOffset			= (15,4)   // AmorBar   Icon Position.
+
+// Armor 게이지에 TTF Font 을 적용!
+UseHealthText			= 1 // Font 을 사용한다.
+HealthTextOffset		= (40,-3)  //(96,11) // Font Position.
+ArmorTextOffset			= (37,-3) // Font Position.
+HealthColor			= <255.0, 255.0, 255.0> // Font Color.
+ArmorColor			= <255.0, 255.0, 255.0> // Font Color.
+HealthAlpha			= 0.8
+UseHealthIcon			= 0
+HealthIconOffset		= (0, -20)
+ArmorIconOffset			= (64, -20)
+HealthIconSize			= 10
+
+UseAirIcon			= 0
+AirBasePos			= (5,550)
+UseAirText			= 0
+AirTextOffset			= (35,-3)
+UseAirBar			= 0
+AirBarOffset			= (12,0)
+AirIconOffset			= (-20,-8)
+AirColor			= <0.0, 202.0, 158.0>
+AirAlpha			= 0.8
+AirIconSize			= (128,32)
+
+ModeTextPos			= (80,40)
+
+DamageBasePos			= (24,240)
+DamageIconSize			= 64
+
+CompassPos			= (15,7) 
+CompassSize			= 100     
+
+// GameHi GameInterface
+HealthPos	= (5,570) //(9,558)
+HealthSize	= (128,32) //(256,64) 
+ArmorPos	= (95,570) //(165,558)
+ArmorSize	= (128,32) // (256,64) 
+
+BulletBarPos	= (655,552)
+BulletBarSize	= (256,64) 
+
+TimeBarPos	= (15,110) //(544,6) 
+TimeBarSize	= (106,26) 
+
+RadarObjectSize			= 16
+RadarMaxDistance		= 4000
+RadarLivePlayerColor		= <255.0, 190.0, 18.0>
+RadarDeadPlayerColor		= <32.0, 64.0, 96.0>
+RadarTalkPlayerColor		= <255.0, 255.0, 255.0>
+RadarFlashTime			= 2.0
+
+DamageSize			= 128
+
+CarryPos			= (20,390)
+CarrySize			= 32
+
+ObjectivePos		= (170,475)  // HP Icon Position.
+ObjectiveSize		= (150,30)   // HP Icon Size.
+ObjectiveBlinkDuration		= 6.0
+ObjectiveBlinkSpeed		= 5.0
+
+PromotionPos			= (100,-50)
+PromotionSize                   = 200
+
+HideIconPos			= (308,300)
+HideIconSize			= (24,24)
+HideIconBlinkSpeed		= 3.0
+HideIconAlpha			= 0.6
+HidingBarBasePosY		= 335
+HidingBarOffset			= (0,0)
+HidingBarHeight			= 8
+HidingBarScale			= 1.2
+HidingBarTexture		= "SA_Interface\hud\hidebar.dtx"
+
+ActivationTextPos     		= (400,200) //(320, 200)
+ActivationTextSize		= 32 //16
+ActivationTextJustify  	 	= 1
+ActivationTextAlpha		= 0.7
+ActivationTextColor		= <64.0, 128.0, 255.0>
+ActivationTextColor2		= <255.0, 64.0, 18.0>
+ActivationTextDisAlpha  	= 0.7
+ActivationTextDisColor  	= <128.0, 128.0, 128.0>
+
+DebugTextPos       		= (360,200)
+DebugTextSize			= 8
+DebugTextJustify   		= 0
+DebugTextAlpha			= 1.0
+DebugTextColor			= <255.0, 255.0, 255.0>
+
+ChooserTextSize			= 50//20
+ChooserColumnWidth		= 50//20//50 // Weapon Icon Size.
+ChooserIconHeight		= 50//40//50 // Weapon Icon Size.
+ChooserTextAlpha		= 0.8
+ChooserTextColor		= <255.0, 255.0, 255.0>
+ChooserTextureScale		= 1.0
+ChooserPosition			= 50//10
+
+DistanceIconPos			= (288,336)
+DistanceIconBlinkSpeed		= 6.0
+DistanceIconAlpha		= 0.8
+DistanceIconFadeOutSpeed	= 1.0
+
+ProgressBarBasePosY		= 280
+ProgressBarOffset		= (0,0)
+ProgressBarHeight		= 15
+ProgressBarScale		= 3.0
+ProgressBarTexture		= "SA_Interface\hud\Bar\searchbar.dtx"
+
+DisplayMeterBasePosY		= 20
+DisplayMeterOffset		= (0,0)
+DisplayMeterHeight		= 10
+DisplayMeterScale		= 2
+DisplayMeterTexture		= "SA_Interface\hud\bossbar.dtx"
+
+
+
+
+/************************************************************************
+**
+**	Miscellaneous Layout
+**
+** The Miscellaneous definition specifies data for interface components
+** not covered under other definitions.
+**
+**	MessageBoxTexture (String)
+**
+**		The name of the DTX to use for background art on the Message Box.
+**
+**	DeathDelay (Float)
+**
+**		How long (in seconds) to wait after player dies before showing the Mission Failure screen.
+**
+**	SpyVisionModelColor (Vector)
+**
+**		Color to add to models while using spy vision <r, g, b>
+**
+**	SpyVisionScreenTint (Vector)
+**
+**		Color to tint the screen while using spy vision <r, g, b>
+**
+**	WeaponPickupColor (Vector)
+**
+**		Color to tint the screen when a weapon is picked up <r, g, b>
+**
+**	AmmoPickupColor (Vector)
+**
+**		Color to tint the screen when a weapon is picked up <r, g, b>
+**
+**	TintTime (Float)
+**
+**		Duration in seconds of screen tint when weapons or ammo are picked up
+**
+**	TimerFont (int)
+**
+**		Index of the font to use on screen timers.
+**
+**	TimerSize (int)
+**
+**		Size of the font to use on screen timers.
+**
+**	TimerPos (point)
+**
+**		Position at which to display the timer.
+**
+**
+*/
+
+[Miscellaneous]
+//# game Quit 시  나타나는 frame box 
+MessageBoxTexture		= "SA_interface\menu\Textures\Common\DialogFrame.dtx"
+DialogFrame			= "SA_interface\menu\Textures\Common\DialogFrame.dtx"
+DialogFontFace			= 1
+DialogFontSize			= 14
+DeathDelay			= 5.0
+SpyVisionModelColor		= <0.0, 0.0, 96.0>
+SpyVisionLightScale		= <0.0, 0.0, 255.0>
+WeaponPickupColor		= <80.0, 40.0, 128.0>
+AmmoPickupColor			= <80.0, 40.0, 128.0>
+TintTime			= 2.000000
+HUDChoserHColor			= <255.0, 255.0, 255.0>
+CrosshairGapMin			= 5
+CrosshairGapMax			= 25
+CrosshairBarMin			= 8
+CrosshairBarMax			= 32
+PerturbRotationEffect		= 0
+PerturbIncreaseSpeed		= 3
+PerturbDecreaseSpeed		= 3
+PerturbWalkPercent		= 0.5
+MessageMinimumTime		= 1
+MessageMinimumFade		= 0.25
+PopupTextRect			= (20,80,620,340)
+ObjectiveRect			= (80,80,560,340)
+SubtitleTint			= <255.0, 255.0, 128.0>
+HealthTint			= <255.0, 128.0, 128.0>
+ArmorTint			= <128.0, 128.0, 255.0>
+AmmoTint			= <240.0, 240.0, 128.0>
+PopupTint			= <255.0, 255.0, 255.0>
+Team1Color			= <64.0, 64.0, 255.0>
+Team2Color			= <255.0, 64.0, 64.0>
+TimerColor			= <100.0,255.0,200.0>
+TimerFont			= 1
+TimerSize			= 24
+TimerPos			= (65,108)
+//TimerPos			= (747,108)
+
+PasswordEditBoxTexture		= "SA_interface\menu\Textures\Common\edittback.dtx"
+PasswordEditBoxTexturePos	= (0, 0, 250, 20)
+
+BackFrameErrorTx		= "SA_interface\menu\Textures\Common\DlgFrameError.dtx"
+BackFrameMessageTx		= "SA_interface\menu\Textures\Common\DlgFrameMsg.dtx"
+BackFrameWeaponTx		= "SA_interface\menu\Textures\Common\DlgFrameWeapon.dtx"
+
+//[MURSUM] DlgCommon
+BtnOKTxN		= "sa_interface\menu\Textures\Common\BtnOk.dtx"
+BtnOKTxH		= "sa_interface\menu\Textures\Common\BtnOkH.dtx"
+BtnOKTxC		= "sa_interface\menu\Textures\Common\BtnOkC.dtx"
+BtnOKTxD		= "sa_interface\menu\Textures\Common\BtnOkD.dtx"
+BtnCancelTxN		= "sa_interface\menu\Textures\Common\BtnCancel.dtx"
+BtnCancelTxH		= "sa_interface\menu\Textures\Common\BtnCancelH.dtx"
+BtnCancelTxC		= "sa_interface\menu\Textures\Common\BtnCancelC.dtx"
+BtnCancelTxD		= "sa_interface\menu\Textures\Common\BtnCancelD.dtx"
+
+MsgBoxBackFrameT	= "sa_interface\menu\Textures\Common\MessageBox1T.dtx"
+MsgBoxBackFrameM	= "sa_interface\menu\Textures\Common\MessageBox2M.dtx"
+MsgBoxBackFrameB	= "sa_interface\menu\Textures\Common\MessageBox3B.dtx"
+MsgBoxBackFrameB_ON	= "sa_interface\menu\Textures\Common\MessageBox3B_ONLY_NOTICE.dtx"
+
+MsgBoxMessageGap	= 48.0
+MsgBoxBtnInterval	= 90
+MsgBoxVisibleTextureWidth = 326.0
+MsgBoxVisibleTextureTopHeight = 36.0
+MsgBoxVisibleTextureBotHeight = 64.0
+
+
+BtnMessageOkTxPos		= (19,83,105,110)
+BtnMessageCancelTxPos		= (134,83,220,110)
+
+BtnWeaponOkPos			= (158,204)
+BtnWeaponCancelPos		= (292,204)
+
+
+
+
+
+
+/************************************************************************
+**
+**  Character Layout
+**
+*/
+// 현재 SuddenAttack에서 사용하고 있는 Interface Model [Character Select 화면에서 사용]
+[Character0]
+Name			= "RedBase"
+Model			= "SA_CHARACTERS\MODELS\korea_defense.ltb"
+Skin0			= "SA_CHARACTERS\SKINS\K_defense_face.DTX"
+Skin1			= "SA_CHARACTERS\SKINS\K_defense_body.DTX"
+Pos			= <-50.0,-10.0,170.0>
+//Pos			= <-60.0,-5.0,200.0>
+Scale			= 1.0
+Rotation		= 0.0
+RenderStyle0		= "RENDERSTYLES\default.ltb"
+
+[Character1]
+Name			= "BlueBase"
+Model			= "SA_CHARACTERS\MODELS\Korea_attack_base.LTB"
+Skin0			= "SA_CHARACTERS\skins\Korea_attack_face.DTX"
+skin1			= "SA_CHARACTERS\skins\Korea_attack_body.DTX"
+Pos			= <50.0,-10.0,170.0>
+//Pos			= <60.0,-5.0,200.0>
+Scale			= 1.0
+Rotation		= 0.0
+RenderStyle0		= "RENDERSTYLES\default.ltb"
+
+[Character2]
+Name			= "InvenBase"
+Model			= "SA_CHARACTERS\MODELS\Korea_attack_base.LTB"
+Skin0			= "SA_CHARACTERS\skins\Korea_attack_face.DTX"
+skin1			= "SA_CHARACTERS\skins\Korea_attack_body.DTX"
+//Pos			= <-145.0,15.0,240.0>
+Pos			= <-100.0,28.0,240.0>
+Scale			= 1.0
+Rotation		= -30.0
+RenderStyle0		= "RENDERSTYLES\default.ltb"
+
+[Character3]
+Name			= "MainBase"
+Model			= "SA_CHARACTERS\MODELS\Korea_attack_base.LTB"
+Skin0			= "SA_CHARACTERS\skins\Korea_attack_face.DTX"
+skin1			= "SA_CHARACTERS\skins\Korea_attack_body.DTX"
+Pos			= <-75.0,0.0,200.0>
+Scale			= 0.6
+//Scale			= 0.5
+Rotation		= 0.0
+RenderStyle0		= "RENDERSTYLES\default.ltb"
+
+/************************************************************************
+**
+**  Interface Lights Layout
+**
+*/
+
+// [GameHi] Character Select 화면에서 사용하는 Light
+[Light0]
+Name			= "RedLight"
+Pos			= <50.0,10.0,170.0>
+Color			= <160.0,160.0,170.0>
+Radius			= 1200.0
+
+[Light1]
+Name			= "BlueLight"
+Pos			= <-50.0, 10.0,170.0>
+Color			= <160.0,160.0,170.0>
+Radius			= 1200.0
+
+[Light2]
+Name			= "RedLightFloor"
+Pos			= <50.0,-15.0,140.0>
+Color			= <160.0,160.0,170.0>
+Radius			= 1200.0
+
+[Light3]
+Name			= "BlueLightFloor"
+Pos			= <-50.0, -15.0,140.0>
+Color			= <160.0,160.0,170.0>
+Radius			= 1200.0
+
+[Light4]
+Name			= "InvenLightFloor"
+Pos			= <-160.0,10.0,150.0>
+Color			= <255.0,255.0,255.0>
+Radius			= 1200.0
+
+[Light5]
+Name			= "InvenLightFloor"
+Pos			= <-160.0,-15.0,150.0>
+Color			= <255.0,255.0,255.0>
+Radius			= 1200.0
+
+[Light6]
+Name			= "InvenLightLeft"
+Pos			= <-180.0,-15.0,130.0>
+Color			= <255.0,255.0,255.0>
+Radius			= 1200.0
+
+[Light7]
+Name			= "InvenLightRight"
+Pos			= <-140.0,-15.0,130.0>
+Color			= <255.0,255.0,255.0>
+Radius			= 1200.0
+
+[Light8]
+Name			= "MainLight"
+Pos			= <-75.80,0.0,100.0>
+Color			= <255.0,255.0,255.0>
+Radius			= 1200.0
+
+[Light9]
+Name			= "MainLightFloor"
+Pos			= <0.0,-80.0,100.0>
+Color			= <255.0,255.0,255.0>
+Radius			= 1200.0
+
+[Light10]
+Name			= "MainLightLeft"
+Pos			= <-90.0,0.0,100.0>
+Color			= <255.0,255.0,255.0>
+Radius			= 1200.0
+
+[Light11]
+Name			= "MainLightRight"
+Pos			= <-50.0,0.0,100.0>
+Color			= <255.0,255.0,255.0>
+Radius			= 1200.0
