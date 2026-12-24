@@ -201,6 +201,17 @@ jobs:
                   if fn.lower().endswith('.h'):
                       shutil.copyfile(os.path.join(patched, fn), os.path.join(raw_inc, fn)); n += 1
           log('patched headers copied into SDK/Inc: %d' % n)
+          renamed = 0
+          for base in [os.path.join(tools, 'shared'), os.path.join(tools, 'ModelEdit')]:
+              for dp, dn, fns in os.walk(base):
+                  for fn in fns:
+                      if not fn.lower().endswith(('.h', '.cpp')): continue
+                      p = os.path.join(dp, fn)
+                      d = open(p, 'rb').read()
+                      if b'CKeyFrame' in d:
+                          open(p, 'wb').write(d.replace(b'CKeyFrame', b'CLithKeyFrame'))
+                          renamed += 1
+          log('renamed CKeyFrame -> CLithKeyFrame in %d files' % renamed)
           lts = os.path.join(tools, 'shared', 'model', 'ltaScene.h')
           if os.path.exists(lts):
               d = open(lts, 'rb').read().decode('latin-1')
