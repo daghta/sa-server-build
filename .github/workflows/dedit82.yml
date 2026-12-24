@@ -1,0 +1,669 @@
+name: dedit82
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dedit82.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the 2009 source package
+        id: pkg
+        uses: actions/cache@v4
+        with:
+          path: pkg/sa_full.7z
+          key: sa-full-killerstefan-v1
+
+      - name: Download the 2009 source package
+        if: steps.pkg.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          $page = Invoke-WebRequest -Uri 'https://www.mediafire.com/file/urszmchz5rwx54z/' -UserAgent $ua -MaximumRedirection 5
+          $m = [regex]::Match($page.Content, 'href="(https://download[0-9]*\.mediafire\.com[^"]+)"')
+          if (-not $m.Success) { throw 'no mediafire direct link' }
+          Invoke-WebRequest -Uri $m.Groups[1].Value -UserAgent $ua -OutFile 'pkg/sa_full.7z' -MaximumRedirection 5
+
+      - name: Extract the object DLL sources and the engine tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          New-Item -ItemType Directory -Force -Path src | Out-Null
+          & $sevenZip x 'pkg/sa_full.7z' "-pKillerStefan" "-osrc" -y `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/SDK/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Runtime/shared/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/ObjectDLL/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/Shared/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/Libs/ServerDir/*" `
+            "Sudden Attack Full Source + Dev Tools/gotools/GlobalOps/Worlds/*/*" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/SA_SCRIPTS/*" `
+            "Sudden Attack Full Source + Dev Tools/SA/MSVCIRTD.DLL" `
+            "Sudden Attack Full Source + Dev Tools/SA/msvcrtd.dll" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/MFCStub/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/StdLith/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/Lith/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/ButeMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/CryptMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/RegMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/RegMgr32/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/GenRegMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/STLPort-4.0/*" | Select-Object -Last 3 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z failed: $LASTEXITCODE" }
+          $root = Join-Path $env:GITHUB_WORKSPACE 'src\Sudden Attack Full Source + Dev Tools'
+          $os = Join-Path $root 'Johnson_Code\Johnson_Client\ObjectDLL\ObjectShared'
+          $sa = Join-Path $root 'Johnson_Code\Johnson_Client\ObjectDLL\SA'
+          "OS_DIR=$os" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SA_DIR=$sa" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $lines = @('## object dll tree', '```')
+          foreach ($p in @($os,$sa)) {
+            if (Test-Path $p) { $lines += ($p.Replace($root,'') + ' cpp=' + (Get-ChildItem $p -Filter *.cpp -File).Count + ' h=' + (Get-ChildItem $p -Filter *.h -File).Count) } else { $lines += ('missing ' + $p) }
+          }
+          $st = Join-Path $root 'Johnson_Code\Libs\STLPort-4.0'
+          $lines += ('stlport=' + (Test-Path $st))
+          $lines += '```'
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Patch the SDK interface headers into a build copy
+        shell: pwsh
+        run: |
+          $S = $env:GITHUB_STEP_SUMMARY
+          $root = Join-Path $env:GITHUB_WORKSPACE 'src\Sudden Attack Full Source + Dev Tools'
+          $src = Join-Path $root 'Johnson_Code\Johnson_Engine\SDK\Inc'
+          $dst = Join-Path $env:GITHUB_WORKSPACE 'sdkinc'
+          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          Copy-Item (Join-Path $src '*') $dst -Force -Recurse
+          $f = Join-Path $dst 'iltclient.h'
+          $t = [System.IO.File]::ReadAllText($f)
+          $log = @('## sdk header patches (build copy only)', '```')
+          $pairs = @(
+            @('uint32 * dwSize = NULL','uint32 * dwSize'),
+            @('LTRGB* pClearColor = 0','LTRGB* pClearColor'),
+            @('uint32 flags = END3D_CANDRAWCONSOLE','uint32 flags'),
+            @('bool bTermShell=true','bool bTermShell'),
+            @('bool bTermShell = true','bool bTermShell')
+          )
+          foreach ($p in $pairs) {
+            $n = ([regex]::Matches($t, [regex]::Escape($p[0]))).Count
+            if ($n -gt 0) { $t = $t.Replace($p[0], $p[1]); $log += ('patched ' + $n + 'x: ' + $p[0] + ' -> ' + $p[1]) }
+          }
+          [System.IO.File]::WriteAllText($f, $t)
+          $p2 = Join-Path $dst 'ltproperty.h'
+          if (Test-Path $p2) {
+            $t2 = [System.IO.File]::ReadAllText($p2)
+            $n2 = ([regex]::Matches($t2, 'static const knExtraReserveBuffer = 3;')).Count
+            if ($n2 -gt 0) { $t2 = $t2.Replace('static const knExtraReserveBuffer = 3;','static const int knExtraReserveBuffer = 3;'); [System.IO.File]::WriteAllText($p2, $t2); $log += ('patched ' + $n2 + 'x: ltproperty.h implicit int -> int') }
+          }
+          $p4 = Join-Path $dst 'iltrefcount.h'
+          if (Test-Path $p4) {
+            $t4 = [System.IO.File]::ReadAllText($p4)
+            if ($t4 -notmatch 'operator==\(T \*pPtr\) const') {
+              $nl = [Environment]::NewLine
+              $ins = 'bool operator==(T *pPtr) const {' + $nl + 'return m_pPtr == pPtr;' + $nl + '}' + $nl
+              $t4 = $t4.Replace('bool operator==(const T *pPtr) const {', $ins + 'bool operator==(const T *pPtr) const {')
+              [System.IO.File]::WriteAllText($p4, $t4)
+              $log += 'patched 1x: iltrefcount.h non-const operator== overload added'
+            }
+          }
+          $p5 = Join-Path $env:OS_DIR 'Character.cpp'
+          if (Test-Path $p5) {
+            $t5 = [System.IO.File]::ReadAllText($p5)
+            $pat = "char* szTemp;`r`n`tg_pModelButeMgr->GetModelHeadSkinFilename"
+            $n5 = ([regex]::Matches($t5, [regex]::Escape($pat))).Count
+            if ($n5 -gt 0) { $t5 = $t5.Replace($pat, "const char* szTemp;`r`n`tg_pModelButeMgr->GetModelHeadSkinFilename"); [System.IO.File]::WriteAllText($p5, $t5); $log += ('patched ' + $n5 + 'x: Character.cpp char* szTemp -> const char* (matches const char*& param)') }
+          }
+          $p6 = Join-Path $env:OS_DIR 'Sparam.cpp'
+          if (Test-Path $p6) {
+            $t6 = [System.IO.File]::ReadAllText($p6)
+            if ($t6.Contains('char* sStart = strstr(sSource, sRealId);')) {
+              $t6 = $t6.Replace('char* sStart = strstr(sSource, sRealId);','char* sStart = (char*)strstr(sSource, sRealId);')
+              [System.IO.File]::WriteAllText($p6, $t6)
+              $log += 'patched 1x: Sparam.cpp strstr const -> char* cast'
+            }
+          }
+          $p7 = Join-Path $root 'Johnson_Code\Libs\MFCStub\mfcs_string.cpp'
+          if (Test-Path $p7) {
+            $L7 = [System.IO.File]::ReadAllLines($p7)
+            $done7 = 0
+            for ($i7 = 310; $i7 -lt [Math]::Min(345, $L7.Length); $i7++) {
+              $ln = $L7[$i7]
+              if ($ln -match '^\s*char\s*\*\s*(\w+)\s*=\s*(.+);\s*$' -and $ln -notmatch '\(char\s*\*\)') {
+                $log += ('mfcs line ' + ($i7+1) + ': ' + $ln.Trim())
+                $L7[$i7] = [regex]::Replace($ln, '^\s*char\s*\*\s*(\w+)\s*=\s*(.+);\s*$', '  char* $1 = (char*)($2);')
+                $done7++
+              }
+            }
+            if ($done7 -gt 0) { [System.IO.File]::WriteAllLines($p7, $L7); $log += ('patched ' + $done7 + 'x: mfcs_string.cpp char* init const -> cast') }
+          }
+          $p3 = Join-Path $root 'Johnson_Code\Libs\ButeMgr\ButeMgr.h'
+          if (Test-Path $p3) {
+            $t3 = [System.IO.File]::ReadAllText($p3)
+            $n3 = ([regex]::Matches($t3, 'new std::istrstream\(buf2, pOss->pcount\(\)\)')).Count
+            if ($n3 -gt 0) { $t3 = $t3.Replace('new std::istrstream(buf2, pOss->pcount())','new std::istrstream(buf2, (int)pOss->pcount())'); [System.IO.File]::WriteAllText($p3, $t3); $log += ('patched ' + $n3 + 'x: ButeMgr.h istrstream streamsize -> int cast') }
+          }
+          $log += '```'
+          $log | Out-File -FilePath $S -Append -Encoding utf8
+          $log | ForEach-Object { Write-Host $_ }
+          "SDK_INC_PATCHED=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: DirectX 8.1 SDK
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch DX8
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri 'https://archive.org/download/dx81sdk_full/dx81sdk_full.exe' -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 2 | Write-Host
+
+      - name: Locate DX8 and build a core-filtered include dir
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' | Select-Object -First 1
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          $dst = Join-Path $env:GITHUB_WORKSPACE 'dx8inc'
+          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          $deny = @('basetsd.h','windows.h','winnt.h','windef.h','winbase.h','winerror.h','minwindef.h','guiddef.h','poppack.h','pshpack1.h','pshpack2.h','pshpack4.h','pshpack8.h','wtypes.h','wtypesbase.h','unknwn.h','unknwnbase.h','objbase.h','objidl.h','objidlbase.h','ole2.h','oleidl.h','propidl.h','propidlbase.h','rpc.h','rpcdce.h','rpcdcep.h','rpcndr.h','rpcnsip.h','rpcsal.h','rpcasync.h','winsock.h','winsock2.h','ws2def.h','ws2tcpip.h','ws2ipdef.h','mswsock.h','winuser.h','wingdi.h','wincon.h','winver.h','commctrl.h','commdlg.h','shlobj.h','shellapi.h','mmsystem.h','time.h','winreg.h','winnls.h','winioctl.h','winspool.h','winperf.h','winsvc.h')
+          $kept = 0
+          Get-ChildItem $inc.FullName -File -Filter *.h | ForEach-Object {
+            if ($deny -notcontains $_.Name.ToLower()) { Copy-Item $_.FullName $dst -Force; $kept++ }
+          }
+          "DX8_INC_FILTERED=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @('## filtered DX8 include', '```', ('kept=' + $kept), '```') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Compat shims
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:GITHUB_WORKSPACE 'compat'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          Set-Content -Path (Join-Path $d 'iostream.h') -Encoding ascii -Value @('#pragma once','#include <iostream>','#include <iomanip>','#include <fstream>','#include <strstream>','using namespace std;')
+          foreach ($n in @('fstream.h','strstream.h','iomanip.h','sstream.h')) { Set-Content -Path (Join-Path $d $n) -Encoding ascii -Value @('#pragma once','#include <iostream.h>') }
+          "COMPAT_DIR=$d" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Fetch the built dedit.exe from the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'dedit-v1.zip'
+          $ok = $false
+          for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+            try {
+              if (Get-Command gh -ErrorAction SilentlyContinue) {
+                gh release download dedit-v1 --pattern 'dedit-v1.zip' --output $zip --clobber 2>&1 | Out-Host
+                if ((Test-Path $zip) -and ((Get-Item $zip).Length -gt 1000)) { $ok = $true }
+              }
+            } catch { Write-Host ('gh attempt ' + $i + ' failed: ' + $_.Exception.Message) }
+            if (-not $ok) {
+              try {
+                Invoke-WebRequest -Uri 'https://github.com/daghta/sa-server-build/releases/download/dedit-v1/dedit-v1.zip' -OutFile $zip -MaximumRedirection 5 -Headers @{ 'User-Agent' = 'curl/8.4.0' }
+                if ((Test-Path $zip) -and ((Get-Item $zip).Length -gt 1000)) { $ok = $true }
+              } catch { Write-Host ('iwr attempt ' + $i + ' failed: ' + $_.Exception.Message) }
+            }
+            if (-not $ok) { Start-Sleep -Seconds 5 }
+          }
+          if (-not $ok) { throw 'could not download dedit-v1.zip after 3 attempts' }
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'deditbin'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = Get-ChildItem $dir -Recurse -Filter 'dedit.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'dedit.exe not found in the release zip' }
+          "DEDIT_DIR=$($exe.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @('## dedit.exe', '```', ('exe=' + $exe.FullName + ' bytes=' + $exe.Length), '```') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Build the object DLL
+        shell: pwsh
+        run: |
+          $py = @'
+          import os, re, subprocess, sys
+          W = os.environ['GITHUB_WORKSPACE']
+          root = os.path.join(W, 'src', 'Sudden Attack Full Source + Dev Tools')
+          osd = os.environ['OS_DIR']
+          sad = os.environ['SA_DIR']
+          out = []
+          def log(m):
+              print(m); out.append(m)
+          incs = [
+              os.environ['SDK_INC_PATCHED'], osd,
+              os.path.join(root, 'Johnson_Code', 'Johnson_Client', 'Shared'),
+              os.path.join(root, 'Johnson_Code', 'Johnson_Client', 'Shared', 'SA'),
+              os.path.join(root, 'Johnson_Code', 'Johnson_Client', 'Libs', 'ServerDir'),
+              os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'SDK', 'Inc'),
+              os.path.join(root, 'Johnson_Code', 'Libs', 'StdLith'),
+              os.path.join(root, 'Johnson_Code', 'Libs', 'ButeMgr'),
+              os.path.join(root, 'Johnson_Code', 'Libs', 'CryptMgr'),
+              os.path.join(root, 'Johnson_Code', 'Libs', 'Lith'),
+              os.path.join(root, 'Johnson_Code', 'Libs', 'MFCStub'),
+              os.path.join(root, 'Johnson_Code', 'Libs', 'RegMgr'),
+              os.environ['DX8_INC_FILTERED'], os.environ['COMPAT_DIR'],
+          ]
+          incs = [i for i in incs if os.path.isdir(i)]
+          import shutil
+          raw_inc = os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'SDK', 'Inc')
+          patched_inc = os.environ.get('SDK_INC_PATCHED', '')
+          cpc = 0
+          if os.path.isdir(raw_inc) and os.path.isdir(patched_inc):
+              for fn in sorted(os.listdir(patched_inc)):
+                  if fn.lower().endswith('.h'):
+                      shutil.copyfile(os.path.join(patched_inc, fn), os.path.join(raw_inc, fn)); cpc += 1
+          log('patched headers copied into SDK/Inc: %d' % cpc)
+          def patch_src(rel, pairs):
+              p = os.path.join(root, rel)
+              if not os.path.exists(p):
+                  log('patch target missing: ' + rel); return
+              t = open(p, 'rb').read().decode('latin-1')
+              n = 0
+              for a, b in pairs:
+                  c = t.count(a)
+                  if c:
+                      t = t.replace(a, b); n += c
+              if n:
+                  open(p, 'wb').write(t.encode('latin-1'))
+                  log('patched %dx: %s' % (n, rel))
+          patch_src('Johnson_Code/Johnson_Client/Shared/CharacterAlignment.cpp',
+                    [('std::make_pair< std::string,int>', 'std::make_pair')])
+          patch_src('Johnson_Code/Johnson_Client/Shared/SearchItemMgr.cpp',
+                    [('char* pszTmp = strpbrk(', 'char* pszTmp = (char*)strpbrk(')])
+          defs = ['NDEBUG','_LIB','_NOLFBUILD','USE_INTEL_COMPILER','WIN32','_WINDOWS','NOPS2','_SERVERBUILD','_AFXDLL','AFXDLL',
+                  '_NO_AI_ASSERT','MEMTRACK_SERVER','_WIN32_WINNT=0x0601','WINVER=0x0601',
+                  '_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS','_CRT_SECURE_NO_WARNINGS','_CRT_NONSTDC_NO_WARNINGS']
+          srcs = []
+          def add_dir(d, skip_re=None):
+              n = 0
+              if not os.path.isdir(d): return 0
+              for fn in sorted(os.listdir(d)):
+                  if not fn.lower().endswith(('.cpp', '.c')): continue
+                  if skip_re and re.search(skip_re, fn, re.I): continue
+                  if fn.lower().startswith('stdafx'): continue
+                  srcs.append(os.path.join(d, fn)); n += 1
+              return n
+          seen = set()
+          def add_file(p):
+              key = p.lower()
+              if os.path.basename(key) in ('animationlex.cpp', 'animationparse.cpp'): return 0
+              if key in seen: return 0
+              if not os.path.exists(p): return 0
+              seen.add(key); srcs.append(p); return 1
+          def dsp_sources():
+              res = 0
+              for pf in [os.path.join(root, 'Johnson_Code', 'Johnson_Client', 'ObjectDLL', 'ObjectShared', 'ObjectShared.dsp'),
+                         os.path.join(root, 'Johnson_Code', 'Johnson_Client', 'ObjectDLL', 'SA', 'Object.dsp')]:
+                  if not os.path.exists(pf):
+                      log('missing project file ' + os.path.relpath(pf, root)); continue
+                  d0 = os.path.dirname(pf)
+                  txt = open(pf, 'rb').read().decode('latin-1')
+                  n = 0; miss = 0
+                  for m in re.finditer(r'^SOURCE=(.+)$', txt, re.M):
+                      raw = m.group(1).strip().strip('"')
+                      if '$(InputPath)' in raw or not raw: continue
+                      p = os.path.normpath(os.path.join(d0, raw))
+                      if not p.lower().endswith(('.cpp', '.c')): continue
+                      if add_file(p): n += 1
+                      elif not os.path.exists(p): miss += 1
+                  log('project %s: added=%d missing=%d' % (os.path.basename(pf), n, miss))
+                  res += n
+              return res
+          nd = dsp_sources()
+          def add_dir(d, skip_re=None):
+              n = 0
+              if not os.path.isdir(d): return 0
+              for fn in sorted(os.listdir(d)):
+                  if not fn.lower().endswith(('.cpp', '.c')): continue
+                  if skip_re and re.search(skip_re, fn, re.I): continue
+                  if fn.lower().startswith('stdafx'): continue
+                  n += add_file(os.path.join(d, fn))
+              return n
+          n1 = add_dir(osd, r'^Animation(Lex|Parse)\.cpp$')
+          n2 = add_dir(sad)
+          libroot = os.path.join(root, 'Johnson_Code', 'Libs')
+          n3 = 0
+          for sub in ['StdLith','Lith','ButeMgr','CryptMgr','RegMgr','MFCStub','ZLib','GenRegMgr','RegMgr32']:
+              sk = r'^(mfcs_point|mfcs_rect)\.cpp$' if sub == 'MFCStub' else None
+              n3 += add_dir(os.path.join(libroot, sub), sk)
+          log('sources: dsp=%d objectshared_dir=%d object_dir=%d libs=%d total=%d' % (nd, n1, n2, n3, len(srcs)))
+          log('incs=%d' % len(incs))
+          objdir = os.path.join(W, 'obj'); os.makedirs(objdir, exist_ok=True)
+          rsp = os.path.join(W, 'objbuild.rsp')
+          with open(rsp, 'w', encoding='ascii') as f:
+              f.write('/nologo\n/c\n/W0\n/O2\n/MD\n/EHsc\n/Zc:forScope-\n')
+              for d in defs: f.write('/D%s\n' % d)
+              for i in incs: f.write('/I"%s"\n' % i)
+          ok = 0; bad = []
+          for s in srcs:
+              o = os.path.join(objdir, os.path.basename(s) + '.obj')
+              r = subprocess.run('cl @%s /Fo"%s" "%s"' % (rsp, o, s), capture_output=True, text=True, shell=True)
+              if r.returncode != 0:
+                  bad.append((os.path.basename(s), (r.stdout + r.stderr)))
+              else:
+                  ok += 1
+          log('compile ok=%d failed=%d' % (ok, len(bad)))
+          for name, txt in bad[:8]:
+              lines = [l for l in txt.splitlines() if 'error' in l.lower()][:2]
+              log('  ' + name + ' :: ' + ' ;; '.join(lines))
+          def do_link():
+              objs = [os.path.join(objdir, f) for f in os.listdir(objdir) if f.lower().endswith('.obj')]
+              lrsp = os.path.join(W, 'link.rsp')
+              elib = os.path.join(root, 'Johnson_Code', 'Libs', 'built', 'Release')
+              log('engine libdir exists=%s' % os.path.isdir(elib))
+              if os.path.isdir(elib):
+                  log('engine libs: %s' % ', '.join(sorted(x for x in os.listdir(elib) if x.lower().endswith('.lib'))))
+              with open(lrsp, 'w', encoding='ascii') as f:
+                  f.write('/nologo\n/DLL\n/OUT:"%s"\n' % os.path.join(W, 'Object.lto'))
+                  if os.path.isdir(elib): f.write('/LIBPATH:"%s"\n' % elib)
+                  d8 = os.environ.get('DX8_LIB', '')
+                  if d8 and os.path.isdir(d8): f.write('/LIBPATH:"%s"\n' % d8)
+                  for o in objs: f.write('"%s"\n' % o)
+                  for lb in ['kernel32.lib','user32.lib','gdi32.lib','winmm.lib','wsock32.lib','advapi32.lib','ole32.lib','oleaut32.lib','uuid.lib','shell32.lib','comdlg32.lib']:
+                      f.write(lb + '\n')
+              return subprocess.run('link @%s' % lrsp, capture_output=True, text=True, shell=True)
+          def definers(names):
+              res = []
+              pat = re.compile(r'^[A-Za-z_][\w\s\*&:<>,]*\b(' + '|'.join(re.escape(n) for n in names) + r')\s*\([^;]*\)\s*$', re.M)
+              for base, dirs, files in os.walk(os.path.join(root, 'Johnson_Code')):
+                  dirs[:] = [d for d in dirs if d.lower() not in ('tools', 'gotools', '.git')]
+                  for fn in files:
+                      if not fn.lower().endswith(('.cpp', '.c')): continue
+                      p = os.path.join(base, fn)
+                      if p in srcs: continue
+                      try: t2 = open(p, 'rb').read().decode('latin-1')
+                      except Exception: continue
+                      if pat.search(t2): res.append(p)
+              return res
+          def strict_definers(names):
+              res = []
+              pats = [re.compile(r'^(?:[A-Za-z_][\w\s\*&:<>,]*?\s)?(?:[A-Za-z_]\w*::)?' + re.escape(n) + r'\s*\([^;{}]*\)\s*$', re.M) for n in names]
+              for base, dirs, files in os.walk(os.path.join(root, 'Johnson_Code')):
+                  dirs[:] = [dd for dd in dirs if dd.lower() not in ('tools', 'gotools', '.git')]
+                  for fn in files:
+                      if not fn.lower().endswith(('.cpp', '.c')): continue
+                      p2 = os.path.join(base, fn)
+                      if p2 in srcs: continue
+                      try: t3 = open(p2, 'rb').read().decode('latin-1')
+                      except Exception: continue
+                      if any(pt.search(t3) for pt in pats): res.append(p2)
+              return res
+          def projfiles():
+              pj = os.path.join(root, 'Johnson_Code', 'Johnson_Client', 'ObjectDLL')
+              hits = []
+              for base, dirs, files in os.walk(pj):
+                  for fn in files:
+                      if fn.lower().endswith(('.dsp', '.vcproj', '.vcxproj')):
+                          hits.append(os.path.join(base, fn))
+              return hits
+          if not bad:
+              r = do_link()
+              log('link rc=%d' % r.returncode)
+              for l in (r.stdout + r.stderr).splitlines()[:30]: log('  ' + l)
+              if r.returncode != 0:
+                  txt = r.stdout + r.stderr
+                  names = sorted(set(re.findall(r'\?([A-Za-z_][A-Za-z0-9_]*)@@', txt)))
+                  log('unresolved names=%d: %s' % (len(names), ', '.join(names[:25])))
+                  for pf in projfiles()[:2]:
+                      log('project file ' + os.path.relpath(pf, root))
+                      try:
+                          pj2 = open(pf, 'rb').read().decode('latin-1').splitlines()
+                          for l in [x for x in pj2 if 'SOURCE=' in x.upper() or '.cpp' in x.lower() or '.lib' in x.lower()][:40]:
+                              log('  ' + l.strip()[:160])
+                      except Exception as e:
+                          log('  read failed: %s' % e)
+                  found = strict_definers(names)
+                  log('strict definers=%d' % len(found))
+                  for f2 in found[:4]: log('  add ' + os.path.relpath(f2, root))
+                  added = 0
+                  for f2 in found[:4]:
+                      o2 = os.path.join(objdir, os.path.basename(f2) + '.obj')
+                      r2 = subprocess.run('cl @%s /Fo"%s" "%s"' % (rsp, o2, f2), capture_output=True, text=True, shell=True)
+                      if r2.returncode != 0:
+                          log('  compile FAILED ' + os.path.basename(f2) + ': ' + ' ;; '.join([l for l in (r2.stdout + r2.stderr).splitlines() if 'error' in l.lower()][:2]))
+                      else:
+                          added += 1
+                  log('extra compiled=%d' % added)
+                  if added:
+                      r = do_link()
+                      log('relink rc=%d' % r.returncode)
+                      for l in (r.stdout + r.stderr).splitlines()[:30]: log('  ' + l)
+              p = os.path.join(W, 'Object.lto')
+              if os.path.exists(p): log('Object.lto bytes=%d' % os.path.getsize(p))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+              f.write('## object dll build\n```\n' + '\n'.join(out) + '\n```\n')
+          '@
+          $py | Out-File -FilePath build_objdll.py -Encoding utf8
+          python build_objdll.py
+          exit 0
+      - name: Try each object class module against the world
+        if: always()
+        shell: pwsh
+        run: |
+          $S = $env:GITHUB_STEP_SUMMARY
+          function W([string]$x) { $x | Out-File $S -Append -Encoding utf8; Write-Host $x }
+          '## project open test' | Out-File $S -Append -Encoding utf8
+          '```' | Out-File $S -Append -Encoding utf8
+          if (-not $env:DEDIT_DIR) { W 'no exe (DEDIT_DIR unset - the release fetch step failed)'; '```' | Out-File $S -Append -Encoding utf8; exit 0 }
+          $exe = Join-Path $env:DEDIT_DIR 'dedit.exe'
+          if (-not (Test-Path $exe)) { W 'no exe'; '```' | Out-File $S -Append -Encoding utf8; exit 0 }
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System; using System.Text; using System.Runtime.InteropServices;
+          public class P {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p, EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+            [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+            [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+          }
+          "@
+          $script:acc = New-Object System.Collections.ArrayList
+          $proj = Join-Path $env:GITHUB_WORKSPACE 'deditproj'
+          $wdir = Join-Path $proj 'Worlds'
+          $adir = Join-Path $proj 'Attributes'
+          New-Item -ItemType Directory -Force -Path $wdir | Out-Null
+          New-Item -ItemType Directory -Force -Path $adir | Out-Null
+          [IO.File]::WriteAllBytes((Join-Path $proj 'test.dep'), (New-Object byte[] 16))
+          $eds = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Filter '*.ed' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*Worlds*' }
+          foreach ($e in $eds) { Copy-Item $e.FullName (Join-Path $wdir ([IO.Path]::GetFileNameWithoutExtension($e.Name) + '.lta')) -Force }
+          $target = $eds | Where-Object { $_.Name -like 'EntityTutorial*' } | Select-Object -First 1
+          if (-not $target) { $target = $eds | Select-Object -First 1 }
+          if (-not $target) { W 'no .ed world'; '```' | Out-File $S -Append -Encoding utf8; exit 0 }
+          $worldRel = 'Worlds\' + [IO.Path]::GetFileNameWithoutExtension($target.Name) + '.lta'
+          $ms = New-Object System.IO.MemoryStream
+          $bw = New-Object System.IO.BinaryWriter($ms)
+          $bw.Write([uint32]1)
+          $nb = [Text.Encoding]::ASCII.GetBytes($worldRel)
+          $bw.Write([uint16]$nb.Length); $bw.Write($nb); $bw.Write([byte]0)
+          foreach ($v in @([uint32]0, [uint32]1, [uint32]0, [uint32]0, [uint32]0, [uint32]0, [uint32]100, [uint32]100, [uint32]700, [uint32]600)) { $bw.Write([uint32]$v) }
+          $bw.Flush()
+          [IO.File]::WriteAllBytes((Join-Path $proj 'test.lyt'), $ms.ToArray())
+          $crts = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(?i)msvcrtd\.dll$|^(?i)msvcirtd\.dll$' }
+          foreach ($c in $crts) { Copy-Item $c.FullName (Join-Path $env:DEDIT_DIR $c.Name) -Force; Copy-Item $c.FullName (Join-Path $proj $c.Name) -Force }
+          $scripts = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Directory -Filter 'SA_SCRIPTS' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $nTxt = 0
+          if ($scripts) {
+            foreach ($f in (Get-ChildItem $scripts.FullName -File -ErrorAction SilentlyContinue)) {
+              Copy-Item $f.FullName (Join-Path $adir $f.Name) -Force
+              Copy-Item $f.FullName (Join-Path $proj $f.Name) -Force
+              $nTxt++
+            }
+          }
+          W ('setup project=' + $proj + ' eds=' + $eds.Count + ' crt=' + $crts.Count + ' attrFiles=' + $nTxt + ' world=' + $worldRel)
+          $built = Get-Item (Join-Path $env:GITHUB_WORKSPACE 'Object.lto') -ErrorAction SilentlyContinue
+          $cands = @()
+          if ($built) { $cands += $built }
+          W ('candidates=' + (($cands | ForEach-Object { $_.Name + ':' + $_.Length }) -join ', '))
+          $idx = 0
+          $shotDone = $false
+          foreach ($cand in $cands) {
+            $idx++
+            W ('=== candidate ' + $idx + ' ' + $cand.FullName.Replace($env:GITHUB_WORKSPACE,'') + ' size=' + $cand.Length)
+            Copy-Item $cand.FullName (Join-Path $proj 'object.lto') -Force
+            $p = Start-Process -FilePath $exe -WorkingDirectory $env:DEDIT_DIR -PassThru
+            Start-Sleep -Seconds 8
+            $script:main = [IntPtr]::Zero
+            $cb1 = [P+EnumProc]{ param($h,$l)
+              $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+              if ($q -eq $p.Id) {
+                $cn = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($h, $cn, 256)
+                if ($cn.ToString().StartsWith('Afx:') -and [P]::IsWindowVisible($h)) { $script:main = $h }
+              }
+              return $true }
+            [void][P]::EnumWindows($cb1, [IntPtr]::Zero)
+            $main = $script:main
+            W ('main hwnd=' + $main)
+            if ($main -eq [IntPtr]::Zero) { W 'no main window'; continue }
+            [void][P]::PostMessage($main, 0x111, [IntPtr]0xE101, [IntPtr]::Zero)
+            Start-Sleep -Seconds 5
+            $script:dlg = [IntPtr]::Zero
+            $cb2 = [P+EnumProc]{ param($h,$l)
+              $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+              if ($q -eq $p.Id) {
+                $cn2 = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($h, $cn2, 256)
+                $tx2 = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($h, $tx2, 256)
+                if ($cn2.ToString() -eq '#32770' -and $tx2.ToString() -like '*Open*' -and $script:dlg -eq [IntPtr]::Zero) { $script:dlg = $h }
+              }
+              return $true }
+            [void][P]::EnumWindows($cb2, [IntPtr]::Zero)
+            $dlg = $script:dlg
+            W ('open dialog=' + $dlg)
+            if ($dlg -ne [IntPtr]::Zero) {
+              $edit = [P]::GetDlgItem($dlg, 0x47C)
+              if ($edit -ne [IntPtr]::Zero) { [void][P]::SendMessage($edit, 0x000C, [IntPtr]::Zero, (Join-Path $proj 'test.dep')) }
+              Start-Sleep -Seconds 1
+              [void][P]::PostMessage($dlg, 0x111, [IntPtr]1, [IntPtr]::Zero)
+            }
+            Start-Sleep -Seconds 45
+            for ($k = 0; $k -lt 6; $k++) {
+              $script:adlg = [IntPtr]::Zero
+              $cba = [P+EnumProc]{ param($h,$l)
+                $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+                if ($q -eq $p.Id) {
+                  $cn = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($h, $cn, 256)
+                  $tx = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($h, $tx, 256)
+                  if ($cn.ToString() -eq '#32770') {
+                    $script:acc2 = New-Object System.Collections.ArrayList
+                    $cbQ = [P+EnumProc]{ param($c2,$l3)
+                      $tq = New-Object System.Text.StringBuilder 512; [void][P]::GetWindowText($c2, $tq, 512)
+                      if ($tq.ToString() -match 'Assertion failed|Debug Assertion Failed') { [void]$script:acc2.Add($tq.ToString()) }
+                      return $true }
+                    [void][P]::EnumChildWindows($h, $cbQ, [IntPtr]::Zero)
+                    if ($script:acc2.Count -gt 0 -or $tx.ToString() -like '*Debug Library*' -or $tx.ToString() -like '*Assertion*') { $script:adlg = $h }
+                  }
+                }
+                return $true }
+              [void][P]::EnumWindows($cba, [IntPtr]::Zero)
+              if ($script:adlg -eq [IntPtr]::Zero) { Start-Sleep -Seconds 2; continue }
+              $script:acc.Clear()
+              $cbS = [P+EnumProc]{ param($c,$l)
+                $ts = New-Object System.Text.StringBuilder 1024; [void][P]::GetWindowText($c, $ts, 1024)
+                $t = $ts.ToString()
+                if ($t.Length -gt 0 -and $t -notlike 'Ì*') { [void]$script:acc.Add($t) }
+                return $true }
+              [void][P]::EnumChildWindows($script:adlg, $cbS, [IntPtr]::Zero)
+              W ('assert: ' + (($script:acc | Where-Object { $_ -match 'File:|Expression:|Failed' }) -join ' | '))
+              [void][P]::PostMessage($script:adlg, 0x111, [IntPtr]5, [IntPtr]::Zero)
+              Start-Sleep -Seconds 3
+            }
+            Start-Sleep -Seconds 8
+            $script:acc.Clear()
+            $cbA = [P+EnumProc]{ param($h,$l)
+              $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+              if ($q -eq $p.Id) {
+                $cn = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($h, $cn, 256)
+                $tx = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($h, $tx, 256)
+                if ($cn.ToString() -eq '#32770') {
+                  [void]$script:acc.Add('DIALOG [' + $tx.ToString() + ']')
+                  $cbS2 = [P+EnumProc]{ param($c,$l2)
+                    $ts = New-Object System.Text.StringBuilder 512; [void][P]::GetWindowText($c, $ts, 512)
+                    $t2 = $ts.ToString()
+                    if ($t2.Length -gt 0 -and $t2 -notlike 'Ì*') { [void]$script:acc.Add('   ' + $t2) }
+                    return $true }
+                  [void][P]::EnumChildWindows($h, $cbS2, [IntPtr]::Zero)
+                }
+              }
+              return $true }
+            [void][P]::EnumWindows($cbA, [IntPtr]::Zero)
+            W '--- all dialogs ---'
+            foreach ($l in $script:acc) { W $l }
+            $alive = -not $p.HasExited
+            $ec = if ($p.HasExited) { $p.ExitCode } else { 'n/a' }
+            W ('alive=' + $alive + ' exitcode=' + $ec)
+            $mt = New-Object System.Text.StringBuilder 512
+            [void][P]::GetWindowText($main, $mt, 512)
+            W ('title=[' + $mt.ToString() + ']')
+            $mdi = [IntPtr]::Zero
+            if ($alive) { $mdi = [P]::FindWindowEx($main, [IntPtr]::Zero, 'MDIClient', $null) }
+            $nKids = 0
+            if ($mdi -ne [IntPtr]::Zero) {
+              $script:acc.Clear()
+              $cbM = [P+EnumProc]{ param($c,$l)
+                $cm = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($c, $cm, 256)
+                $tm = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($c, $tm, 256)
+                $rm = New-Object P+RECT; [void][P]::GetWindowRect($c, [ref]$rm)
+                [void]$script:acc.Add('MDI child ' + $cm.ToString() + ' [' + $tm.ToString() + '] ' + ($rm.Right-$rm.Left) + 'x' + ($rm.Bottom-$rm.Top))
+                return $true }
+              [void][P]::EnumChildWindows($mdi, $cbM, [IntPtr]::Zero)
+              $nKids = $script:acc.Count
+              W ('MDI children=' + $nKids)
+              foreach ($l in $script:acc) { W $l }
+            }
+            if ($alive -and -not $shotDone) {
+              try {
+                $r = New-Object P+RECT
+                [void][P]::GetWindowRect($main, [ref]$r)
+                if (($r.Right-$r.Left) -gt 0 -and ($r.Bottom-$r.Top) -gt 0) {
+                  $bmp = New-Object System.Drawing.Bitmap(($r.Right-$r.Left), ($r.Bottom-$r.Top))
+                  $g = [System.Drawing.Graphics]::FromImage($bmp)
+                  $hdc = $g.GetHdc(); [void][P]::PrintWindow($main, $hdc, 2); $g.ReleaseHdc($hdc); $g.Dispose()
+                  $shot = Join-Path $env:GITHUB_WORKSPACE 'dedit-window.png'
+                  $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+                  W ('screenshot bytes=' + (Get-Item $shot).Length)
+                  $shotDone = $true
+                }
+              } catch { W ('screenshot error: ' + $_.Exception.Message) }
+            }
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+          '```' | Out-File $S -Append -Encoding utf8
+          $png = Join-Path $env:GITHUB_WORKSPACE 'dedit-window.png'
+          if (Test-Path $png) {
+            '## PNG-B64' | Out-File $S -Append -Encoding utf8
+            '```' | Out-File $S -Append -Encoding utf8
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($png))
+            for ($i = 0; $i -lt $b.Length; $i += 1500) { ('B64:' + $i + ':' + $b.Substring($i, [Math]::Min(1500, $b.Length - $i))) | Out-File $S -Append -Encoding utf8 }
+            '```' | Out-File $S -Append -Encoding utf8
+          }
