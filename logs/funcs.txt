@@ -1,5 +1,293 @@
-### RegionView.cpp :: CRegionView::LoadProjFile at -1
-### RegionView.cpp :: CRegionView::SaveProjFile at -1
-### *FileIO*.cpp :: ::WriteString at -1
-### *FileIO*.cpp :: ::ReadString at -1
-### Helpers.cpp :: GetLayoutFilename at -1
+### ViewFunctions.cpp :: ::LoadProjFile len 72904
+
+	CVector(-1.0f,  0.0f, -1.0f),
+
+	// YZ handles
+	CVector(0.0f,  1.0f,   1.0f),
+	CVector(0.0f,  -1.0f,  1.0f),
+	CVector(0.0f,  1.0f,  -1.0f),
+	CVector(0.0f,  -1.0f, -1.0f)
+};
+
+void CRegionView::LoadProjFile( CAbstractIO &file )
+{
+	CRect		rect;
+	WORD		tempWord;
+
+
+	file >> tempWord;	
+	file >> tempWord;	
+	file >> tempWord;	
+	file >> tempWord;	
+	file >> tempWord;	
+	file >> tempWord;	
+	file >> tempWord;	
+	file >> tempWord;	SetGridSpacing(tempWord);
+
+	file >> tempWord;	SetViewMode( (int)tempWord );
+
+	file >> FarZ();
+
+	file >> Nav().Pos().x >> Nav().Pos().y >> Nav().Pos().z;
+	file >> Nav().Up().x >> Nav().Up().y >> Nav().Up().z;
+	file >> Nav().Right().x >> Nav().Right().y >> Nav().Right().z;
+	file >> Nav().Forward().x >> Nav().Forward().y >> Nav().Forward().z;
+
+	file >> Nav().m_LookAt.x >> Nav().m_LookAt.y >> Nav().m_LookAt.z;
+	file >> Nav().m_LookAtDist;
+
+	file >> ViewDef()->m_Magnify;
+	file >> EditGrid().m_DrawSize;
+}
+
+
+void CRegionView::SaveProjFile( CAbstractIO &file )
+{
+	CRect		rect;
+	WORD		tempWord;
+	
+	//output an empty header to be backwards compatible
+	tempWord = 0;
+	file << tempWord;		
+	file << tempWord;
+	file << tempWord;
+	file << tempWord;
+	file << tempWord;
+	file << tempWord;	
+	file << tempWord;
+
+	tempWord = (WORD)m_dwGridSpacing;	file << tempWord;
+	
+	tempWord = (WORD)GetViewMode();	file << tempWord;
+
+	file << FarZ();
+
+	file << Nav().Pos().x << Nav().Pos().y << Nav().Pos().z;
+	file << Nav().Up().x << Nav().Up().y << Nav().Up().z;
+	file << Nav().Right().x << Nav().Right().y << Nav().Right().z;
+	file << Nav().Forward().x << Nav().Forward().y << Nav().Forward().z;
+	
+	file << Nav().m_LookAt.x << Nav().m_LookAt.y << Nav().m_LookAt.z;
+	file << Nav().m_LookAtDist;
+
+	file << ViewDef()->m_Magnify;
+	file << EditGrid().m_DrawSize;
+}
+
+
+CPoint CRegionView::GetCurMousePos()
+{
+	CPoint		ret;
+
+	GetCursorPos( &ret );
+	ScreenToClient( &ret );
+
+	return ret;
+}
+
+uint32	CRegionView::GetShadeMode() const
+{
+	return GetApp()->GetOptions().GetViewportOptions()->GetShadeMode(m_nViewID);
+}
+
+void CRegionView::SetShadeMode( int mode )
+{
+	GetApp()->GetOptions().GetViewportOptions()->SetShadeMode(m_nViewID, mode);
+	GetMainFrame()->UpdateAllRegions(REGIONVIEWUPDATE_VIEW(m_nViewID));
+}
+
+BOOL CRegionView::IsSelectBackfaces() const
+{
+	return GetApp()->GetOptions().GetViewportOptions()->IsSelect
+### ViewFunctions.cpp :: ::SaveProjFile len 72904
+ard().z;
+
+	file >> Nav().m_LookAt.x >> Nav().m_LookAt.y >> Nav().m_LookAt.z;
+	file >> Nav().m_LookAtDist;
+
+	file >> ViewDef()->m_Magnify;
+	file >> EditGrid().m_DrawSize;
+}
+
+
+void CRegionView::SaveProjFile( CAbstractIO &file )
+{
+	CRect		rect;
+	WORD		tempWord;
+	
+	//output an empty header to be backwards compatible
+	tempWord = 0;
+	file << tempWord;		
+	file << tempWord;
+	file << tempWord;
+	file << tempWord;
+	file << tempWord;
+	file << tempWord;	
+	file << tempWord;
+
+	tempWord = (WORD)m_dwGridSpacing;	file << tempWord;
+	
+	tempWord = (WORD)GetViewMode();	file << tempWord;
+
+	file << FarZ();
+
+	file << Nav().Pos().x << Nav().Pos().y << Nav().Pos().z;
+	file << Nav().Up().x << Nav().Up().y << Nav().Up().z;
+	file << Nav().Right().x << Nav().Right().y << Nav().Right().z;
+	file << Nav().Forward().x << Nav().Forward().y << Nav().Forward().z;
+	
+	file << Nav().m_LookAt.x << Nav().m_LookAt.y << Nav().m_LookAt.z;
+	file << Nav().m_LookAtDist;
+
+	file << ViewDef()->m_Magnify;
+	file << EditGrid().m_DrawSize;
+}
+
+
+CPoint CRegionView::GetCurMousePos()
+{
+	CPoint		ret;
+
+	GetCursorPos( &ret );
+	ScreenToClient( &ret );
+
+	return ret;
+}
+
+uint32	CRegionView::GetShadeMode() const
+{
+	return GetApp()->GetOptions().GetViewportOptions()->GetShadeMode(m_nViewID);
+}
+
+void CRegionView::SetShadeMode( int mode )
+{
+	GetApp()->GetOptions().GetViewportOptions()->SetShadeMode(m_nViewID, mode);
+	GetMainFrame()->UpdateAllRegions(REGIONVIEWUPDATE_VIEW(m_nViewID));
+}
+
+BOOL CRegionView::IsSelectBackfaces() const
+{
+	return GetApp()->GetOptions().GetViewportOptions()->IsSelectBackfaces(m_nViewID);
+}
+
+void CRegionView::SetSelectBackfaces( BOOL bBackface )
+{
+	GetApp()->GetOptions().GetViewportOptions()->SetSelectBackfaces(m_nViewID, bBackface);
+	GetMainFrame()->UpdateAllRegions(REGIONVIEWUPDATE_VIEW(m_nViewID));
+}
+
+BOOL CRegionView::IsShowNormals() const
+{
+	return GetApp()->GetOptions().GetViewportOptions()->IsShowNormals(m_nViewID);
+}
+
+void CRegionView::SetShowNormals( BOOL bShow )
+{
+	GetApp()->GetOptions().GetViewportOptions()->SetShowNormals(m_nViewID, bShow);
+	GetMainFrame()->UpdateAllRegions(REGIONVIEWUPDATE_VIEW(m_nViewID));
+}
+
+BOOL CRegionView::IsShowWireframe() const
+{
+	return GetApp()->GetOptions().GetViewportOptions()->IsShowWireframe(m_nViewID);
+}
+
+void CRegionView::SetShowWireframe( BOOL bShow )
+{
+	GetApp()->G
+### NOT FOUND ::WriteString
+### NOT FOUND ::ReadString
+### ProjectBar.cpp :: GetLayoutFilename len 49418
+gr(), fileName, &pIdent);
+			if(pIdent)
+			{
+				EditSpriteFile(pIdent);
+			}
+			
+			UpdateAll();
+		}
+	}
+}
+
+
+void CProjectBar::OnPopupUpdate() 
+{
+	UpdateAll();
+}
+
+
+void CProjectBar::GetLayoutFilename( const char *pGetFrom, char *pOutput )
+{
+	char		pathName[256], fileName[256];
+	char		baseFilename[256], extension[256];
+	CString		layoutFileName;
+	CString		layoutExtension;
+
+	CHelpers::ExtractPathAndFileName( pGetFrom, pathName, fileName );
+	CHelpers::ExtractFileNameAndExtension( fileName, baseFilename, extension );
+
+	layoutExtension.LoadString( IDS_LAYOUT_EXTENSION );
+	layoutFileName = pathName;
+	layoutFileName = dfm_BuildName( layoutFileName, baseFilename + layoutExtension );
+
+	strcpy( pOutput, layoutFileName );
+}
+
+//------------------------------------------------------------------------------
+//
+//  CProjectBar::LoadLayoutFile()
+//
+//  Purpose:	Loads layout file containing regions left open when project was
+//				closed.
+//
+//------------------------------------------------------------------------------
+void CProjectBar::LoadLayoutFile( const char *pPathName )
+{
+	char				layoutFilename[MAX_PATH], docName[MAX_PATH];
+	CString				docFilename, ext;
+	CMoFileIO			file;
+
+	BYTE				statusByte;
+	CRect				rect;
+
+	DWORD				i, nRegionDocs;
+	CRegionView			*pRegionView;
+	CRegionFrame		*pRegionFrame;
+	CSplitterWnd		*pSplitter;
+	POSITION			pos;
+
+	CRegionDoc			*pRegionDoc;
+	CObject				*pObj;
+
+	CMultiDocTemplate	*pRegionTemp = GetApp()->m_pWorldTemplate;
+	
+
+	// Create layout name based on project name...
+	GetLayoutFilename( pPathName, layoutFilename );
+	
+	//figure out what the path is for this project
+	char directoryName[MAX_PATH];
+	char fileName[MAX_PATH];
+	CHelpers::ExtractPathAndFileName( pPathName, directoryName, fileName );
+
+
+	if( file.Open(layoutFilename, "rb") )
+	{
+		// Read in all the Region docs and views.
+		file >> nRegionDocs;
+		nRegionDocs = MIN(nRegionDocs, 20);
+		
+		for( i=0; i < nRegionDocs; i++ )
+		{
+   			// Read document name...
+   			file.ReadString(docName, MAX_PATH);
+			
+			//if the file is relative, we need to prepend the directory name onto it
+			if(!CHelpers::IsFileAbsolute(docName))
+			{
+				strncpy(docName, (const char*)dfm_BuildName(directoryName, docName), MAX_PATH);
+			}
+
+			//now figure out the filename and extension
+ 			char filename[MAX_PATH];
+ 			char fi
