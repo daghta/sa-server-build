@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -201,6 +201,12 @@ jobs:
                   if fn.lower().endswith('.h'):
                       shutil.copyfile(os.path.join(patched, fn), os.path.join(raw_inc, fn)); n += 1
           log('patched headers copied into SDK/Inc: %d' % n)
+          lts = os.path.join(tools, 'shared', 'model', 'ltaScene.h')
+          if os.path.exists(lts):
+              d = open(lts, 'rb').read().decode('latin-1')
+              if not d.lstrip().startswith('#pragma once'):
+                  open(lts, 'wb').write(('#pragma once\r\n' + d).encode('latin-1'))
+                  log('added #pragma once to ltaScene.h')
           incs = [
               os.environ['SDK_INC_PATCHED'], raw_inc, me,
               os.path.join(tools, 'shared', 'engine'),
@@ -300,8 +306,10 @@ jobs:
               f.write('\n### compile failures\n')
               if bad:
                   for nm, tx in bad[:40]:
-                      el = [l.strip() for l in tx.splitlines() if 'error' in l.lower()]
-                      f.write('- ' + nm + ': ' + (el[0][:170] if el else 'unknown') + '\n')
+                      els = [l.strip() for l in tx.splitlines() if ('error' in l.lower() or 'note:' in l.lower())]
+                      f.write('- ' + nm + '\n')
+                      for el in els[:3]:
+                          f.write('    - ' + el[:190] + '\n')
               else:
                   f.write('- none\n')
           if bad or not os.path.exists(os.path.join(W, 'ModelEdit.exe')):
@@ -310,6 +318,19 @@ jobs:
           $py | Out-File -FilePath build_modeledit.py -Encoding utf8
           python build_modeledit.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish to release
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'tools-v1'
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --title 'Johnson tools built from the 2009 source' --notes 'ModelEdit and ButeEdit built from the 2009 source package (MSVC 2022 x86 + DX8.1 SDK).'
+          }
+          gh release upload $tag 'ModelEdit.exe' --repo $env:GITHUB_REPOSITORY --clobber
 
       - name: Upload the exe
         if: always()
