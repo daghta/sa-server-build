@@ -201,6 +201,23 @@ jobs:
                   if fn.lower().endswith('.h'):
                       shutil.copyfile(os.path.join(patched, fn), os.path.join(raw_inc, fn)); n += 1
           log('patched headers copied into SDK/Inc: %d' % n)
+          def patch_file(rel, pairs):
+              p = os.path.join(tools, rel) if not os.path.isabs(rel) else rel
+              if not os.path.exists(p):
+                  log('patch target missing: ' + rel); return
+              d = open(p, 'rb').read().decode('latin-1')
+              n = 0
+              for a, b in pairs:
+                  c = d.count(a)
+                  if c:
+                      d = d.replace(a, b); n += c
+              if n:
+                  open(p, 'wb').write(d.encode('latin-1'))
+                  log('patched %dx: %s' % (n, rel))
+          patch_file(os.path.join('ModelEdit', 'ModelEditDlg.cpp'), [
+              ('(FDragListCallback)OnDropAnimList', '(FDragListCallback)&CModelEditDlg::OnDropAnimList'),
+              ("char* pExt = _tcsrchr(csOpenDir,'.');", "const char* pExt = _tcsrchr(csOpenDir,'.');"),
+          ])
           renamed = 0
           for base in [os.path.join(tools, 'shared'), os.path.join(tools, 'ModelEdit')]:
               for dp, dn, fns in os.walk(base):
