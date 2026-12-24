@@ -475,7 +475,6 @@ jobs:
           name: client-shell
           path: |
             build.log
-            src/Game/**/Release/*.dll
-            src/Game/**/Release/*.exe
-            src/Game/**/Release/*.pdb
+            src/**/*.dll
+            src/**/*.exe
           if-no-files-found: warn
