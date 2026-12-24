@@ -1,0 +1,287 @@
+// ===========================================================================
+//  [ScreenRecord]  -  ready to paste into  Game\SA_SCRIPTS\LAYOUT.TXT
+//
+//  Source of every number: the decrypted revo Layout.txt, section
+//  [ScreenRecord] (SAREVO-ScreenRecord-section.txt / rects csv).
+//  Design space is 800x600  ([GenericScreen] PageRect = (0,0,800,600)).
+//  Rect = (left, top, right, bottom).  The client stretches each DTX into
+//  its rect, so the rect size is what matters, not the PNG size.
+//
+//  Texture paths follow THIS client's convention
+//      sa_interface\menu\Textures\<Screen>\*.dtx
+//  instead of revo's sa_interface2\menu\Record\*.dtx, because our rez is
+//  built under sa_interface.  Rename on copy if you prefer revo's folder.
+//
+//  MISSING ART (not present in any client, left out on purpose):
+//      StepMedalL1D .. StepMedalL7D   (disabled state of the 7 medals)
+//      TitleFrameShort
+//  The matching lines are commented out below; the screen still builds,
+//  only those states have no texture.
+// ===========================================================================
+
+[ScreenRecord]
+
+// ---------------------------------------------------------------- back frame
+BGTexture		= "sa_interface\menu\Textures\Common\TxBackFrame.dtx"
+BGTexture_0		= "sa_interface\menu\Textures\Record\Backframe0.dtx"
+BGTexture_1		= "sa_interface\menu\Textures\Record\Backframe1.dtx"
+BGTexture_2		= "sa_interface\menu\Textures\Record\Backframe2.dtx"
+BGTexture_3		= "sa_interface\menu\Textures\Record\Backframe3.dtx"
+BGTexture_4		= "sa_interface\menu\Textures\Record\Backframe4.dtx"
+BGTexture_5		= "sa_interface\menu\Textures\Record\Backframe5.dtx"
+BGTexture_6		= "sa_interface\menu\Textures\Record\Backframe6.dtx"
+BGTexture_7		= "sa_interface\menu\Textures\Record\Backframe7.dtx"
+BGTexture_8		= "sa_interface\menu\Textures\Record\Backframe8.dtx"
+BackFrameTxPos_0	= (0, 0)
+BackFrameTxPos_1	= (512, 0)
+BackFrameTxPos_2	= (768, 0)
+BackFrameTxPos_3	= (0, 512)
+BackFrameTxPos_4	= (512, 512)
+BackFrameTxPos_5	= (768, 512)
+BackFrameTxPos_6	= (0, 576)
+BackFrameTxPos_7	= (512, 576)
+BackFrameTxPos_8	= (768, 576)
+
+// ------------------------------------------------------------- title / desc
+TitleFramePos		= (201, 95)
+TitleFrame		= "sa_interface\menu\Textures\Record\TitleFrame.dtx"
+// TODO missing art: TitleFrameShort
+//TitleFrameShort	= "sa_interface\menu\Textures\Record\TitleFrameShort.dtx"
+DescFrame		= "sa_interface\menu\Textures\Record\DescFrame.dtx"
+RewardFramePos		= (201, 95)
+RewardFrame		= "sa_interface\menu\Textures\Record\RewardBackUp.dtx"
+
+// -------------------------------------------------------------------- tabs
+// normal set (3 tabs: Record / Achievement / Reward)
+LTabRecordRt		= (4,62,110,89)
+LTabRecordN		= "sa_interface\menu\Textures\Record\LTabRecordN.dtx"
+LTabRecordC		= "sa_interface\menu\Textures\Record\LTabRecordC.dtx"
+
+LTabTrophyRt		= (99,62,205,89)
+LTabTrophyN		= "sa_interface\menu\Textures\Record\LTabTrophyN.dtx"
+LTabTrophyC		= "sa_interface\menu\Textures\Record\LTabTrophyC.dtx"
+
+LTabRewardRt		= (194,62,300,89)
+LTabRewardN		= "sa_interface\menu\Textures\Record\LTabRewardN.dtx"
+LTabRewardC		= "sa_interface\menu\Textures\Record\LTabRewardC.dtx"
+
+// premium set (5 tabs) - same y band, drawn instead of the normal set
+LTabSummaryExRt		= (4,62,74,89)
+LTabSummaryExN		= "sa_interface\menu\Textures\Record\LTabSummaryExN.dtx"
+LTabSummaryExC		= "sa_interface\menu\Textures\Record\LTabSummaryExC.dtx"
+
+LTabRecordExRt		= (74,62,144,89)
+LTabRecordExN		= "sa_interface\menu\Textures\Record\LTabRecordExN.dtx"
+LTabRecordExC		= "sa_interface\menu\Textures\Record\LTabRecordExC.dtx"
+
+LTabTrophyExRt		= (144,62,214,89)
+LTabTrophyExN		= "sa_interface\menu\Textures\Record\LTabTrophyExN.dtx"
+LTabTrophyExC		= "sa_interface\menu\Textures\Record\LTabTrophyExC.dtx"
+
+LTabRewardExRt		= (214,62,300,89)
+LTabRewardExN		= "sa_interface\menu\Textures\Record\LTabRewardExN.dtx"
+LTabRewardExC		= "sa_interface\menu\Textures\Record\LTabRewardExC.dtx"
+
+LTabHelpExRt		= (284,62,370,89)
+LTabHelpExN		= "sa_interface\menu\Textures\Record\LTabHelpExN.dtx"
+LTabHelpExC		= "sa_interface\menu\Textures\Record\LTabHelpExC.dtx"
+
+// ------------------------------------------------------------- top buttons
+TBtnExitRt		= (710,24,785,56)
+TBtnExitN		= "sa_interface\menu\Textures\Common\TBtnExit1N.dtx"
+TBtnExitH		= "sa_interface\menu\Textures\Common\TBtnExit2H.dtx"
+TBtnExitD		= "sa_interface\menu\Textures\Common\TBtnExit3D.dtx"
+TBtnExitC		= "sa_interface\menu\Textures\Common\TBtnExit4C.dtx"
+
+TBtnFindRt		= (619,30,700,51)
+TBtnFindN		= "sa_interface\menu\Textures\Record\BtnFindN.dtx"
+TBtnFindH		= "sa_interface\menu\Textures\Record\BtnFindH.dtx"
+TBtnFindD		= "sa_interface\menu\Textures\Record\BtnFindD.dtx"
+TBtnFindC		= "sa_interface\menu\Textures\Record\BtnFindC.dtx"
+
+TBtnStepUpRt		= (623,60,750,92)
+BtnStepUpN		= "sa_interface\menu\Textures\Record\BtnStepUpN.dtx"
+BtnStepUpH		= "sa_interface\menu\Textures\Record\BtnStepUpH.dtx"
+BtnStepUpD		= "sa_interface\menu\Textures\Record\BtnStepUpD.dtx"
+BtnStepUpC		= "sa_interface\menu\Textures\Record\BtnStepUpC.dtx"
+
+// ------------------------------------------------------ step medals (7)
+// revo index 0..6 == StepMedalL1..L7 / StepTitleL1..L7
+StepMedal0Rt		= (211,124,273,167)
+StepMedal0N		= "sa_interface\menu\Textures\Record\StepMedalL1N.dtx"
+StepMedal0C		= "sa_interface\menu\Textures\Record\StepMedalL1C.dtx"
+StepMedal0H		= "sa_interface\menu\Textures\Record\StepMedalL1H.dtx"
+// TODO missing art: StepMedal0D
+//StepMedal0D		= "sa_interface\menu\Textures\Record\StepMedalL1D.dtx"
+
+StepMedal1Rt		= (283,124,345,167)
+StepMedal1N		= "sa_interface\menu\Textures\Record\StepMedalL2N.dtx"
+StepMedal1C		= "sa_interface\menu\Textures\Record\StepMedalL2C.dtx"
+StepMedal1H		= "sa_interface\menu\Textures\Record\StepMedalL2H.dtx"
+//StepMedal1D		= "sa_interface\menu\Textures\Record\StepMedalL2D.dtx"
+
+StepMedal2Rt		= (355,124,417,167)
+StepMedal2N		= "sa_interface\menu\Textures\Record\StepMedalL3N.dtx"
+StepMedal2C		= "sa_interface\menu\Textures\Record\StepMedalL3C.dtx"
+StepMedal2H		= "sa_interface\menu\Textures\Record\StepMedalL3H.dtx"
+//StepMedal2D		= "sa_interface\menu\Textures\Record\StepMedalL3D.dtx"
+
+StepMedal3Rt		= (427,124,489,167)
+StepMedal3N		= "sa_interface\menu\Textures\Record\StepMedalL4N.dtx"
+StepMedal3C		= "sa_interface\menu\Textures\Record\StepMedalL4C.dtx"
+StepMedal3H		= "sa_interface\menu\Textures\Record\StepMedalL4H.dtx"
+//StepMedal3D		= "sa_interface\menu\Textures\Record\StepMedalL4D.dtx"
+
+StepMedal4Rt		= (499,124,561,167)
+StepMedal4N		= "sa_interface\menu\Textures\Record\StepMedalL5N.dtx"
+StepMedal4C		= "sa_interface\menu\Textures\Record\StepMedalL5C.dtx"
+StepMedal4H		= "sa_interface\menu\Textures\Record\StepMedalL5H.dtx"
+//StepMedal4D		= "sa_interface\menu\Textures\Record\StepMedalL5D.dtx"
+
+StepMedal5Rt		= (571,124,633,167)
+StepMedal5N		= "sa_interface\menu\Textures\Record\StepMedalL6N.dtx"
+StepMedal5C		= "sa_interface\menu\Textures\Record\StepMedalL6C.dtx"
+StepMedal5H		= "sa_interface\menu\Textures\Record\StepMedalL6H.dtx"
+//StepMedal5D		= "sa_interface\menu\Textures\Record\StepMedalL6D.dtx"
+
+StepMedal6Rt		= (643,124,705,167)
+StepMedal6N		= "sa_interface\menu\Textures\Record\StepMedalL7N.dtx"
+StepMedal6C		= "sa_interface\menu\Textures\Record\StepMedalL7C.dtx"
+StepMedal6H		= "sa_interface\menu\Textures\Record\StepMedalL7H.dtx"
+//StepMedal6D		= "sa_interface\menu\Textures\Record\StepMedalL7D.dtx"
+
+// ------------------------------------------------------- step titles (7)
+StepTitle0Rt		= (211,124,273,167)
+StepTitle0N		= "sa_interface\menu\Textures\Record\StepTitleL1N.dtx"
+StepTitle0C		= "sa_interface\menu\Textures\Record\StepTitleL1C.dtx"
+StepTitle0H		= "sa_interface\menu\Textures\Record\StepTitleL1H.dtx"
+StepTitle0D		= "sa_interface\menu\Textures\Record\StepTitleL1D.dtx"
+
+StepTitle1Rt		= (283,124,345,167)
+StepTitle1N		= "sa_interface\menu\Textures\Record\StepTitleL2N.dtx"
+StepTitle1C		= "sa_interface\menu\Textures\Record\StepTitleL2C.dtx"
+StepTitle1H		= "sa_interface\menu\Textures\Record\StepTitleL2H.dtx"
+StepTitle1D		= "sa_interface\menu\Textures\Record\StepTitleL2D.dtx"
+
+StepTitle2Rt		= (355,124,417,167)
+StepTitle2N		= "sa_interface\menu\Textures\Record\StepTitleL3N.dtx"
+StepTitle2C		= "sa_interface\menu\Textures\Record\StepTitleL3C.dtx"
+StepTitle2H		= "sa_interface\menu\Textures\Record\StepTitleL3H.dtx"
+StepTitle2D		= "sa_interface\menu\Textures\Record\StepTitleL3D.dtx"
+
+StepTitle3Rt		= (427,124,489,167)
+StepTitle3N		= "sa_interface\menu\Textures\Record\StepTitleL4N.dtx"
+StepTitle3C		= "sa_interface\menu\Textures\Record\StepTitleL4C.dtx"
+StepTitle3H		= "sa_interface\menu\Textures\Record\StepTitleL4H.dtx"
+StepTitle3D		= "sa_interface\menu\Textures\Record\StepTitleL4D.dtx"
+
+StepTitle4Rt		= (499,124,561,167)
+StepTitle4N		= "sa_interface\menu\Textures\Record\StepTitleL5N.dtx"
+StepTitle4C		= "sa_interface\menu\Textures\Record\StepTitleL5C.dtx"
+StepTitle4H		= "sa_interface\menu\Textures\Record\StepTitleL5H.dtx"
+StepTitle4D		= "sa_interface\menu\Textures\Record\StepTitleL5D.dtx"
+
+StepTitle5Rt		= (571,124,633,167)
+StepTitle5N		= "sa_interface\menu\Textures\Record\StepTitleL6N.dtx"
+StepTitle5C		= "sa_interface\menu\Textures\Record\StepTitleL6C.dtx"
+StepTitle5H		= "sa_interface\menu\Textures\Record\StepTitleL6H.dtx"
+StepTitle5D		= "sa_interface\menu\Textures\Record\StepTitleL6D.dtx"
+
+StepTitle6Rt		= (643,124,705,167)
+StepTitle6N		= "sa_interface\menu\Textures\Record\StepTitleL7N.dtx"
+StepTitle6C		= "sa_interface\menu\Textures\Record\StepTitleL7C.dtx"
+StepTitle6H		= "sa_interface\menu\Textures\Record\StepTitleL7H.dtx"
+StepTitle6D		= "sa_interface\menu\Textures\Record\StepTitleL7D.dtx"
+
+// --------------------------------------------------------- step line row
+StepLinePos		= (234,198)
+StepLine0		= "sa_interface\menu\Textures\Record\StepTitleLine1.dtx"
+StepLine1		= "sa_interface\menu\Textures\Record\StepTitleLine2.dtx"
+StepLine2		= "sa_interface\menu\Textures\Record\StepTitleLine3.dtx"
+StepLine3		= "sa_interface\menu\Textures\Record\StepTitleLine4.dtx"
+StepLine4		= "sa_interface\menu\Textures\Record\StepTitleLine5.dtx"
+StepLine5		= "sa_interface\menu\Textures\Record\StepTitleLine6.dtx"
+StepLine6		= "sa_interface\menu\Textures\Record\StepTitleLine7.dtx"
+
+// ------------------------------------------------------------------- bars
+DetailFrmPos		= (204,182)
+AchieveBarRt		= (204,176,710,236)
+AchieveBarFrame		= "sa_interface\menu\Textures\Record\AchieveBarN.dtx"
+AchieveBarC		= "sa_interface\menu\Textures\Record\AchieveBarC.dtx"
+AchieveBarH		= "sa_interface\menu\Textures\Record\AchieveBarH.dtx"
+
+TrophyBarRt		= (204,182,710,276)
+TrophyBarFrame		= "sa_interface\menu\Textures\Record\TrophyBarN.dtx"
+TrophyBarC		= "sa_interface\menu\Textures\Record\TrophyBarC.dtx"
+TrophyBarH		= "sa_interface\menu\Textures\Record\TrophyBarH.dtx"
+
+// ------------------------------------------------------- reward list header
+RLSectionRt		= (202,122,255,142)
+RLSectionN		= "sa_interface\menu\Textures\Record\RLSectionN.dtx"
+RLSectionC		= "sa_interface\menu\Textures\Record\RLSectionC.dtx"
+
+RLContentsRt		= (255,122,445,142)
+RLContentsN		= "sa_interface\menu\Textures\Record\RLContentsN.dtx"
+RLContentsC		= "sa_interface\menu\Textures\Record\RLContentsC.dtx"
+
+RLAllowRt		= (445,122,633,142)
+RLAllowN		= "sa_interface\menu\Textures\Record\RLAllowN.dtx"
+RLAllowC		= "sa_interface\menu\Textures\Record\RLAllowC.dtx"
+
+RLGainRt		= (633,122,713,142)
+RLGainN			= "sa_interface\menu\Textures\Record\RLGainN.dtx"
+RLGainC			= "sa_interface\menu\Textures\Record\RLGainC.dtx"
+
+// ------------------------------------------------------------------ scrolls
+FrmRecordRt		= (697,132,713,664)
+FrmRecordTx		= "sa_interface\menu\Textures\Record\sco1.dtx"
+
+RecordScrollUpRt	= (697,116,713,132)
+RecordScrollRt		= (697,132,713,164)
+RecordScrollDnRt	= (697,538,713,554)
+
+ScrollListUpRt		= (696,142,712,158)
+ScrollListRt		= (696,158,712,186)
+ScrollListDnRt		= (696,328,712,344)
+
+TreeScrollUpRt		= (178,92,194,108)
+TreeScrollRt		= (178,108,194,136)
+TreeScrollDnRt		= (178,541,194,557)
+
+MWDropDn		= (417,32,433,48)
+MWDropScrollUpRt	= (417,52,433,68)
+MWDropScrollRt		= (417,68,433,96)
+MWDropScrollDnRt	= (417,194,433,210)
+
+UserTitleComboRt	= (106,32,122,48)
+UTDropScrollRt		= (106,65,122,97)
+UTDropScrollUpRt	= (106,49,122,65)
+UTDropScrollDnRt	= (106,135,122,151)
+
+DescScrollUpRt		= (361,39,377,55)
+DescScrollRt		= (361,55,377,83)
+DescScrollDnRt		= (361,135,377,151)
+
+// shared scroll art (already in our client)
+ScrollHandleN		= "sa_interface\menu\Textures\Common\ScrollHandle1N.dtx"
+ScrollHandleH		= "sa_interface\menu\Textures\Common\ScrollHandle2H.dtx"
+ScrollHandleC		= "sa_interface\menu\Textures\Common\ScrollHandle3C.dtx"
+ScrollUpN		= "sa_interface\menu\Textures\Common\ScrollUp1N.dtx"
+ScrollUpH		= "sa_interface\menu\Textures\Common\ScrollUp2H.dtx"
+ScrollUpD		= "sa_interface\menu\Textures\Common\ScrollUp3D.dtx"
+ScrollUpC		= "sa_interface\menu\Textures\Common\ScrollUp4C.dtx"
+ScrollDnN		= "sa_interface\menu\Textures\Common\ScrollDn1N.dtx"
+ScrollDnH		= "sa_interface\menu\Textures\Common\ScrollDn2H.dtx"
+ScrollDnD		= "sa_interface\menu\Textures\Common\ScrollDn3D.dtx"
+ScrollDnC		= "sa_interface\menu\Textures\Common\ScrollDn4C.dtx"
+
+// ------------------------------------------------------------------- popup
+BtnPopTitleDescRt	= (155,472,241,499)
+BtnPopTrophyDescRt	= (212,472,298,499)
+BtnOKTxN		= "sa_interface\menu\Textures\Common\BtnOk.dtx"
+BtnOKTxH		= "sa_interface\menu\Textures\Common\BtnOkH.dtx"
+BtnOKTxC		= "sa_interface\menu\Textures\Common\BtnOkC.dtx"
+BtnOKTxD		= "sa_interface\menu\Textures\Common\BtnOkD.dtx"
+RewardItemSlotN		= "sa_interface\menu\Textures\Record\ItemSlotN.dtx"
+
+// =========================== end [ScreenRecord] ============================
