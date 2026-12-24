@@ -20,7 +20,7 @@ srf
 deb
 sf
 si
-dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6C11F140 fx=6C154940 srf=6C134EB8 deb=6C114B28 sf=6C132550 si=6C12E838
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6BE6F140 fx=6BEA4940 srf=6BE84EB8 deb=6BE64B28 sf=6BE82550 si=6BE7E838
 thread done
 start
 keymgr
