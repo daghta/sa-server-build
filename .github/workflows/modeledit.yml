@@ -155,6 +155,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $d | Out-Null
           Set-Content -Path (Join-Path $d 'iostream.h') -Encoding ascii -Value @('#pragma once','#include <iostream>','#include <iomanip>','#include <fstream>','#include <strstream>','using namespace std;')
           foreach ($n in @('fstream.h','strstream.h','iomanip.h','sstream.h')) { Set-Content -Path (Join-Path $d $n) -Encoding ascii -Value @('#pragma once','#include <iostream.h>') }
+          Set-Content -Path (Join-Path $d 'new.h') -Encoding ascii -Value @('#pragma once','#include <new>')
           "COMPAT_DIR=$d" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Set up MSVC
@@ -204,7 +205,6 @@ jobs:
               os.path.join(tools, 'shared', 'engine'),
               os.path.join(tools, 'shared', 'model'),
               os.path.join(tools, 'Model_Packer', 'lta2ltb_d3d'),
-              os.path.join(libs, 'STLPort-4.0', 'STLPORT'),
               os.path.join(libs, 'StdLith'),
               os.path.join(libs, 'Lith'),
               os.path.join(libs, 'RegMgr'),
