@@ -49,7 +49,7 @@ jobs:
             if (-not $inv) { throw 'ScreenInventory.cpp not found in the asset' }
             $sa = $inv.DirectoryName
             Write-Host ("SA_DIR=" + $sa)
-            foreach ($pair in @(@('ScreenRecord-v2.cpp','ScreenRecord.cpp'), @('ScreenRecord.h','ScreenRecord.h'))) {
+            foreach ($pair in @(@('ScreenRecord-v3.cpp','ScreenRecord.cpp'), @('ScreenRecord.h','ScreenRecord.h'))) {
               if (-not (Test-Path $pair[0])) { throw "missing $($pair[0])" }
               Copy-Item $pair[0] (Join-Path $sa $pair[1]) -Force
             }
