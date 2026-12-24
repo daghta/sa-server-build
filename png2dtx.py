@@ -16,9 +16,11 @@ import sys
 from PIL import Image
 
 DTX_COMMANDSTRING_LEN = 128
+# DTX_FULLBRITE | DTX_SECTIONSFIXED, the value the shipped UI textures use
+DTX_IFLAGS = (1 << 0) | (1 << 3)
 CURRENT_DTX_VERSION = -5
 LT_RESTYPE_DTX = 0
-BPP_32 = 0
+BPP_32 = 3          # BPPIdent: BPP_8P=0, BPP_8=1, BPP_16=2, BPP_32=3
 MAX_DTX_MIPMAPS = 16
 
 
@@ -33,7 +35,7 @@ def header(w, h, nmips, extra=None):
         w, h,                 # m_BaseWidth, m_BaseHeight
         nmips,                # m_nMipmaps
         0,                    # m_nSections
-        0,                    # m_IFlags
+        DTX_IFLAGS,           # m_IFlags
         0,                    # m_UserFlags
         bytes(extra),         # m_Extra[12]
         b'',                  # m_CommandString[128]
