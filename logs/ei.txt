@@ -20,7 +20,7 @@ srf
 deb
 sf
 si
-dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6C23F140 fx=6C274940 srf=6C254EB8 deb=6C234B28 sf=6C252550 si=6C24E838
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6CC2F140 fx=6CC64940 srf=6CC44EB8 deb=6CC24B28 sf=6CC42550 si=6CC3E838
 thread done
 start
 keymgr
@@ -37,3 +37,12 @@ si
 path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SearchItems.txt] attr=32
 exception caught
 InitAll done
+start
+keymgr
+fx
+srf
+deb
+sf
+si
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6CD3F140 fx=6CD74940 srf=6CD54EB8 deb=6CD34B28 sf=6CD52550 si=6CD4E838
+thread done
