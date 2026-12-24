@@ -222,7 +222,7 @@ jobs:
           incs = [i for i in incs if os.path.isdir(i)]
           log('incs=%d' % len(incs))
           defs = ['NDEBUG','WIN32','_WINDOWS','_CONSOLE','MODEL_STANDALONE','BDEFS_SIM','LT15_COMPAT',
-                  'NO_PRAGMA_LIBS','BDEFS_WINDOWS_H','LTA2LTB_D3D','_MBCS',
+                  'NO_PRAGMA_LIBS','BDEFS_WINDOWS_H','LTA2LTB_D3D','_MBCS','_AFXDLL','AFXDLL',
                   '_WIN32_WINNT=0x0601','WINVER=0x0601','_CRT_SECURE_NO_WARNINGS','_CRT_NONSTDC_NO_WARNINGS',
                   '_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS']
           srcs = []
@@ -258,7 +258,7 @@ jobs:
                   if skip and re.search(skip, fn, re.I): continue
                   c += add(os.path.join(d, fn))
               return c
-          m1 = add_dir(os.path.join(tools, 'shared', 'model'))
+          m1 = 0
           m2 = add_dir(os.path.join(root, 'Johnson_Code', 'Johnson_Engine', 'Libs', 'LTAMgr'))
           m3 = add_dir(os.path.join(libs, 'StdLith'))
           m4 = add_dir(os.path.join(libs, 'Lith'))
