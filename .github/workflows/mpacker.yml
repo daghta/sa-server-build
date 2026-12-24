@@ -1,4 +1,5 @@
 name: mpacker
+# v5: hierarchy nodes no longer carry bare shape refs
 
 on:
   push:
