@@ -1,0 +1,75 @@
+--- a/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
++++ b/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "../../../../IRoom.h"
+ #include "../../../../ICaster.h"
++#include "../../../../Vampire/Provider.h"
+ #include "../../../../Room/IResult.h"
+ #include "../../../../Room/IProcess.h"
+ #include "../../../../Player/IResult.h"
+@@ -34,6 +35,22 @@
+ 
+ 	default :
+ 		break;
++	}
++
++	// vampire: the role book, the conversion delay and exorcism.  A kill
++	// that the provider refuses is dropped here, so it is never counted and
++	// never relayed to the clients.
++	{
++		typedef				::Packet::Service::Game::NN_Kill
++							NN_KILL;
++		NN_KILL * pKill		= static_cast< NN_KILL * >( i_pPacket );
++		IRoom * pRoom		= i_pMemento->GetRoom();
++		if( i_pMemento->GetPlayer() == pRoom->GetSuperPeer() )
++		{
++			::GameServer::Vampire::Provider::Instance().OnKill(
++					pRoom, pKill->m_nKiller, pKill->m_nVictim,
++					pKill->m_bHeadShot, (CINT)pKill->m_nModelID );
++		}
+ 	}
+ }
+ 
+--- a/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
++++ b/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include "../../../../IRoom.h"
+ #include "../../../../Player/IResult.h"
++#include "../../../../Vampire/Provider.h"
+ 
+ namespace GameServer {		namespace Player {			namespace State {
+ namespace Play {			namespace CommonProcess {
+@@ -19,6 +20,9 @@
+ 
+ 		pPlayer				= i_pMemento->GetRoom()->GetNextPlayer();
+ 	}
++
++	// vampire: a new round clears the roles and restarts the host countdown
++	::GameServer::Vampire::Provider::Instance().ResetRoom( i_pMemento->GetRoom() );
+ }
+ 
+ 
+--- a/GameServer/GameServer.vcxproj
++++ b/GameServer/GameServer.vcxproj
+@@ -172,6 +172,7 @@
+     <ClInclude Include="IPlayer.h" />
+     <ClInclude Include="IRoom.h" />
+     <ClInclude Include="IServer.h" />
++    <ClInclude Include="Vampire\Provider.h" />
+     <ClInclude Include="ITable.h" />
+     <ClInclude Include="Log\Facade.h" />
+     <ClInclude Include="Log\Factory.h" />
+@@ -401,6 +402,11 @@
+       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+     </ClCompile>
+     <ClCompile Include="Room\Provider.cpp" />
++    <ClCompile Include="Vampire\Provider.cpp">
++      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
++      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
++      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
++    </ClCompile>
+     <ClCompile Include="Room\Result\Provider.cpp">
+       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
