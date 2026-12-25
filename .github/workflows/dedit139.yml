@@ -1,0 +1,84 @@
+name: dedit139
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dedit139.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the 2009 source package
+        id: pkg
+        uses: actions/cache@v4
+        with:
+          path: pkg/sa_full.7z
+          key: sa-full-killerstefan-v1
+
+      - name: Download the 2009 source package
+        if: steps.pkg.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          $page = Invoke-WebRequest -Uri 'https://www.mediafire.com/file/urszmchz5rwx54z/' -UserAgent $ua -MaximumRedirection 5
+          $m = [regex]::Match($page.Content, 'href="(https://download[0-9]*\.mediafire\.com[^"]+)"')
+          if (-not $m.Success) { throw 'no mediafire direct link' }
+          Invoke-WebRequest -Uri $m.Groups[1].Value -UserAgent $ua -OutFile 'pkg/sa_full.7z' -MaximumRedirection 5
+
+      - name: Extract the engine tree and patch the tool's stdafx.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          New-Item -ItemType Directory -Force -Path src | Out-Null
+          & $sevenZip x 'pkg/sa_full.7z' "-pKillerStefan" "-osrc" -y `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/*" `
+            "Sudden Attack Full Source + Dev Tools/gotools/GlobalOps/Worlds/*/*" `
+            "Sudden Attack Full Source + Dev Tools/gotools/GlobalOps/Prefabs/*/*" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/SA_WORLDS/object.lto" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/Object.lto" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/development/tools/dedit.exe" `
+            "Sudden Attack Full Source + Dev Tools/SA/MSVCIRTD.DLL" `
+            "Sudden Attack Full Source + Dev Tools/SA/msvcrtd.dll" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/SA_SCRIPTS/*" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/SA_WORLDS/nolf_Object.lto" `
+            "Sudden Attack Full Source + Dev Tools/gotools/GlobalOps/dev.lto" | Select-Object -Last 3 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z failed: $LASTEXITCODE" }
+          $dsp = Get-ChildItem src -Recurse -Filter 'dedit60.dsp' | Select-Object -First 1
+          if (-not $dsp) { throw 'dedit60.dsp not found' }
+          "DEDIT_DIR=$($dsp.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $f = Join-Path $dsp.Directory.FullName 'stdafx.h'
+          $t = [System.IO.File]::ReadAllText($f)
+          $t = [regex]::Replace($t, '(?m)^(\s*#\s*define\s+_WIN32_WINNT\s+).*$', '${1}0x0601')
+          $t = [regex]::Replace($t, '(?m)^(\s*#\s*define\s+WINVER\s+).*$', '${1}0x0601')
+          [System.IO.File]::WriteAllText($f, $t)
+          Write-Host ('stdafx patched: ' + ((Get-Content $f | Select-String '_WIN32_WINNT|WINVER' | ForEach-Object { $_.Line.Trim() }) -join ' | '))
+
+      - name: List the maps inside the package
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          $sz = 'C:\Program Files\7-Zip\7z.exe'
+          & $sz l 'pkg/sa_full.7z' | Out-File 'logs/archive_list.txt' -Encoding utf8
+          Write-Host ('archive lines=' + (Get-Content 'logs/archive_list.txt').Count)
+          $hits = Get-Content 'logs/archive_list.txt' | Where-Object { $_ -match '(?i)SA_WORLDS|\\Project\\|\.dat\s*$|\.lta\s*$' }
+          $hits | Out-File 'logs/maplist.txt' -Encoding utf8
+          Write-Host ('map candidates=' + $hits.Count)
+          $hits | Select-Object -First 40 | ForEach-Object { Write-Host $_ }
+          git config user.email 'actions@users.noreply.github.com'
+          git config user.name 'github-actions'
+          git add logs
+          git commit -m 'logs: dedit139' --quiet 2>$null
+          git push origin HEAD:main --quiet 2>$null
