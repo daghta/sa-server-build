@@ -13,12 +13,3 @@ si
 path=[D:\a\sa-server-build\sa-server-build\deditproj\SA_SCRIPTS\SearchItems.txt] attr=32
 exception caught
 InitAll done
-start
-keymgr
-fx
-srf
-deb
-sf
-si
-dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6C1FF140 fx=6C234940 srf=6C214EB8 deb=6C1F4B28 sf=6C212550 si=6C20E838
-thread done
