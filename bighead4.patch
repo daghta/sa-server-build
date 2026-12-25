@@ -1,0 +1,142 @@
+--- a/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
++++ b/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
+@@ -3,2 +3,3 @@
+ #include "./OnKill.h"
++#include "../../../../BigHead/Provider.h"
+ 
+@@ -21,2 +22,16 @@
+ {
++
++	// bighead: the level book, the immunity window and the king's weapon
++	// rule.  A refused kill is dropped here, so it is never counted and
++	// never relayed to the clients.
++	{
++		typedef				::Packet::Service::Game::NN_Kill
++							NN_KILL;
++		NN_KILL * pKill		= static_cast< NN_KILL * >( i_pPacket );
++		if( FALSE == ::GameServer::BigHead::Provider::Instance().OnKill(
++				i_pMemento->GetRoom(), pKill->m_nKiller, pKill->m_nVictim, pKill->m_bHeadShot ) )
++		{
++			return;
++		}
++	}
+ 	typedef					::LogicObject::Room::Option::E_MODE
+--- a/GameServer/Player/State/Play/CommonProcess/OnSuicide.cpp
++++ b/GameServer/Player/State/Play/CommonProcess/OnSuicide.cpp
+@@ -3,2 +3,3 @@
+ #include "./OnSuicide.h"
++#include "../../../../BigHead/Provider.h"
+ 
+@@ -20,2 +21,11 @@
+ {
++
++	// bighead: dying ends the immunity and drops a level
++	{
++		typedef				::Packet::Service::Game::NN_Suicide
++							NN_SUICIDE;
++		NN_SUICIDE * pSuicide = static_cast< NN_SUICIDE * >( i_pPacket );
++		::GameServer::BigHead::Provider::Instance().OnSuicide(
++				i_pMemento->GetRoom(), pSuicide->m_nVictim );
++	}
+ 	typedef					::LogicObject::Room::Option::E_MODE
+--- a/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
++++ b/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
+@@ -3,2 +3,3 @@
+ #include "./OnInit.h"
++#include "../../../../BigHead/Provider.h"
+ //#include "./OnGameEnd.h"
+@@ -14,2 +15,5 @@
+ {
++	// bighead: a new round starts everyone at level 0
++	::GameServer::BigHead::Provider::Instance().ResetRoom( i_pMemento->GetRoom() );
++
+ 	IPlayer * pPlayer		= i_pMemento->GetRoom()->GetFirstPlayer();
+--- a/GameServer/Player/State/Play/RespawnRoom.cpp
++++ b/GameServer/Player/State/Play/RespawnRoom.cpp
+@@ -3,2 +3,3 @@
+ #include "./RespawnRoom.h"
++#include "../../../BigHead/Provider.h"
+ #include "./CommonProcess/OnKill.h"
+@@ -116,3 +117,2 @@
+ 	case G::NN_Radio::s_nCode :
+-	case G::NN_WeaponChange::s_nCode :
+ 		CommonProcess::OnRelay::Execute( i_pMemento, i_pPacket );
+@@ -120,2 +120,14 @@
+ 
++	case G::NN_WeaponChange::s_nCode :
++	{
++		// bighead: the king keeps the hammer while the immunity runs
++		G::NN_WeaponChange * pChange = static_cast< G::NN_WeaponChange * >( i_pPacket );
++		if( FALSE == ::GameServer::BigHead::Provider::Instance().OnWeaponChange(
++				i_pMemento->GetRoom(), pChange->m_nPlayerIndex, pChange->m_nWeaponID ) )
++		{
++			break;
++		}
++		CommonProcess::OnRelay::Execute( i_pMemento, i_pPacket );
++	}	break;
++
+ 	case G::CN_NetLoss::s_nCode :
+--- a/GameServer/Player/State/Play/BombRoom.cpp
++++ b/GameServer/Player/State/Play/BombRoom.cpp
+@@ -3,2 +3,3 @@
+ #include "./BombRoom.h"
++#include "../../../BigHead/Provider.h"
+ #include "./BombReady.h"
+@@ -137,3 +138,2 @@
+ 	case G::NN_Radio::s_nCode :
+-	case G::NN_WeaponChange::s_nCode :
+ 		CommonProcess::OnRelay::Execute( i_pMemento, i_pPacket );
+@@ -141,2 +141,14 @@
+ 
++	case G::NN_WeaponChange::s_nCode :
++	{
++		// bighead: the king keeps the hammer while the immunity runs
++		G::NN_WeaponChange * pChange = static_cast< G::NN_WeaponChange * >( i_pPacket );
++		if( FALSE == ::GameServer::BigHead::Provider::Instance().OnWeaponChange(
++				i_pMemento->GetRoom(), pChange->m_nPlayerIndex, pChange->m_nWeaponID ) )
++		{
++			break;
++		}
++		CommonProcess::OnRelay::Execute( i_pMemento, i_pPacket );
++	}	break;
++
+ 	case G::CN_NetLoss::s_nCode :
+--- a/GameServer/Player/State/Play/BombReady.cpp
++++ b/GameServer/Player/State/Play/BombReady.cpp
+@@ -3,2 +3,3 @@
+ #include "./BombReady.h"
++#include "../../../BigHead/Provider.h"
+ #include "./BombRoom.h"
+@@ -51,2 +52,3 @@
+ 	case G::SS_StartRound::s_nCode :
++		::GameServer::BigHead::Provider::Instance().ResetRoom( i_pMemento->GetRoom() );
+ 		this->onStartRound( i_pMemento );
+@@ -87,3 +89,2 @@
+ 	case G::NN_Radio::s_nCode :
+-	case G::NN_WeaponChange::s_nCode :
+ 		CommonProcess::OnRelay::Execute( i_pMemento, i_pPacket );
+@@ -91,2 +92,14 @@
+ 
++	case G::NN_WeaponChange::s_nCode :
++	{
++		// bighead: the king keeps the hammer while the immunity runs
++		G::NN_WeaponChange * pChange = static_cast< G::NN_WeaponChange * >( i_pPacket );
++		if( FALSE == ::GameServer::BigHead::Provider::Instance().OnWeaponChange(
++				i_pMemento->GetRoom(), pChange->m_nPlayerIndex, pChange->m_nWeaponID ) )
++		{
++			break;
++		}
++		CommonProcess::OnRelay::Execute( i_pMemento, i_pPacket );
++	}	break;
++
+ 	case G::CN_NetLoss::s_nCode :
+--- a/GameServer/GameServer.vcxproj
++++ b/GameServer/GameServer.vcxproj
+@@ -202,2 +202,3 @@
+     <ClInclude Include="Player\Memento.h" />
++    <ClInclude Include="BigHead\Provider.h" />
+     <ClInclude Include="Player\Provider.h" />
+@@ -340,2 +341,3 @@
+     <ClCompile Include="Player\Memento.cpp" />
++    <ClCompile Include="BigHead\Provider.cpp" />
+     <ClCompile Include="Player\Provider.cpp">
