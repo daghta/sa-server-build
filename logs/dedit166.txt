@@ -1,0 +1,27 @@
+**********************
+PowerShell transcript start
+Start time: 20261225151837
+Username: runnervm4wwbs\runneradmin
+RunAs User: runnervm4wwbs\runneradmin
+Configuration Name: 
+Machine: runnervm4wwbs (Microsoft Windows NT 10.0.20348.0)
+Host Application: C:\Program Files\PowerShell\7\pwsh.dll -command . 'D:\a\_temp\eb06b657-a0cd-410e-8c2b-4a96aced2077.ps1'
+Process ID: 6284
+PSVersion: 7.6.11
+PSEdition: Core
+GitCommitId: 7.6.11
+OS: Microsoft Windows 10.0.20348
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+dedit.exe 2539520
+scripts 61
+zip 1225910
+release not found
+
+gh exit=0
+PS>$global:?
+True
