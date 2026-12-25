@@ -1,0 +1,226 @@
+using the release package: D:\a\sa-server-build\sa-server-build\dist\dedit-v3 files=74
+package has Object.lto=True msvcrtd=True scripts=True
+original editor: D:\a\sa-server-build\sa-server-build\src\Sudden Attack Full Source + Dev Tools\Johnson_Code\development\tools\dedit.exe 2539520
+textures[all]: dtx=108 files=sky_step01.dtx:1048740,3map_ground.DTX:348324,3map_office_top_wall.DTX:1392804,3map_step_wall.DTX:696484,3map_wall_window.DTX:21924,3map_wall.dtx:348324,3map_walltest.DTX:348324,barbwire.DTX:348324,BARK1.dtx:348324,bench_g.dtx:348324,bench_r.dtx:348324,blue_ground.DTX:348324,blue_wall.DTX:348324,blue_wall1.DTX:1392804,box.DTX:87204,building_center.DTX:1392804,building_gidung.DTX:348324,building_left_top.DTX:348324,building_left.DTX:348324,building_right.dtx:348324,bycicle.DTX:87204,bycicle.TGA:262188,car02.DTX:1392804,car1.dtx:1392804,Car2.DTX:1392804,Car3.DTX:1392804,center_gress.dtx:174244,center_tree.DTX:1392804,center_tree2.DTX:696484,center_tree3.DTX:348324,chair.dtx:348324,container_open.DTX:696484,containerr_s.dtx:348324,containerr.DTX:348324,damjang.DTX:43684,DARK_SKY.dtx:696484,des1.dtx:348324,des1.TGA:262188,DirTypeTextures:0,door_block.DTX:87204,door.DTX:696484,dts1.DTX:348324,entranse.dtx:43684,exit.DTX:174244,flower_block_h.dtx:43684,flower_block_s_glass.DTX:87204,flower_block_s.dtx:87204,flower_block_s.TGA:262188,flower_out.dtx:348324,flowers.dtx:174244,forest_grass1.DTX:174244,forest_grass2.DTX:174244,forest_grass3.DTX:348324,forest-trees.dtx:696484,forestwall_1.tga:1048620,forestwall_2.DTX:174244,grass.dtx:174244,grass1.DTX:348324,gress1.dtx:174244,hyungang.DTX:11044,iron bone.dtx:87204,leave.dtx:87204,leaves.DTX:87204,leejeng_bycicle.DTX:348324,leejeng_ground.DTX:87204,light_block.DTX:11044,light.dtx:87204,office_top_wall.dtx:348324,out_light.DTX:5604,palgak.dtx:348324,park_ground:21924,park_ground.DTX:21924,park_office_roof.DTX:348324,park_office.DTX:348324,park_road.DTX:348324,park_road1.DTX:348324,park_road2.DTX:348324,park_road3.DTX:348324,park_road4.DTX:174244,park_wall1.DTX:348324,park_wall2.DTX:348324,park_wall3.DTX:348324,park_wall4.dtx:87204,red_flower_block.DTX:348324,red_ground_road.DTX:87204,red_ground.DTX:43684,red_respon_flower.DTX:87204,red_respon_glass_block.DTX:174244,red_respon_glass.DTX:696484,refusebins.DTX:87204,road_byc.DTX:348324,road_byciclemark.DTX:348324,roadblock_in.dtx:87204,roadblock_in.TGA:65580,roadblock.dtx:43684,roof.DTX:348324,shotter.DTX:1392804,step.DTX:174244,telephone_glass.DTX:87204,telephone.DTX:1392804,test_00.dtx:87204,test.DTX:1392804,test1.dtx:348324,top2.DTX:1392804,trash1.DTX:87204,tree-07.dtx:348324,tree-07.TGA:262188,tree-13.dtx:348324,tree-13.TGA:262188,Tree.dtx:43684,trees_forestwall.DTX:2785444,trees_forestwall.TGA:2097196,vending machine_white.DTX:696484,vending machine.DTX:696484,Wall_26.DTX:348324,wall_test.DTX:348324,ware_house_office_wall.DTX:1392804,waste.dtx:87204
+worlds: park.lta(3827166), TutorialTTD.ed(130327), EntityTutorial.ed(53112), TutorialHostage.ed(30643), TutorialVIP.ed(29964), TutorialBombing.ed(29914), TutorialCaptureObject.ed(29819)
+eds count=7 wdir exists=True
+wdir files: EntityTutorial.lta(53112), park.lta(3827166), TutorialBombing.lta(29914), TutorialCaptureObject.lta(29819), TutorialHostage.lta(30643), TutorialTTD.lta(130327), TutorialVIP.lta(29964)
+=== world Worlds\park.lta
+reall: none
+reald: D:\a\sa-server-build\sa-server-build\src\Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\SDK\Rez\RenderStyles\samples.dep 0
+TEXMODE=all
+setup project=D:\a\sa-server-build\sa-server-build\deditproj_all eds=7 crt=4 attrFiles=61 world=Worlds\park.lta
+using release object.lto 1607168
+candidates=Object.lto:1607168
+=== candidate 1 \dist\dedit-v3\Object.lto size=1607168
+registry ShowThumbnails=False
+main hwnd=262702
+open dialog=131222
+--- all dialogs ---
+no ei.txt
+no rez.txt
+no crash.txt
+no kp trace
+DIALOG [Open]
+   FolderView
+   <ListView items=1>
+   Look &in:
+   <ListBox items=0>
+   File &name:
+   Files of &type:
+   Open as &read-only
+   &Open
+   Cancel
+   &Help
+DIALOG [DEdit Message Window]
+   Run Command
+   Update Properties
+   Hide
+   Clear
+DIALOG [Rename Resources]
+   List1
+   <ListView items=0>
+   Name
+   ...
+   Directory
+   ...
+   Move
+   Replace
+   Make Target Files Writable
+   Scale Texture UVs
+   Add
+   Remove
+   Clear
+   Update All Levels
+   Update Only Open Levels
+   Apply
+   Hide
+   Level Directory
+   ...
+DIALOG [Object Selection Filter]
+   Match Name
+   Match Class
+   List2
+   <ListView items=0>
+   &All
+   &Invert
+   &Clear
+   +
+   -
+DIALOG [Object Search]
+   List1
+   <ListView items=0>
+   Find
+   Search
+   Case Sensitive
+   Match Whole Word
+   Search Prefabs
+   Search Selection Only
+   Ignore Hidden
+   Ignore Frozen
+   Hide
+DIALOG [Level Textures]
+   List1
+   <ListView items=0>
+   List1
+   <ListView items=0>
+   Update
+   Save
+   Select Brushes
+   Options
+   Hide
+DIALOG [Level Items]
+   List1
+   <ListView items=0>
+   List1
+   <ListView items=0>
+   Update
+   Select
+   Save
+   Hide
+DIALOG [Level Error Detector]
+   List1
+   <ListView items=0>
+   &Select
+   Scan &Level
+   &Options
+   0 Level Errors
+DIALOG []
+alive=True exitcode=n/a
+title=[DEdit For Jupiter]
+MDI children=0
+screenshot bytes=21344
+screenshot2 bytes=21344
+menu bar items=10
+[File] items=18
+   0.0 id=32884 [New Project...]
+   0.1 id=57601 [Open Project...	Ctrl+O]
+   0.2 id=57603 [Save Project	Ctrl+S]
+   0.3 id=32885 [Close Project]
+   0.5 id=32886 [New World...	Ctrl+N]
+   0.6 id=32930 [Save World As...]
+   0.7 id=32887 [Close World]
+   0.8 id=40147 [Reload World]
+   0.9 id=40079 [Import World...]
+   0.11 id=32859 [Create Rez File]
+   0.12 id=40121 [Update World Objects...]
+   0.13 id=40119 [Rename Resources...]
+   0.15 id=57616 [Recent File]
+   0.17 id=57665 [Exit]
+[Edit] items=11
+   1.0 id=57635 [Cut	Ctrl+X]
+   1.1 id=57634 [Copy	Ctrl+C]
+   1.2 id=57637 [Paste	Ctrl+V]
+   1.3 id=40013 [Paste Alternate	Ctrl+Alt+V]
+   1.4 id=32854 [Stamp	Ctrl+M]
+   1.6 id=57643 [Undo]
+   1.7 id=57644 [Redo]
+   1.9 id=32898 [Options...]
+   1.10 id=40006 [Edit Key Configuration...]
+[View] items=29
+   2.0 id=-1 [Debugging]
+   2.1 id=-1 [Resources]
+   2.3 id=32813 [Color Selection]
+   2.4 id=40106 [Texture Palette]
+   2.5 id=32771 [Project Window]
+   2.7 id=59392 [Main Toolbar]
+   2.8 id=32865 [NodeView Toolbar]
+   2.9 id=32866 [WorldEdit Toolbar]
+   2.11 id=59393 [Status Bar]
+   2.12 id=32867 [ToolTips]
+   2.14 id=-1 [Texture Layer]
+   2.15 id=-1 [Models]
+   2.16 id=40145 [Search And Replace In Textures]
+   2.17 id=40105 [Show Class Icons]
+   2.18 id=40115 [Hide Frozen Nodes]
+   2.20 id=40030 [Maximize View 1]
+   2.21 id=40032 [Maximize View 2]
+   2.22 id=40033 [Maximize View 3]
+   2.23 id=40034 [Maximize View 4]
+   2.24 id=40035 [Maximize Active View]
+   2.25 id=32816 [Reset View]
+   2.27 id=40078 [Toggle Floating Tabs	Ctrl+Space]
+   2.28 id=40116 [Set Camera FOV]
+[Mode] items=6
+   3.0 id=32848 [Single Node Selection]
+   3.1 id=32849 [Multiple Node Selection]
+   3.3 id=32832 [Brush Editing Mode]
+   3.4 id=32836 [Geometry Editing Mode]
+   3.5 id=32837 [Object Editing Mode]
+[World] items=10
+   4.0 id=32806 [Process...	Ctrl+P]
+   4.1 id=32926 [Run...	Ctrl+Alt+R]
+   4.2 id=-1 [Debug]
+   4.3 id=-1 [Special]
+   4.5 id=32781 [Add Object...]
+   4.6 id=40031 [Import Object(s)...]
+   4.7 id=40064 [Object Browser...	Ctrl+Alt+O]
+   4.9 id=32783 [World Info...	Ctrl+W]
+[Selection] items=28
+   5.0 id=40020 [All]
+   5.1 id=40021 [None]
+   5.2 id=40022 [Inverse]
+   5.3 id=40052 [Container]
+   5.4 id=40023 [Advanced Selection...]
+   5.6 id=40024 [Hide Selected]
+   5.7 id=40025 [Unhide Selected]
+   5.8 id=40075 [Hide Inverse]
+   5.9 id=40076 [Unhide Inverse]
+   5.11 id=40047 [Freeze Selected]
+   5.12 id=40048 [Unfreeze All]
+   5.14 id=-1 [Mirror]
+   5.15 id=32876 [Rotate Selection...]
+   5.16 id=40010 [Scale Selection...]
+   5.18 id=40027 [Group Selection]
+   5.19 id=32933 [Bind to Object...]
+   5.21 id=40080 [Save as Prefab...]
+   5.22 id=40127 [Disconnect Selected Prefabs]
+   5.23 id=40159 [Select Prefab]
+   5.25 id=40063 [Generate Unique Names...]
+   5.26 id=40117 [Camera To Object]
+   5.27 id=40158 [Center Selection On Marker]
+[Navigator] items=5
+   6.0 id=40015 [Store Position...]
+   6.1 id=40018 [Organize Positions...]
+   6.3 id=40016 [Go To Next]
+   6.4 id=40017 [Go To Previous]
+[Brush] items=4
+   7.0 id=-1 [Add Primitive]
+   7.1 id=32877 [Import Terrain...]
+   7.2 id=40039 [Split]
+   7.3 id=40004 [Flip]
+[Window] items=6
+   8.0 id=32934 [Next]
+   8.2 id=57649 [Arrange Icons]
+   8.3 id=57650 [Cascade]
+   8.4 id=57651 [Tile Horizontally]
+   8.5 id=57652 [Tile Vertically]
+[Help] items=3
+   9.0 id=32888 [LithTech web page]
+   9.2 id=57664 [About DEdit...]
+view candidates=
+save dialog=0
+original hash before=E457B69C91E27F9AAEABAF2ED27309C4FBE9B4636397BC1FFD496BB75C560365
+original hash after =E457B69C91E27F9AAEABAF2ED27309C4FBE9B4636397BC1FFD496BB75C560365
+ORIGINAL UNTOUCHED=True
+saved copy exists=False size=0
