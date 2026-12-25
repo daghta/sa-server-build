@@ -1,0 +1,43 @@
+--- a/Game/ClientShellDLL/clientshellshared/InterfaceMgr.cpp
++++ b/Game/ClientShellDLL/clientshellshared/InterfaceMgr.cpp
+@@ -23,2 +23,3 @@
+ #include "CharacterFX.h"
++#include "BigHead.h"
+ #include "GameButes.h"
+@@ -5699,2 +5700,8 @@
+ 
++	// bighead: every client receives every kill in the room, so the head
++	// level is derived here on all clients at the same moment.  The server
++	// keeps the authoritative counter (Memento big head level); this copy
++	// only drives the look and the hit sphere.
++	CBigHeadState::Get()->OnKill( nScorer, nVictim, pScorer->hObject, pVictim->hObject );
++
+ #ifdef GAME_SHOW
+--- a/Game/ClientShellDLL/clientshellshared/ClientWeapon.cpp
++++ b/Game/ClientShellDLL/clientshellshared/ClientWeapon.cpp
+@@ -21,2 +21,3 @@
+ #include "CharacterFX.h"
++#include "BigHead.h"
+ #include "BodyFX.h"
+@@ -5796,2 +5797,10 @@
+ 
++		// bighead: the head node is scaled up on the model, so its hit
++		// sphere has to grow with it or the big head would not be the
++		// bigger target it is supposed to be
++		if( HL_HEAD == g_pModelButeMgr->GetSkeletonNodeLocation(eModelSkeleton, eCurrentNode) )
++		{
++			fNodeRadius *= CBigHeadState::Get()->GetScaleForObject( hObject );
++		}
++
+ 		// Don't do transforms if we don't need to
+@@ -5896,2 +5905,10 @@
+ 
++		// bighead: the head node is scaled up on the model, so its hit
++		// sphere has to grow with it or the big head would not be the
++		// bigger target it is supposed to be
++		if( HL_HEAD == g_pModelButeMgr->GetSkeletonNodeLocation(eModelSkeleton, eCurrentNode) )
++		{
++			fNodeRadius *= CBigHeadState::Get()->GetScaleForObject( hObject );
++		}
++
+ 		// Don't do transforms if we don't need to
