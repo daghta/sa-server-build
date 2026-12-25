@@ -1,0 +1,622 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Final|Win32">
+      <Configuration>Final</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{5FC8D84B-842C-4BA4-B37F-19BA301B14AB}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+    <Import Project="$(SolutionDir)$(SolutionName).props" Condition="exists('$(SolutionDir)$(SolutionName).props')" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</OutDir>
+    <IntDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+    <IncludePath>$(IncludePath);$(DX8SDK_DIR)\include</IncludePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</OutDir>
+    <IntDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</IntDir>
+    <LinkIncremental>true</LinkIncremental>
+    <IncludePath>$(IncludePath);$(DX8SDK_DIR)\include</IncludePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">
+    <OutDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</OutDir>
+    <IntDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+    <IncludePath>$(IncludePath);$(DX8SDK_DIR)\include</IncludePath>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <StringPooling>true</StringPooling>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <Optimization>MaxSpeed</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <AdditionalIncludeDirectories>..\..\clientres\shared;..\..\shared;..\..\..\Engine\sdk\inc;..\..\..\libs\stdlith;..\..\..\libs\butemgr;..\..\..\libs\cryptmgr;..\..\..\libs\lith;..\..\..\libs\mfcstub;..\..\libs\ltguimgr;..\..\..\libs\regmgr;..\;.\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_LIB;_CLIENTBUILD;NOPS2;MEMTRACK_CLIENT;NOT_USING_FULL;DEBUG_SHOP;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <Optimization>Disabled</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <MinimalRebuild>true</MinimalRebuild>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+      <AdditionalIncludeDirectories>..\..\clientres\shared;..\..\shared;..\..\..\Engine\sdk\inc;..\..\..\libs\stdlith;..\..\..\libs\butemgr;..\..\..\libs\cryptmgr;..\..\..\libs\lith;..\..\..\libs\mfcstub;..\..\libs\ltguimgr;..\..\..\libs\regmgr;..\;.\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_LIB;_CLIENTBUILD;NOPS2;MEMTRACK_CLIENT;DEBUG_SHOP;BIG_FAT_MODE_TEST;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <BrowseInformation>true</BrowseInformation>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">
+    <ClCompile>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <StringPooling>true</StringPooling>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <Optimization>MaxSpeed</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <AdditionalIncludeDirectories>..\..\clientres\shared;..\..\shared;..\..\..\Engine\sdk\inc;..\..\..\libs\stdlith;..\..\..\libs\butemgr;..\..\..\libs\cryptmgr;..\..\..\libs\lith;..\..\..\libs\mfcstub;..\..\libs\ltguimgr;..\..\..\libs\regmgr;..\;.\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_LIB;_CLIENTBUILD;NOPS2;_FINAL;MEMTRACK_CLIENT;USE_FIRE_GUARD;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\iltbaseclass.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\LTEulerAngles.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\ltmodule.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\ltobjref.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\ltquatbase.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\..\Shared\ActivateTypeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\Animator.cpp" />
+    <ClCompile Include="..\..\Shared\AssertMgr.cpp" />
+    <ClCompile Include="..\..\Shared\AttachButeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\ButeListReader.cpp" />
+    <ClCompile Include="..\..\Shared\ClientServerShared.cpp" />
+    <ClCompile Include="..\..\Shared\CommonUtilities.cpp" />
+    <ClCompile Include="..\..\Shared\CRC32.cpp" />
+    <ClCompile Include="..\..\Shared\DamageTypes.cpp" />
+    <ClCompile Include="..\..\Shared\DebrisMgr.cpp" />
+    <ClCompile Include="..\..\Shared\DebugLine.cpp" />
+    <ClCompile Include="..\..\Shared\DebugNew.cpp" />
+    <ClCompile Include="..\..\Shared\FXButeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\FXStructs.cpp" />
+    <ClCompile Include="..\..\Shared\GameAlloc.cpp" />
+    <ClCompile Include="..\..\Shared\GameButeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\GlobalMgr.cpp" />
+    <ClCompile Include="..\..\Shared\KeyMgr.cpp" />
+    <ClCompile Include="..\..\Shared\MissionButeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\ModelButeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\NetDefs.cpp" />
+    <ClCompile Include="..\..\Shared\ParsedMsg.cpp" />
+    <ClCompile Include="..\..\Shared\ProfileUtils.cpp" />
+    <ClCompile Include="..\..\Shared\RadarTypeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\SaveLoadMgr.cpp" />
+    <ClCompile Include="..\..\Shared\ScmdConsole.cpp" />
+    <ClCompile Include="..\..\Shared\SearchItemMgr.cpp" />
+    <ClCompile Include="..\..\Shared\SharedFXStructs.cpp" />
+    <ClCompile Include="..\..\Shared\SharedMission.cpp" />
+    <ClCompile Include="..\..\Shared\SharedScoring.cpp" />
+    <ClCompile Include="..\..\Shared\SkillsButeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\SoundButeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\SoundFilterMgr.cpp" />
+    <ClCompile Include="..\..\Shared\SoundMgr.cpp" />
+    <ClCompile Include="..\..\Shared\stacktrace.cpp" />
+    <ClCompile Include="..\..\Shared\SurfaceFunctions.cpp" />
+    <ClCompile Include="..\..\Shared\SurfaceMgr.cpp" />
+    <ClCompile Include="..\..\Shared\TeamMgr.cpp" />
+    <ClCompile Include="..\..\Shared\TemplateList.cpp" />
+    <ClCompile Include="..\..\Shared\TrackedNode.cpp" />
+    <ClCompile Include="..\..\Shared\TrackedNodeContext.cpp" />
+    <ClCompile Include="..\..\Shared\TrackedNodeControlFn.cpp" />
+    <ClCompile Include="..\..\Shared\TrackedNodeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\TriggerTypeMgr.cpp" />
+    <ClCompile Include="..\..\Shared\UberAssert.cpp" />
+    <ClCompile Include="..\..\Shared\VersionMgr.cpp" />
+    <ClCompile Include="..\..\Shared\WaveFn.cpp" />
+    <ClCompile Include="..\..\Shared\WeaponMgr.cpp" />
+    <ClCompile Include="..\..\Shared\WinUtil.cpp" />
+    <ClCompile Include="..\SA\HUDHealth.cpp" />
+    <ClCompile Include="..\sa\HUDHelp.cpp" />
+    <ClCompile Include="ActivateObjectFX.cpp" />
+    <ClCompile Include="BaseLineSystemFX.cpp" />
+    <ClCompile Include="BaseMenu.cpp" />
+    <ClCompile Include="BaseParticleSystemFX.cpp" />
+    <ClCompile Include="BasePolyDrawFX.cpp" />
+    <ClCompile Include="BaseScaleFX.cpp" />
+    <ClCompile Include="BaseScreen.cpp" />
+    <ClCompile Include="BeamFX.cpp" />
+    <ClCompile Include="BodyFX.cpp" />
+    <ClCompile Include="BulletTrailFX.cpp" />
+    <ClCompile Include="CameraOffsetMgr.cpp" />
+    <ClCompile Include="ChainedFX.cpp" />
+    <ClCompile Include="CharacterFX.cpp" />
+    <ClCompile Include="CheatMgr.cpp" />
+    <ClCompile Include="ClientButeMgr.cpp" />
+    <ClCompile Include="ClientFXDB.cpp" />
+    <ClCompile Include="ClientFXMgr.cpp" />
+    <ClCompile Include="ClientInfoMgr.cpp" />
+    <ClCompile Include="ClientMultiplayerMgr.cpp" />
+    <ClCompile Include="ClientSaveLoadMgr.cpp" />
+    <ClCompile Include="ClientSoundMgr.cpp" />
+    <ClCompile Include="ClientTrackedNodeContext.cpp" />
+    <ClCompile Include="ClientTrackedNodeMgr.cpp" />
+    <ClCompile Include="ClientUtilities.cpp" />
+    <ClCompile Include="ClientWeapon.cpp" />
+    <ClCompile Include="ClientWeaponMgr.cpp" />
+    <ClCompile Include="ClientWeaponUtils.cpp" />
+    <ClCompile Include="client_physics.cpp" />
+    <ClCompile Include="CMoveMgr.cpp" />
+    <ClCompile Include="Credits.cpp" />
+    <ClCompile Include="CursorMgr.cpp" />
+    <ClCompile Include="DamageFXMgr.cpp" />
+    <ClCompile Include="DeathFX.cpp" />
+    <ClCompile Include="DebrisFX.cpp" />
+    <ClCompile Include="DebugLineFX.cpp" />
+    <ClCompile Include="DoomsdayPieceFX.cpp" />
+    <ClCompile Include="DynamicLightFX.cpp" />
+    <ClCompile Include="DynamicOccluderVolumeFX.cpp" />
+    <ClCompile Include="ExplosionFX.cpp" />
+    <ClCompile Include="FinalGameText.cpp" />
+    <ClCompile Include="FireFX.cpp" />
+    <ClCompile Include="FlashLight.cpp" />
+    <ClCompile Include="FullScreenTint.cpp" />
+    <ClCompile Include="GadgetDisabler.cpp" />
+    <ClCompile Include="GadgetTargetFX.cpp" />
+    <ClCompile Include="GameClientShell.cpp" />
+    <ClCompile Include="GameDocument.cpp" />
+    <ClCompile Include="GameSettings.cpp" />
+    <ClCompile Include="GameString.cpp" />
+    <ClCompile Include="GameText.cpp" />
+    <ClCompile Include="GameTextFileMngr.cpp" />
+    <ClCompile Include="GibFX.cpp" />
+    <ClCompile Include="GlobalClientMgr.cpp" />
+    <ClCompile Include="HanText.cpp" />
+    <ClCompile Include="HeadBobMgr.cpp" />
+    <ClCompile Include="HitBox.cpp" />
+    <ClCompile Include="HUDBar.cpp" />
+    <ClCompile Include="HUDChatInput.cpp" />
+    <ClCompile Include="HUDDamage.cpp" />
+    <ClCompile Include="HUDDecision.cpp" />
+    <ClCompile Include="HUDDisplayMeter.cpp" />
+    <ClCompile Include="HUDDistance.cpp" />
+    <ClCompile Include="HUDList.cpp" />
+    <ClCompile Include="HUDMessage.cpp" />
+    <ClCompile Include="HUDMessageQueue.cpp" />
+    <ClCompile Include="HUDMeter.cpp" />
+    <ClCompile Include="HUDMgr.cpp" />
+    <ClCompile Include="HUDPaused.cpp" />
+    <ClCompile Include="HUDPopup.cpp" />
+    <ClCompile Include="HUDRadar.cpp" />
+    <ClCompile Include="HUDScores.cpp" />
+    <ClCompile Include="HUDSubtitles.cpp" />
+    <ClCompile Include="HUDTransmission.cpp" />
+    <ClCompile Include="IntelItemList.cpp" />
+    <ClCompile Include="InterfaceMgr.cpp" />
+    <ClCompile Include="InterfaceResMgr.cpp" />
+    <ClCompile Include="InterfaceSurfMgr.cpp" />
+    <ClCompile Include="InterfaceTimer.cpp" />
+    <ClCompile Include="IpMgr.cpp" />
+    <ClCompile Include="JumpVolumeFX.cpp" />
+    <ClCompile Include="LaserBeam.cpp" />
+    <ClCompile Include="LaserTriggerFX.cpp" />
+    <ClCompile Include="LayoutMgr.cpp" />
+    <ClCompile Include="LeanMgr.cpp" />
+    <ClCompile Include="LensFlareFX.cpp" />
+    <ClCompile Include="LightFX.cpp" />
+    <ClCompile Include="LightGroupFX.cpp" />
+    <ClCompile Include="LightningFX.cpp" />
+    <ClCompile Include="LightScaleMgr.cpp" />
+    <ClCompile Include="LineSystemFX.cpp" />
+    <ClCompile Include="LoadingScreen.cpp" />
+    <ClCompile Include="MarkSFX.cpp" />
+    <ClCompile Include="MenuIntel.cpp" />
+    <ClCompile Include="MenuInventory.cpp" />
+    <ClCompile Include="MenuKeys.cpp" />
+    <ClCompile Include="MenuMgr.cpp" />
+    <ClCompile Include="MenuMission.cpp" />
+    <ClCompile Include="MenuPlayer.cpp" />
+    <ClCompile Include="MenuSystem.cpp" />
+    <ClCompile Include="MessageBox.cpp" />
+    <ClCompile Include="MineFX.cpp" />
+    <ClCompile Include="MissionMgr.cpp" />
+    <ClCompile Include="Music.cpp" />
+    <ClCompile Include="MuzzleFlashFX.cpp" />
+    <ClCompile Include="MuzzleFlashParticleFX.cpp" />
+    <ClCompile Include="Network.cpp" />
+    <ClCompile Include="NodeController.cpp" />
+    <ClCompile Include="PlayerLean.cpp" />
+    <ClCompile Include="BigHead.cpp" />
+    <ClCompile Include="NodeLinesFX.cpp" />
+    <ClCompile Include="ObjectiveControl.cpp" />
+    <ClCompile Include="ObjSpriteFX.cpp" />
+    <ClCompile Include="ParticleExplosionFX.cpp" />
+    <ClCompile Include="ParticleShowerFX.cpp" />
+    <ClCompile Include="ParticleSystemFX.cpp" />
+    <ClCompile Include="ParticleTrailFX.cpp" />
+    <ClCompile Include="ParticleTrailSegmentFX.cpp" />
+    <ClCompile Include="PerformanceMgr.cpp" />
+    <ClCompile Include="PerformanceTest.cpp" />
+    <ClCompile Include="PickupItemFX.cpp" />
+    <ClCompile Include="PlayerCamera.cpp" />
+    <ClCompile Include="PlayerInfoMgr.cpp" />
+    <ClCompile Include="PlayerLureFX.cpp" />
+    <ClCompile Include="PlayerMgr.cpp" />
+    <ClCompile Include="PlayerSoundFX.cpp" />
+    <ClCompile Include="PlayerStats.cpp" />
+    <ClCompile Include="PlayerVehicleFX.cpp" />
+    <ClCompile Include="PlayerViewAttachmentMgr.cpp" />
+    <ClCompile Include="PolyDebrisFX.cpp" />
+    <ClCompile Include="PolyGridFX.cpp" />
+    <ClCompile Include="PolyLineFX.cpp" />
+    <ClCompile Include="PopupMgr.cpp" />
+    <ClCompile Include="PopupText.cpp" />
+    <ClCompile Include="ProfileMgr.cpp" />
+    <ClCompile Include="ProjectileFX.cpp" />
+    <ClCompile Include="PVFXMgr.cpp" />
+    <ClCompile Include="RadarObjectFX.cpp" />
+    <ClCompile Include="RadioFX.cpp" />
+    <ClCompile Include="RagDoll.cpp" />
+    <ClCompile Include="RagDollConstraint.cpp" />
+    <ClCompile Include="RandomSparksFX.cpp" />
+    <ClCompile Include="ScatterFX.cpp" />
+    <ClCompile Include="ScmdConsoleDriver_CShell.cpp" />
+    <ClCompile Include="ScreenMgr.cpp" />
+    <ClCompile Include="ScreenPostload.cpp" />
+    <ClCompile Include="ScreenPreload.cpp" />
+    <ClCompile Include="ScreenSpriteMgr.cpp" />
+    <ClCompile Include="ScreenTintMgr.cpp" />
+    <ClCompile Include="Searcher.cpp" />
+    <ClCompile Include="SearchLightFX.cpp" />
+    <ClCompile Include="SFXMgr.cpp" />
+    <ClCompile Include="ShellCasingFX.cpp" />
+    <ClCompile Include="SkillControl.cpp" />
+    <ClCompile Include="SmokeFX.cpp" />
+    <ClCompile Include="SnowFX.cpp" />
+    <ClCompile Include="SoundFX.cpp" />
+    <ClCompile Include="Sparam.cpp" />
+    <ClCompile Include="SpecialFXList.cpp" />
+    <ClCompile Include="sprinklesfx.cpp" />
+    <ClCompile Include="StdAfx.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="SteamFX.cpp" />
+    <ClCompile Include="SystemInfo.cpp" />
+    <ClCompile Include="TargetMgr.cpp" />
+    <ClCompile Include="TextureFXMgr.cpp" />
+    <ClCompile Include="TimedText.cpp" />
+    <ClCompile Include="TracerFX.cpp" />
+    <ClCompile Include="TransitionFXMgr.cpp" />
+    <ClCompile Include="TriggerFX.cpp" />
+    <ClCompile Include="VehicleMgr.cpp" />
+    <ClCompile Include="VisionModeMgr.cpp" />
+    <ClCompile Include="VKDefs.cpp" />
+    <ClCompile Include="WeaponChooser.cpp" />
+    <ClCompile Include="WeaponFX.cpp" />
+    <ClCompile Include="WeatherFX.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\..\Engine\sdk\inc\iltbaseclass.h" />
+    <ClInclude Include="..\..\..\Engine\sdk\inc\LTEulerAngles.h" />
+    <ClInclude Include="..\..\..\Engine\sdk\inc\ltmodule.h" />
+    <ClInclude Include="..\..\Shared\ActivateTypeMgr.h" />
+    <ClInclude Include="..\..\Shared\ActivationData.h" />
+    <ClInclude Include="..\..\Shared\ClientServerShared.h" />
+    <ClInclude Include="..\..\Shared\CRC32.h" />
+    <ClInclude Include="..\..\Shared\ImpactType.h" />
+    <ClInclude Include="..\..\Shared\KeyMgr.h" />
+    <ClInclude Include="..\..\Shared\MissionButeMgr.h" />
+    <ClInclude Include="..\..\Shared\ProfileUtils.h" />
+    <ClInclude Include="..\..\Shared\RadarTypeMgr.h" />
+    <ClInclude Include="..\..\Shared\SaveLoadMgr.h" />
+    <ClInclude Include="..\..\Shared\ScmdConsole.h" />
+    <ClInclude Include="..\..\Shared\ScmdShared.h" />
+    <ClInclude Include="..\..\Shared\SearchItemMgr.h" />
+    <ClInclude Include="..\..\Shared\SharedMission.h" />
+    <ClInclude Include="..\..\Shared\SharedScoring.h" />
+    <ClInclude Include="..\..\Shared\TeamMgr.h" />
+    <ClInclude Include="..\..\Shared\TrackedNodeContext.h" />
+    <ClInclude Include="..\..\Shared\TriggerTypeMgr.h" />
+    <ClInclude Include="..\..\Shared\UberAssert.h" />
+    <ClInclude Include="..\..\Shared\VersionMgr.h" />
+    <ClInclude Include="..\..\Shared\WaveFn.h" />
+    <ClInclude Include="..\..\Shared\WinUtil.h" />
+    <ClInclude Include="..\SA\HUDHealth.h" />
+    <ClInclude Include="..\sa\HUDHelp.h" />
+    <ClInclude Include="ActivateObjectFX.h" />
+    <ClInclude Include="BaseLineSystemFX.h" />
+    <ClInclude Include="BaseMenu.h" />
+    <ClInclude Include="BaseParticleSystemFX.h" />
+    <ClInclude Include="BasePolyDrawFX.h" />
+    <ClInclude Include="BaseScaleFX.h" />
+    <ClInclude Include="BaseScreen.h" />
+    <ClInclude Include="BeamFX.h" />
+    <ClInclude Include="BodyFX.h" />
+    <ClInclude Include="BulletTrailFX.h" />
+    <ClInclude Include="CameraFX.h" />
+    <ClInclude Include="CameraOffsetMgr.h" />
+    <ClInclude Include="ChainedFX.h" />
+    <ClInclude Include="CharacterFX.h" />
+    <ClInclude Include="CheatMgr.h" />
+    <ClInclude Include="ClientButeMgr.h" />
+    <ClInclude Include="ClientFXDB.h" />
+    <ClInclude Include="ClientFXMgr.h" />
+    <ClInclude Include="ClientInfoMgr.h" />
+    <ClInclude Include="ClientMultiplayerMgr.h" />
+    <ClInclude Include="ClientSaveLoadMgr.h" />
+    <ClInclude Include="ClientSoundMgr.h" />
+    <ClInclude Include="ClientTrackedNodeContext.h" />
+    <ClInclude Include="ClientTrackedNodeMgr.h" />
+    <ClInclude Include="ClientUtilities.h" />
+    <ClInclude Include="ClientWeapon.h" />
+    <ClInclude Include="ClientWeaponAllocator.h" />
+    <ClInclude Include="ClientWeaponBase.h" />
+    <ClInclude Include="ClientWeaponMgr.h" />
+    <ClInclude Include="ClientWeaponNone.h" />
+    <ClInclude Include="ClientWeaponUtils.h" />
+    <ClInclude Include="client_physics.h" />
+    <ClInclude Include="CMoveMgr.h" />
+    <ClInclude Include="Controlconstant.h" />
+    <ClInclude Include="Credits.h" />
+    <ClInclude Include="CursorMgr.h" />
+    <ClInclude Include="DamageFXMgr.h" />
+    <ClInclude Include="DeathFX.h" />
+    <ClInclude Include="DebrisFX.h" />
+    <ClInclude Include="DebugLineFX.h" />
+    <ClInclude Include="DoomsdayPieceFX.h" />
+    <ClInclude Include="DynamicLightFX.h" />
+    <ClInclude Include="ExplosionFX.h" />
+    <ClInclude Include="FastList.h" />
+    <ClInclude Include="FinalGameText.h" />
+    <ClInclude Include="FireFX.h" />
+    <ClInclude Include="FlashLight.h" />
+    <ClInclude Include="FullScreenTint.h" />
+    <ClInclude Include="GadgetDisabler.h" />
+    <ClInclude Include="GadgetTargetFX.h" />
+    <ClInclude Include="GameButes.h" />
+    <ClInclude Include="GameClientShell.h" />
+    <ClInclude Include="GameDocument.h" />
+    <ClInclude Include="GameMessage.h" />
+    <ClInclude Include="GameSettings.h" />
+    <ClInclude Include="GameString.h" />
+    <ClInclude Include="GameText.h" />
+    <ClInclude Include="GameTextFileMngr.h" />
+    <ClInclude Include="GibFX.h" />
+    <ClInclude Include="GlobalClientMgr.h" />
+    <ClInclude Include="HanText.h" />
+    <ClInclude Include="HeadBobMgr.h" />
+    <ClInclude Include="HitBox.h" />
+    <ClInclude Include="HUDBar.h" />
+    <ClInclude Include="HUDChatInput.h" />
+    <ClInclude Include="HUDDamage.h" />
+    <ClInclude Include="HUDDecision.h" />
+    <ClInclude Include="HUDDisplayMeter.h" />
+    <ClInclude Include="HUDDistance.h" />
+    <ClInclude Include="HUDItem.h" />
+    <ClInclude Include="HUDList.h" />
+    <ClInclude Include="HUDMessage.h" />
+    <ClInclude Include="HUDMessageQueue.h" />
+    <ClInclude Include="HUDMeter.h" />
+    <ClInclude Include="HUDMgr.h" />
+    <ClInclude Include="HUDPaused.h" />
+    <ClInclude Include="HUDPopup.h" />
+    <ClInclude Include="HUDRadar.h" />
+    <ClInclude Include="HUDScores.h" />
+    <ClInclude Include="HUDSubtitles.h" />
+    <ClInclude Include="HUDTransmission.h" />
+    <ClInclude Include="IntelItemList.h" />
+    <ClInclude Include="InterfaceMgr.h" />
+    <ClInclude Include="InterfaceResMgr.h" />
+    <ClInclude Include="InterfaceSurfMgr.h" />
+    <ClInclude Include="InterfaceTimer.h" />
+    <ClInclude Include="IpMgr.h" />
+    <ClInclude Include="JumpVolumeFX.h" />
+    <ClInclude Include="LaserBeam.h" />
+    <ClInclude Include="LaserTriggerFX.h" />
+    <ClInclude Include="LayoutMgr.h" />
+    <ClInclude Include="LeanMgr.h" />
+    <ClInclude Include="LensFlareFX.h" />
+    <ClInclude Include="LightFX.h" />
+    <ClInclude Include="LightGroupFX.h" />
+    <ClInclude Include="LightningFX.h" />
+    <ClInclude Include="LightScaleMgr.h" />
+    <ClInclude Include="LineSystemFX.h" />
+    <ClInclude Include="LoadingScreen.h" />
+    <ClInclude Include="MarkSFX.h" />
+    <ClInclude Include="MenuEnum.h" />
+    <ClInclude Include="MenuIntel.h" />
+    <ClInclude Include="MenuInventory.h" />
+    <ClInclude Include="MenuKeys.h" />
+    <ClInclude Include="MenuMgr.h" />
+    <ClInclude Include="MenuMission.h" />
+    <ClInclude Include="MenuPlayer.h" />
+    <ClInclude Include="MenuSystem.h" />
+    <ClInclude Include="MessageBox.h" />
+    <ClInclude Include="MineFX.h" />
+    <ClInclude Include="MissionMgr.h" />
+    <ClInclude Include="Music.h" />
+    <ClInclude Include="MuzzleFlashFX.h" />
+    <ClInclude Include="MuzzleFlashParticleFX.h" />
+    <ClInclude Include="Network.h" />
+    <ClInclude Include="NMCrypt.h" />
+    <ClInclude Include="NodeController.h" />
+    <ClInclude Include="PlayerLean.h" />
+    <ClInclude Include="BigHead.h" />
+    <ClInclude Include="NodeLinesFX.h" />
+    <ClInclude Include="ObjectiveControl.h" />
+    <ClInclude Include="ObjSpriteFX.h" />
+    <ClInclude Include="Overlays.h" />
+    <ClInclude Include="ParticleExplosionFX.h" />
+    <ClInclude Include="ParticleShowerFX.h" />
+    <ClInclude Include="ParticleSystemFX.h" />
+    <ClInclude Include="ParticleTrailFX.h" />
+    <ClInclude Include="ParticleTrailSegmentFX.h" />
+    <ClInclude Include="PerformanceEnum.h" />
+    <ClInclude Include="PerformanceMgr.h" />
+    <ClInclude Include="PerformanceTest.h" />
+    <ClInclude Include="PickupItemFX.h" />
+    <ClInclude Include="plasma.h" />
+    <ClInclude Include="PlayerCamera.h" />
+    <ClInclude Include="PlayerInfoMgr.h" />
+    <ClInclude Include="PlayerLureFX.h" />
+    <ClInclude Include="PlayerMgr.h" />
+    <ClInclude Include="PlayerSoundFX.h" />
+    <ClInclude Include="PlayerStats.h" />
+    <ClInclude Include="PlayerVehicleFX.h" />
+    <ClInclude Include="PlayerViewAttachmentMgr.h" />
+    <ClInclude Include="PolyDebrisFX.h" />
+    <ClInclude Include="PolyGridFX.h" />
+    <ClInclude Include="PolyLineFX.h" />
+    <ClInclude Include="PopupMgr.h" />
+    <ClInclude Include="PopupText.h" />
+    <ClInclude Include="ProfileMgr.h" />
+    <ClInclude Include="ProjectileFX.h" />
+    <ClInclude Include="PVFXMgr.h" />
+    <ClInclude Include="RadarObjectFX.h" />
+    <ClInclude Include="RadioFX.h" />
+    <ClInclude Include="RagDoll.h" />
+    <ClInclude Include="RagDollConstraint.h" />
+    <ClInclude Include="RagDollNode.h" />
+    <ClInclude Include="RandomSparksFX.h" />
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="ScatterFX.h" />
+    <ClInclude Include="ScmdConsoleDriver_CShell.h" />
+    <ClInclude Include="ScreenCommands.h" />
+    <ClInclude Include="ScreenEnum.h" />
+    <ClInclude Include="ScreenMgr.h" />
+    <ClInclude Include="ScreenPostload.h" />
+    <ClInclude Include="ScreenPreload.h" />
+    <ClInclude Include="ScreenSpriteMgr.h" />
+    <ClInclude Include="ScreenTintMgr.h" />
+    <ClInclude Include="Searcher.h" />
+    <ClInclude Include="SearchLightFX.h" />
+    <ClInclude Include="SFXMgr.h" />
+    <ClInclude Include="SharedDefs.h" />
+    <ClInclude Include="ShellCasingFX.h" />
+    <ClInclude Include="SkillControl.h" />
+    <ClInclude Include="SmokeFX.h" />
+    <ClInclude Include="SnowFX.h" />
+    <ClInclude Include="SoundFX.h" />
+    <ClInclude Include="Sparam.h" />
+    <ClInclude Include="SpecialFX.h" />
+    <ClInclude Include="SpecialFXList.h" />
+    <ClInclude Include="sprinklesfx.h" />
+    <ClInclude Include="stack.h" />
+    <ClInclude Include="StandardCreator.h" />
+    <ClInclude Include="StdAfx.h" />
+    <ClInclude Include="SteamFX.h" />
+    <ClInclude Include="SystemDependant.h" />
+    <ClInclude Include="SystemInfo.h" />
+    <ClInclude Include="TargetMgr.h" />
+    <ClInclude Include="TextureFXMgr.h" />
+    <ClInclude Include="TimedText.h" />
+    <ClInclude Include="TracerFX.h" />
+    <ClInclude Include="TriggerFX.h" />
+    <ClInclude Include="VarTrack.h" />
+    <ClInclude Include="VehicleMgr.h" />
+    <ClInclude Include="VisionModeMgr.h" />
+    <ClInclude Include="VKDefs.h" />
+    <ClInclude Include="VolumeBrushFX.h" />
+    <ClInclude Include="WeaponChooser.h" />
+    <ClInclude Include="WeaponFX.h" />
+    <ClInclude Include="WeaponStringDefs.h" />
+    <ClInclude Include="WeatherFX.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\ClientRes\SA\ClientRes.vcxproj">
+      <Project>{ab6000b9-b081-4036-88db-baad2578b02c}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\Lib_LogicObject\Lib_LogicObject.vcxproj">
+      <Project>{2b6cb101-0866-4ace-9e47-87717c45064f}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\Lib_Network\Lib_Network.vcxproj">
+      <Project>{284164ed-c450-4fd8-b1c8-9ad2f20e01b6}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\Lib_Packet\Lib_Packet.vcxproj">
+      <Project>{3ef2e4bd-9a81-44ba-a76c-0e6fb61ad1a1}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
