@@ -1,0 +1,1081 @@
+### s_object.cpp :: class module
+or (i=0; i < nObjects; i++)
+    {
+        STREAM_READ(objDataLen);
+        objStartPos = pStream->GetPos();
+
+        pStream->ReadString(typeName, sizeof(typeName));
+		
+		if (pStream->ErrorStatus() != LT_OK)
+        {
+            sm_SetupError(LT_INVALIDWORLDFILE, pWorldName);
+			g_pServerMgr->m_pCurOCS = pOldOCS;
+            RETURN_ERROR(1, LoadObjects, LT_INVALIDWORLDFILE);
+        }
+
+        // Get the class.
+		CClassData *pClassData = g_pServerMgr->m_ClassMgr.FindClassData(typeName);
+		pClass = (pClassData) ? pClassData->m_pClass : LTNULL;
+
+        // Set things up to succeed anyway if we don't have that class
+        if (pClass)
+        {
+            // If it's not supposed to be created at runtime, ignore it.
+            if (pClass->m_ClassFlags & CF_NORUNTIME)
+                pClass = LTNULL;
+            // If only loading LOADALWAYS objects, then skip the ones without the flag set...
+            else if (!bAllObjects && !cb_IsClassFlagSet(&g_pServerMgr->m_ClassMgr.m_ClassModule, pClass, CF_ALWAYSLOAD))
+                pClass = LTNULL;				
+        }
+        else
+        {
+			// This can happen if a level used an object that did not exist in the class module.
+			// If it does exist, it can happen if it exists in an obj of a static lib that
+			// is not being referenced, which causes the linker to not use it when linking to
+			// the dll.
+			char szError[256];
+			LTSNPrintF( szError, sizeof(szError), "LoadObjects - Server is missing class %s", typeName );
+            dsi_ConsolePrint( szError );
+			ASSERT( !"LoadObjects - Server is missing class" );
+        }
+
+        // Create and construct an instance of it.
+        if (pClass)
+        {
+            pObject = sm_AllocateObjectOfClass(pClass);
+        }
+        else
+            pObject = LTNULL;
+
+        createStruct.Clear();
+        createStruct.m_Flags = 0;
+        createStruct.m_ObjectType = OT_NORMAL;
+        createStruct.m_Filename[0] = 0;
+        create
+### pmesh.cpp :: class module
+/**********************************************************************
+ *<
+	FILE: pmesh.cpp
+
+	DESCRIPTION:  simple Polygon class module
+
+	CREATED BY: greg finch
+
+	HISTORY: created 1 december, 1996
+
+ *>	Copyright (c) 1996, All Rights Reserved.
+ **********************************************************************/
+
+#include "vrml.h"
+#include "pmesh.h"
+
+#define EDGEFLAGS(i) (i == 0 ? EDGE_A : i == 1 ? EDGE_B : EDGE_C)
+
+PMesh::PMesh(Mesh& om, PType type, BOOL gTV) {
+    int i;
+    mOrgMesh        = om;
+    mType           = type;
+    mIsTextured     = gTV;
+    mCosEps         = cos(COPLANAR_NORMAL_EPSILON * PI / 180);
+    mAdjEdges       = new AdjEdgeList(mOrgMesh);
+	mAdjFaces       = new AdjFaceList(mOrgMesh, *mAdjEdges);
+
+    mSuppressEdges = new int[om.getNumFaces()];
+    for (i = 0; i < om.getNumFaces(); i++)
+        mSuppressEdges[i] = 0;
+
+    mOrgMesh.buildRenderNormals();
+}
+	
+PMesh::~PMesh() {
+    if (mPolygons.Count())
+        mPolygons.Delete(0, mPolygons.Count());
+    if (mVertices.Count())
+        mVertices.Delete(0, mVertices.Count());
+    if (mTVertices.Count())
+        mTVertices.Delete(0, mTVertices.Count());
+
+    delete [] mSuppressEdges;
+    delete mAdjEdges;
+    delete mAdjFaces;
+}
+
+BOOL
+PMesh::CheckIfMatIDsMatch(int faceNum, int adjFaceNum)
+{
+    int     faceMatID       =  mOrgMesh.faces[faceNum].getMatID();
+    int     adjFaceNumID    =  mOrgMesh.faces[adjFaceNum].getMatID();
+    if (faceMatID == adjFaceNumID)
+        return TRUE;    // everything is OK to collapse
+    else
+        return FALSE;
+}
+
+BOOL
+PMesh::CheckIfUVVertMatch(AEdge edge, int faceNum, int adjFaceNum)
+{
+    UVVert e0_v0;
+    UVVert e0_v1;
+    UVVert e1_v0;
+    UVVert e1_v1;
+
+    return TRUE;    //FIXME 
+ // don't have TVerts so we don't care
+    if (mOrgMesh.getNumTVerts() <= 0) return TRUE;
+
+    e0_v0 = mOrgMesh.getTVert(mOrgMesh.tvFace[faceNum].t[edge.e0]);
+    e0_v1 = mOrgMesh.getTVert(mOrgMesh.tvFace[faceN
+### pmesh.cpp :: class module
+/**********************************************************************
+ *<
+	FILE: pmesh.cpp
+
+	DESCRIPTION:  simple Polygon class module
+
+	CREATED BY: greg finch
+
+	HISTORY: created 1 december, 1996
+
+ *>	Copyright (c) 1996, All Rights Reserved.
+ **********************************************************************/
+
+#include "pmesh.h"
+
+PMesh::PMesh(Mesh& om, PType type, BOOL gTV) { 
+    mOrgMesh        = om;
+    mType           = type;
+    mIsTextured     = gTV;
+    mCosEps         = cos(COPLANAR_NORMAL_EPSILON * PI / 180);
+    mAdjEdges       = new AdjEdgeList(mOrgMesh);
+	mAdjFaces       = new AdjFaceList(mOrgMesh, *mAdjEdges);
+
+     mOrgMesh.buildRenderNormals();
+}
+	
+PMesh::~PMesh() {
+    if (mPolygons.Count())
+        mPolygons.Delete(0, mPolygons.Count());
+    if (mVertices.Count())
+        mVertices.Delete(0, mVertices.Count());
+    if (mTVertices.Count())
+        mTVertices.Delete(0, mTVertices.Count());
+
+    delete mAdjEdges;
+    delete mAdjFaces;
+}
+
+BOOL
+PMesh::CheckIfMatIDsMatch(int faceNum, int adjFaceNum)
+{
+    int     faceMatID       =  mOrgMesh.faces[faceNum].getMatID();
+    int     adjFaceNumID    =  mOrgMesh.faces[adjFaceNum].getMatID();
+    if (faceMatID == adjFaceNumID)
+        return TRUE;    // everything is OK to collapse
+    else
+        return FALSE;
+}
+
+BOOL
+PMesh::CheckIfUVVertMatch(AEdge edge, int faceNum, int adjFaceNum)
+{
+    UVVert e0_v0;
+    UVVert e0_v1;
+    UVVert e1_v0;
+    UVVert e1_v1;
+
+    return TRUE;    //FIXME 
+ // don't have TVerts so we don't care
+    if (mOrgMesh.getNumTVerts() <= 0) return TRUE;
+
+    e0_v0 = mOrgMesh.getTVert(mOrgMesh.tvFace[faceNum].t[edge.e0]);
+    e0_v1 = mOrgMesh.getTVert(mOrgMesh.tvFace[faceNum].t[(edge.e0 + 1) % 3]);
+    e1_v0 = mOrgMesh.getTVert(mOrgMesh.tvFace[adjFaceNum].t[edge.e1]);
+    e1_v1 = mOrgMesh.getTVert(mOrgMesh.tvFace[adjFaceNum].t[(edge.e1 + 1) % 3]);
+    
+    if ((e0_v0 == e1_v1) && (e0_v1 == e1_v0))
+        return TRUE; 
+### FindWorldModel.cpp :: class module
+ngProp *pNameProp = (CStringProp*)pEditObj->m_PropList.GetProp(g_NameName);
+				if(!pNameProp)
+				{
+					DrawStatusText(eST_Error, "world model without a Name property found.");
+					return;
+				}
+
+				SAFE_STRCPY(pDef->m_WorldName, pNameProp->m_String);
+				
+				worldModels.Append(pDef);
+				brushes.SetSize(0);
+			}
+		}
+	}
+
+	// Recurse into children.
+	for(GPOS pos=pNode->m_Children; pos; )
+		RecurseAndAddWorldModels(hModule, pRegion, pNode->m_Children.GetNext(pos), worldModels);
+}
+
+
+static uint32 GetRealProp(CPropList *pList, char *pName, DWORD defaultValue)
+{
+	CBaseProp	*pProp;
+
+	pProp = pList->GetProp(pName);
+	if(!pProp)
+		return defaultValue;
+
+	if(pProp->m_Type == PT_LONGINT || pProp->m_Type == PT_REAL)
+	{
+		return (DWORD)((CRealProp*)pProp)->m_Value;	
+	}
+	else
+	{
+		return defaultValue;
+	}
+}
+
+
+bool GetBoolPropVal(CPropList *pList, char *pName, bool bDefault)
+{
+	CBoolProp *pProp;
+
+	if(pProp = (CBoolProp*)pList->GetMatchingProp(pName, PT_BOOL))
+	{
+		return (pProp->m_Value) ? true : false;
+	}
+	else
+	{
+		return bDefault;
+	}
+}
+
+
+void FindWorldModels(CEditRegion *pRegion, CMoArray<CWorldModelDef*> &worldModels)
+{
+	// Load the class module
+	int status, version;
+	char dllName[512];
+
+	HCLASSMODULE hClassModule;
+
+	LTSNPrintF(dllName, sizeof(dllName), "%s\\object.lto", g_pGlobs->m_ProjectDir);
+
+	status = cb_LoadModule(dllName, NULL, &hClassModule, &version);
+	if(status != CB_NOERROR)
+	{
+		hClassModule = NULL;
+		DrawStatusText(eST_Warning, "Unable to load class module for worldmodel building.");
+	}
+
+	// Recurse and add brushes.. stop when you hit a worldmodel
+	CMoArray<CEditBrush*> mainBrushes;
+	RecurseAndAddMainBrushes(hClassModule, &pRegion->m_RootNode, mainBrushes);
+	if(mainBrushes.GetSize() > 0)
+	{
+		CWorldModelDef *pDef = new CWorldModelDef;
+		pDef->m_Brushes.CopyArray(mainBrushes);
+		pDef->m_WorldInfoFlags = WIF_MAINWORLD;
+		SAFE_STRCPY(pDef->m_WorldName, MAINWORLD_MODEL_NAME);
+
+		world
+### LightMapMaker.cpp :: class module
+ghtSample( light, light->m_Pos, light->m_Direction, pos, normal, (light->m_Pos - pos).MagSqr(), g_pGlobs->m_bLambertianLightmaps );
+					else
+						lightSample = CalcLightSample( light, light->m_Pos, light->m_Direction, pos, 1.0f, (light->m_Pos - pos).MagSqr() );
+
+					color += lightSample;
+				}
+			}
+
+			if( DoesSunlightHit( pos ) )
+			{
+				if( useNormal )
+					color += CalcSunLightSample( normal, g_pGlobs->m_bLambertianLightmaps );
+				else
+					color += m_SunLightInner;
+			}
+		}
+
+		color += (*it).colorOffset;
+
+		uint32 pointColor = (0xff << 24);
+
+		if( color.x >= 255.0f )
+			pointColor |= (0xff << 16);
+		else if( color.x > 0.0f )
+			pointColor |= ((uint32)(color.x) << 16);
+
+		if( color.y >= 255.0f )
+			pointColor |= (0xff << 8);
+		else if( color.y > 0.0f )
+			pointColor |= ((uint32)(color.y) << 8);
+
+		if( color.z >= 255.0f )
+			pointColor |= 0xff;
+		else if( color.z > 0.0f )
+			pointColor |= (uint32)(color.z);
+
+		*((*it).color) = pointColor;
+	}
+
+	return true;
+}
+
+
+bool CLightMapMaker::ProcessLight(const LightTable &Dims, PVector** pTable, const std::vector<CLightingPoint>& lightingPoints)
+{
+	ASSERT( m_pWorld );
+
+	// Try to load the class module.. it isn't a fatal error if it doesn't exist.
+	if(!LoadClassModule())
+	{
+		DrawStatusText(eST_Warning, "couldn't load object.ltos");
+		return true;
+	}
+
+	// Setup.
+	m_pWorld->RemoveAllLightMaps();
+
+	// Add the main light animation.
+	if(!SetupNewLightAnim(BASE_LIGHTANIM_NAME) || !AddAnimFrame())
+		goto ErrorHandler;
+
+	// Setup light definitions from the objects in the world.
+	GetLightDefs();
+
+	//create the BSP for lighting
+	if(InitPolyTree() == false)
+	{
+		goto ErrorHandler;
+	}
+
+	//calculate the light grid
+	DrawStatusText(eST_Normal, "Creating lighting table (%dx%dx%d)",	Dims.m_LookupSize[0], 
+																		Dims.m_LookupSize[1], 
+																		Dims.m_LookupSize[2]);
+
+	clock_t Start, End;
+	uint32 nLGSize;
+	
+	Start = clock();
+	if(!CreateLigh
+### PropHelpGen.cpp :: class module
+pace std;
+
+/************************************************************************/
+// The message display function
+void MessageDisplay(const char* szMsg)
+{
+	printf("%s\r\n", szMsg);
+}
+
+// Add the class properties to the bute file
+void AddClassProperties(ClassDef *pClass, CString sTagName, BOOL &bClassAdded, CButeMgr &buteMgr);
+
+// This is called to retrieve the tags
+bool GetTagsCallback(const char* szTag, void* pAux)
+{
+	// Check the pointers
+	if (!pAux || !szTag)
+	{
+		ASSERT(FALSE);
+		return true;
+	}
+
+	// Get the string array
+	CStringArray *pArray=(CStringArray *)pAux;
+	pArray->Add(szTag);
+
+	return true;
+}
+
+/************************************************************************/
+int _tmain(int argc, TCHAR* argv[], TCHAR* envp[])
+{
+	int nRetCode = 0;
+
+	// initialize MFC and print and error on failure
+	if (!AfxWinInit(::GetModuleHandle(NULL), NULL, ::GetCommandLine(), 0))
+	{
+		// TODO: change error code to suit your needs
+		printf("Fatal Error: MFC initialization failed\r\n");
+		return 1;
+	}
+	
+	if (argc < 3)
+	{
+		printf("Property Help Generator\r\nSyntax: PropHelpGen <object file> <output bute file>\r\n");
+		return 1;
+	}
+	
+	// The class module and bute filename
+	char *lpszModule=argv[1];
+	char *lpszButeFilename=argv[2];
+
+	// Check to see if the file exists
+	if (_access(lpszModule, 0) != 0)
+	{
+		printf("Error: File %s not found\r\n", lpszModule);
+		return 1;
+	}
+	
+	// Load the object file
+	HCLASSMODULE hModule;
+	int nVersion;
+	int nStatus = cb_LoadModule(lpszModule, NULL, &hModule, &nVersion);
+
+	// Handle any errors
+	switch (nStatus)
+	{
+	case CB_NOERROR:
+		{
+			break;
+		}
+	case CB_CANTFINDMODULE:
+		{
+			printf("Error: Cannot load module %s\r\n", lpszModule);
+			return 1;
+		}
+	case CB_NOTCLASSMODULE:
+		{
+			printf("Error: Cannot get ObjectDllSetup function\r\n");
+			return 1;
+		}
+	case CB_VERSIONMISMATCH:
+		{
+			printf("Error: Server/Object version mismatch\r\n");
+			return 1;
+		}
+
+### rezutils.cpp :: object.lto
+----------------------------------------
+// Notify of errors and warnings
+void NotifyErrWarn() {
+  if (g_nErrCount > 0) {
+	  if (g_nErrCount == 1) zprintf("\n%i ERROR HAS OCCURED!!!!!!!\n",g_nErrCount);
+	  else zprintf("\n%i ERRORS HAVE OCCURED!!!!!!!\n",g_nErrCount);
+  }
+  if (g_nWarnCount > 0) {
+	  if (g_nWarnCount == 1) zprintf("\n%i WARNING HAS OCCURED!!!!!!!\n",g_nWarnCount);
+	  else  zprintf("\n%i WARNINGS HAVE OCCURED!!!!!!!\n",g_nWarnCount);
+  }
+}
+
+
+BOOL CheckLithHeader(CRezMgr* pMgr)
+{
+	// if the LithRez flag is not set then don't even check we are OK
+	if (!g_bLithRez) return TRUE;
+
+	// check the header
+	char* sCheckTitle = pMgr->GetUserTitle();
+	if (sCheckTitle != NULL) 
+	{
+		if (strcmp(sCheckTitle, LithTechUserTitle) == 0)
+		{
+			return TRUE;
+		};
+	}
+
+    // get the root directory of the resource manager
+    CRezDir* pDir = pMgr->GetRootDir();
+
+	// if the header check failed then check for special shogo & blood2 files
+	if (pDir->GetRezFromDosPath("cshell.dll") != NULL) return TRUE;
+	if (pDir->GetRezFromDosPath("cres.dll") != NULL) return TRUE;
+	if (pDir->GetRezFromDosPath("sres.dll") != NULL) return TRUE;
+	if (pDir->GetRezFromDosPath("object.lto") != NULL) return TRUE;
+	if (pDir->GetRezFromDosPath("patch.txt") != NULL) return TRUE;
+	if (pDir->GetRezFromDosPath("sounds\\dirtypesounds.") != NULL) return TRUE;
+	if (pDir->GetRezFromDosPath("blood2.dep") != NULL) return TRUE;
+	if (pDir->GetRezFromDosPath("riot.dep") != NULL) return TRUE;
+
+	// output error message
+    zprintf("ERROR! Not a LithTech resource file!\n");
+
+	return FALSE;
+};
+
+//---------------------------------------------------------------------------------------
+// IsCommandSet
+//
+// Determines if a flag is set in the passed in command string
+//
+// -JohnO
+BOOL IsCommandSet(char cFlag, const char* pszCommand)
+{
+	//get the length of the command
+	int nCommandLen = strlen(pszCommand);
+
+	//get the uppercase version of the flag
+	char cUpperFlag
+### clientshell.cpp :: object.lto
+lientObjectID = (uint16)-1;
+
+	m_fLastUpdateServer	= 0.0f;
+	m_fLastUpdateClient	= 0.0f;
+
+	m_fFrameTimeServer	= 0.1f;
+	m_fFrameTimeClient	= 0.1f;
+
+	m_bLocal = false;
+}
+
+LTRESULT CClientShell::StartupClientTCP( const char* pWorldName )
+{
+	if( !pWorldName || pWorldName[0] == 0 ) return LT_OK;
+	if( g_pServerMgr ) g_pServerMgr->StartClientTCP( pWorldName );    
+
+	return LT_OK;
+}
+
+LTRESULT CClientShell::StartupClient(StartGameRequest *pRequest, CBaseDriver *pDriver)
+{
+	LTRESULT dResult;
+
+	dsi_ConsolePrint( "[ENGINE] CClientShell::StartupClient" );
+
+    m_pDriver = pDriver;
+
+	if( !pRequest || g_pServerMgr )
+	{
+		m_bLocal = false;
+		return LT_OK;
+	}
+
+	if ((dResult = CreateServerMgr()) != LT_OK)
+        return dResult;
+
+	 // Give it the game info data.
+    if (pRequest->m_pGameInfo && pRequest->m_GameInfoLen > 0)
+    {
+        g_pServerMgr->SetGameInfo(pRequest->m_pGameInfo, pRequest->m_GameInfoLen);
+    }
+
+	// Add the resources to it and listen locally by default.
+    if (!g_pServerMgr->AddResources(g_pClientMgr->m_ResTrees, g_pClientMgr->m_nResTrees))
+    {
+		delete g_pServerMgr;
+		g_pServerMgr = LTNULL;
+		return LT_OK;
+    }
+
+	// Load the object.lto file.
+	if( !g_pServerMgr->LoadBinaries( ))
+	{
+		delete g_pServerMgr;
+		g_pServerMgr = LTNULL;
+		return LT_OK;
+	}
+	
+	m_bLocal = false;
+
+    return LT_OK;
+}
+
+LRESULT CClientShell::MandateHost( StartGameRequest *pRequest, bool bHost, CBaseDriver *pServerDriver)
+{
+	char errorString[256];
+	CBaseDriver *pServerLocalDriver;
+		
+	ASSERT(!m_pDriver);
+	dsi_ConsolePrint( "[ENGINE] CClientShell::MandateHost" );
+
+	if( !g_pServerMgr ) return StartupLocal( pRequest, bHost, pServerDriver );
+
+	if (!g_pServerMgr->Listen("local", "LithTech Session"))
+    {
+		g_pServerMgr->GetErrorString(errorString, sizeof(errorString));
+		RETURN_ERROR_PARAM(1, CClientShell::StartupLocal, LT_SERVERERROR, errorString);
+        //GetClientMgr()->ThrowClientException(EXC_SHUTDOWN_SHELL|EXC_M
+### dsys_interface.cpp :: object.lto
+szFilename, 
+					   char* pszOutName, int outNameLen, bool& bFileCopied )
+{
+    HLTFileTree *hTree;
+    LTRESULT dResult;
+    
+	bFileCopied = false;
+    if (server_filemgr->DoesFileExist(pszFilename, &hTree, LTNULL) && 
+        (df_GetTreeType(hTree) == DosTree)) 
+    {
+        int status = df_GetFullFilename(hTree, ( char* )pszFilename, pszOutName, outNameLen);
+        ASSERT(status != 0);
+        return LT_OK;
+    }
+
+    // Get the temp path.
+	char szTempPath[MAX_PATH*2] = "";
+    if( !GetTempPath( sizeof( szTempPath ), szTempPath )) 
+	{
+        strcpy( szTempPath, ".\\" );
+    }
+
+	// Get a temp filename.
+    char szTempFilename[MAX_PATH*2] = "";
+	if( !GetTempFileName( szTempPath, pszFilename, 0, szTempFilename ))
+	{
+		strcpy( szTempFilename, pszFilename );
+    }
+
+	// Copy the file.
+	dResult = server_filemgr->CopyFile( pszFilename, szTempFilename );
+    if( dResult != LT_OK )
+	{
+		return dResult;
+    }
+
+	bFileCopied = true;
+    LTStrCpy( pszOutName, szTempFilename, outNameLen );
+
+    return LT_OK;
+}
+
+LTRESULT dsi_LoadServerObjects(CClassMgr *pClassMgr) 
+{
+    char fileName[256];
+    int status;
+    char *pDLLName;
+
+    pDLLName = "object.lto";
+
+    //Copy the object.lto file out of the res so we can run it.
+	bool bFileCopied = false;
+    if (GetOrCopyFile( pDLLName, fileName, sizeof(fileName), bFileCopied) != LT_OK) 
+	{
+		sm_SetupError(LT_ERRORCOPYINGFILE, pDLLName);
+        RETURN_ERROR_PARAM(1, LoadServerObjects, LT_ERRORCOPYINGFILE, pDLLName);
+    }
+
+    //load the object.lto DLL.
+    int version;
+    status = cb_LoadModule(fileName, bFileCopied, pClassMgr->m_ClassModule, &version);
+
+    //check for errors.
+    if (status == CB_CANTFINDMODULE) 
+	{
+		sm_SetupError(LT_INVALIDOBJECTDLL, pDLLName);
+        RETURN_ERROR_PARAM(1, LoadObjectsInDirectory, LT_INVALIDOBJECTDLL, pDLLName);
+    }
+    else if (status == CB_NOTCLASSMODULE)
+	{
+		sm_SetupError(LT_INVALIDOBJECTDLL, pDLLName);
+        RETURN
+### EditProjectMgr.cpp :: object.lto
+)
+{
+	//get the resource directory for the currently open project, and add on
+	//our filename to get the BUT file
+	CString sBUTFile = m_BaseProjectDir + "\\ClassHlp.but";
+
+	//now create a but manager to load this
+	CButeMgr* pNewMgr = new CButeMgr;
+
+	//bail if memory failed
+	if(pNewMgr == NULL)
+		return;
+
+	if (!pNewMgr->Parse(sBUTFile))
+	{
+		//failed to find a new but file, no worries, just bail
+		delete pNewMgr;
+		return;
+	}
+
+	//this worked, we want to override the old but file with this one
+	GetApp()->SetClassHelpButeAgg(pNewMgr);
+	
+}
+
+void CEditProjectMgr::UpdateClasses()
+{
+	DeleteAndClearArray(m_Classes);
+
+	// Load all binaries.
+	LoadBinaries();
+
+	// Make the class tree.
+	MakeClassTree();
+
+	// Update the BUT file if necessary
+	UpdateBUTFile();
+}
+
+
+void CEditProjectMgr::LoadBinaries()
+{
+	CString dllFilename, str;
+	DWORD i, j;
+	int status, version, nClasses;
+	ClassDef **pClasses, *pInClass, *pOutClass;
+	HKEY hKey;
+	DWORD valType, dataBufSize;
+	BYTE dataBuf[261];
+
+
+	UnloadBinaries();
+
+
+	if(!m_bProjectDirectorySet)
+		return;
+
+	// Look in the project directory for the object DLL.
+	dllFilename = dfm_BuildName(m_BaseProjectDir, "object.lto");
+	status = cb_LoadModule((char*)(LPCTSTR)dllFilename, NULL, &m_hModule, &version);
+
+	// Cant find it.  Look in the registry keys under:
+	// HKEY_LOCAL_MACHINE\Software\LithTech Inc.\Jupiter\Demo\default_app_dlls.
+	if(status == CB_CANTFINDMODULE)
+	{
+		hKey = HKEY_LOCAL_MACHINE;
+		if(RegOpenKeyEx(hKey, "Software", 0, KEY_READ, &hKey) == ERROR_SUCCESS)
+		{
+			if(RegOpenKeyEx(hKey, "LithTech Inc.", 0, KEY_READ, &hKey) == ERROR_SUCCESS)
+			{
+				if(RegOpenKeyEx(hKey, "Jupiter", 0, KEY_READ, &hKey) == ERROR_SUCCESS)
+				{
+					if(RegOpenKeyEx(hKey, "Demo", 0, KEY_READ, &hKey) == ERROR_SUCCESS)
+					{
+						dataBufSize = 260;
+						if(RegQueryValueEx(hKey, "default_app_dlls", NULL, (unsigned long *)&valType, dataBuf, (unsigned long *)&dataBufSize) == ERROR_SUCCESS)
+
+### FindWorldModel.cpp :: object.lto
+ "world model without a Name property found.");
+					return;
+				}
+
+				SAFE_STRCPY(pDef->m_WorldName, pNameProp->m_String);
+				
+				worldModels.Append(pDef);
+				brushes.SetSize(0);
+			}
+		}
+	}
+
+	// Recurse into children.
+	for(GPOS pos=pNode->m_Children; pos; )
+		RecurseAndAddWorldModels(hModule, pRegion, pNode->m_Children.GetNext(pos), worldModels);
+}
+
+
+static uint32 GetRealProp(CPropList *pList, char *pName, DWORD defaultValue)
+{
+	CBaseProp	*pProp;
+
+	pProp = pList->GetProp(pName);
+	if(!pProp)
+		return defaultValue;
+
+	if(pProp->m_Type == PT_LONGINT || pProp->m_Type == PT_REAL)
+	{
+		return (DWORD)((CRealProp*)pProp)->m_Value;	
+	}
+	else
+	{
+		return defaultValue;
+	}
+}
+
+
+bool GetBoolPropVal(CPropList *pList, char *pName, bool bDefault)
+{
+	CBoolProp *pProp;
+
+	if(pProp = (CBoolProp*)pList->GetMatchingProp(pName, PT_BOOL))
+	{
+		return (pProp->m_Value) ? true : false;
+	}
+	else
+	{
+		return bDefault;
+	}
+}
+
+
+void FindWorldModels(CEditRegion *pRegion, CMoArray<CWorldModelDef*> &worldModels)
+{
+	// Load the class module
+	int status, version;
+	char dllName[512];
+
+	HCLASSMODULE hClassModule;
+
+	LTSNPrintF(dllName, sizeof(dllName), "%s\\object.lto", g_pGlobs->m_ProjectDir);
+
+	status = cb_LoadModule(dllName, NULL, &hClassModule, &version);
+	if(status != CB_NOERROR)
+	{
+		hClassModule = NULL;
+		DrawStatusText(eST_Warning, "Unable to load class module for worldmodel building.");
+	}
+
+	// Recurse and add brushes.. stop when you hit a worldmodel
+	CMoArray<CEditBrush*> mainBrushes;
+	RecurseAndAddMainBrushes(hClassModule, &pRegion->m_RootNode, mainBrushes);
+	if(mainBrushes.GetSize() > 0)
+	{
+		CWorldModelDef *pDef = new CWorldModelDef;
+		pDef->m_Brushes.CopyArray(mainBrushes);
+		pDef->m_WorldInfoFlags = WIF_MAINWORLD;
+		SAFE_STRCPY(pDef->m_WorldName, MAINWORLD_MODEL_NAME);
+
+		worldModels.Append(pDef);
+	}
+
+	// Fill in the worldmodels
+	RecurseAndAddWorldModels(hClassModule, pRegion, &pRegion->m_RootNode, worldM
+### LightMapMaker.cpp :: object.lto
+				else
+						lightSample = CalcLightSample( light, light->m_Pos, light->m_Direction, pos, 1.0f, (light->m_Pos - pos).MagSqr() );
+
+					color += lightSample;
+				}
+			}
+
+			if( DoesSunlightHit( pos ) )
+			{
+				if( useNormal )
+					color += CalcSunLightSample( normal, g_pGlobs->m_bLambertianLightmaps );
+				else
+					color += m_SunLightInner;
+			}
+		}
+
+		color += (*it).colorOffset;
+
+		uint32 pointColor = (0xff << 24);
+
+		if( color.x >= 255.0f )
+			pointColor |= (0xff << 16);
+		else if( color.x > 0.0f )
+			pointColor |= ((uint32)(color.x) << 16);
+
+		if( color.y >= 255.0f )
+			pointColor |= (0xff << 8);
+		else if( color.y > 0.0f )
+			pointColor |= ((uint32)(color.y) << 8);
+
+		if( color.z >= 255.0f )
+			pointColor |= 0xff;
+		else if( color.z > 0.0f )
+			pointColor |= (uint32)(color.z);
+
+		*((*it).color) = pointColor;
+	}
+
+	return true;
+}
+
+
+bool CLightMapMaker::ProcessLight(const LightTable &Dims, PVector** pTable, const std::vector<CLightingPoint>& lightingPoints)
+{
+	ASSERT( m_pWorld );
+
+	// Try to load the class module.. it isn't a fatal error if it doesn't exist.
+	if(!LoadClassModule())
+	{
+		DrawStatusText(eST_Warning, "couldn't load object.ltos");
+		return true;
+	}
+
+	// Setup.
+	m_pWorld->RemoveAllLightMaps();
+
+	// Add the main light animation.
+	if(!SetupNewLightAnim(BASE_LIGHTANIM_NAME) || !AddAnimFrame())
+		goto ErrorHandler;
+
+	// Setup light definitions from the objects in the world.
+	GetLightDefs();
+
+	//create the BSP for lighting
+	if(InitPolyTree() == false)
+	{
+		goto ErrorHandler;
+	}
+
+	//calculate the light grid
+	DrawStatusText(eST_Normal, "Creating lighting table (%dx%dx%d)",	Dims.m_LookupSize[0], 
+																		Dims.m_LookupSize[1], 
+																		Dims.m_LookupSize[2]);
+
+	clock_t Start, End;
+	uint32 nLGSize;
+	
+	Start = clock();
+	if(!CreateLightGrid(Dims, pTable, true))
+	{
+		DrawStatusText(eST_Error, "CreateLightGrid failed.");
+		goto ErrorHandler;
+	}
+	End = clock();
+	
+### PropHelpGen.cpp :: object.lto
+dding properties...\r\n");
+
+	// Get the classes
+	int nClasses=cb_GetNumClassDefs(hModule);
+	ClassDef **pClasses=cb_GetClassDefs(hModule);
+
+	// Go through each class
+	int i;
+	for (i=0; i < nClasses; i++)
+	{
+		// This turns to TRUE once a property for this class has been added
+		BOOL bClassAdded=FALSE;
+
+		// Get the class name
+		const char *lpszClassName=pClasses[i]->m_ClassName;
+		
+		CString sTagName;
+		sTagName.Format("%s", lpszClassName);
+
+		// Check to see if the description exists
+		if (!buteMgr.Exist(sTagName, "ClassDescription"))
+		{
+			// Add the description
+			buteMgr.SetString(sTagName, "ClassDescription", "");
+
+			// Display that this was added
+			if (!bClassAdded)
+			{
+				printf("\r\n[%s]\r\n", sTagName);
+				bClassAdded=TRUE;
+			}
+			printf("ClassDescription\r\n");
+		}
+
+		// Add the properties
+		AddClassProperties(pClasses[i], sTagName, bClassAdded, buteMgr);		
+	}	
+
+	// Get the tags in the bute file
+	CStringArray tagArray;
+	buteMgr.GetTags(GetTagsCallback, (void *)&tagArray);
+
+	// This indicates if the old tag header has been printed
+	BOOL bOldTagHeader=FALSE;
+
+	// Find the classes that are in the bute file but aren't in the object.lto file	
+	for (i=0; i < tagArray.GetSize(); i++)
+	{
+		BOOL bFound=FALSE;
+
+		// Search the classes
+		int n;
+		for (n=0; n < nClasses; n++)
+		{
+			if (tagArray[i] == pClasses[n]->m_ClassName)
+			{
+				bFound=TRUE;
+				break;
+			}
+		}
+
+		// Print out the name if it hasn't been found
+		if (!bFound)
+		{
+			// Print the old tag header if needed
+			if (!bOldTagHeader)
+			{
+				printf("\r\nThese classes do not exist in the object.lto file:\r\n");
+				bOldTagHeader=TRUE;
+			}
+			printf("%s\r\n", tagArray[i]);
+		}
+	}
+
+	// Save the bute file
+	buteMgr.Save();
+
+	printf("\r\nSuccess!\r\n");
+	return 0;
+}
+
+/************************************************************************/
+// Add the class properties to the bute file
+void AddClassProperties(ClassDef *pC
+### dsys_interface.cpp :: object.lto
+ename[MAX_PATH];
+		
+		if(sf_DoesFileExist(&pMgr->m_FileMgr, pFilename, &pTree, LTNULL) && (df_GetTreeType(pTree->m_hFileTree) == DosTree))
+		{
+			status = df_GetFullFilename(pTree->m_hFileTree, pFilename, pOutName, outNameLen);
+			ASSERT(status != 0);
+			return LT_OK;
+		}
+		else
+		{		
+			sprintf(pOutName, "%s%s", pTempPath, pFilename);
+			dResult = sf_CopyFile(&pMgr->m_FileMgr, pFilename, pOutName);
+			if(dResult == LT_OK)
+			{
+				return LT_OK;
+			}
+			else
+			{
+				// Try a temp file.
+				if(GetTempFileName(pTempPath, pFilename, 0, tempFilename))
+				{
+					dResult = sf_CopyFile(&pMgr->m_FileMgr, pFilename, tempFilename);
+					if(dResult == LT_OK)
+					{
+						strncpy(pOutName, tempFilename, outNameLen-1);
+						return LT_OK;
+					}
+					else
+					{
+						return dResult;
+					}
+				}
+				else
+				{
+					return dResult;
+				}
+			}
+		}
+	}
+
+
+	LTRESULT dsi_LoadServerObjects(CClassMgr *pInfo)
+	{
+		char fileName[256], path[200];
+		int status, version;
+		CServerMgr *pMgr;
+		char *pDLLName;
+
+
+		pMgr = pInfo->m_pServerMgr;
+
+		// Get the temp path.
+		if(!GetTempPath(sizeof(path), path))
+		{
+			strcpy(path, ".\\");
+		}
+
+		pDLLName = "object.lto";
+
+		// Setup the object DLL.
+		if(_GetOrCopyFile(pMgr, path, pDLLName, fileName, sizeof(fileName)) == LT_OK)
+		{
+		}
+		else
+		{
+			sm_SetupError(pMgr, LT_ERRORCOPYINGFILE, pDLLName);
+			RETURN_ERROR_PARAM(1, LoadServerObjects, LT_ERRORCOPYINGFILE, pDLLName);
+		}
+
+		status = cb_LoadModule(fileName, pMgr->m_pServerDE, &pInfo->m_hClassModule, &version);
+		if(status == CB_NOERROR)
+		{
+			// Load the shell module (out of the same file).
+			status = sb_LoadModule(fileName, "ServerShell", 
+				&pInfo->m_hShellModule, SERVERSHELL_VERSION, &version);
+			if(status == SB_CANTFINDMODULE)
+			{
+				sm_SetupError(pMgr, LT_MISSINGSHELLDLL, fileName);
+				RETURN_ERROR_PARAM(1, LoadServerObjects, LT_MISSINGSHELLDLL, pDLLName);
+			}
+			else if(status == SB_NOTSHELLMODULE)
+
+### NOT FOUND Object.lto
