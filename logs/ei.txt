@@ -13,3 +13,27 @@ si
 path=[D:\a\sa-server-build\sa-server-build\deditproj_all\SA_SCRIPTS\SearchItems.txt] attr=32
 exception caught
 InitAll done
+start
+keymgr
+path=[D:\a\sa-server-build\sa-server-build\deditproj_none\SA_SCRIPTS\KeyItems.txt] attr=32
+fx
+path=[D:\a\sa-server-build\sa-server-build\deditproj_none\SA_SCRIPTS\Fx.txt] attr=32
+srf
+path=[D:\a\sa-server-build\sa-server-build\deditproj_none\SA_SCRIPTS\Surface.txt] attr=32
+deb
+path=[D:\a\sa-server-build\sa-server-build\deditproj_none\SA_SCRIPTS\Debris.txt] attr=32
+sf
+path=[D:\a\sa-server-build\sa-server-build\deditproj_none\SA_SCRIPTS\SndFilters.txt] attr=32
+si
+path=[D:\a\sa-server-build\sa-server-build\deditproj_none\SA_SCRIPTS\SearchItems.txt] attr=32
+exception caught
+InitAll done
+start
+keymgr
+fx
+srf
+deb
+sf
+si
+dir=D:\a\sa-server-build\sa-server-build\deditproj_none keymgr=72C0F140 fx=72C44940 srf=72C24EB8 deb=72C04B28 sf=72C22550 si=72C1E838
+thread done

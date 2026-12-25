@@ -1,0 +1,300 @@
+using the release package: D:\a\sa-server-build\sa-server-build\dist\dedit-v3 files=74
+package has Object.lto=True msvcrtd=True scripts=True
+textures[all]: dtx=108 files=sky_step01.dtx:1048740,3map_ground.DTX:348324,3map_office_top_wall.DTX:1392804,3map_step_wall.DTX:696484,3map_wall_window.DTX:21924,3map_wall.dtx:348324,3map_walltest.DTX:348324,barbwire.DTX:348324,BARK1.dtx:348324,bench_g.dtx:348324,bench_r.dtx:348324,blue_ground.DTX:348324,blue_wall.DTX:348324,blue_wall1.DTX:1392804,box.DTX:87204,building_center.DTX:1392804,building_gidung.DTX:348324,building_left_top.DTX:348324,building_left.DTX:348324,building_right.dtx:348324,bycicle.DTX:87204,bycicle.TGA:262188,car02.DTX:1392804,car1.dtx:1392804,Car2.DTX:1392804,Car3.DTX:1392804,center_gress.dtx:174244,center_tree.DTX:1392804,center_tree2.DTX:696484,center_tree3.DTX:348324,chair.dtx:348324,container_open.DTX:696484,containerr_s.dtx:348324,containerr.DTX:348324,damjang.DTX:43684,DARK_SKY.dtx:696484,des1.dtx:348324,des1.TGA:262188,DirTypeTextures:0,door_block.DTX:87204,door.DTX:696484,dts1.DTX:348324,entranse.dtx:43684,exit.DTX:174244,flower_block_h.dtx:43684,flower_block_s_glass.DTX:87204,flower_block_s.dtx:87204,flower_block_s.TGA:262188,flower_out.dtx:348324,flowers.dtx:174244,forest_grass1.DTX:174244,forest_grass2.DTX:174244,forest_grass3.DTX:348324,forest-trees.dtx:696484,forestwall_1.tga:1048620,forestwall_2.DTX:174244,grass.dtx:174244,grass1.DTX:348324,gress1.dtx:174244,hyungang.DTX:11044,iron bone.dtx:87204,leave.dtx:87204,leaves.DTX:87204,leejeng_bycicle.DTX:348324,leejeng_ground.DTX:87204,light_block.DTX:11044,light.dtx:87204,office_top_wall.dtx:348324,out_light.DTX:5604,palgak.dtx:348324,park_ground:21924,park_ground.DTX:21924,park_office_roof.DTX:348324,park_office.DTX:348324,park_road.DTX:348324,park_road1.DTX:348324,park_road2.DTX:348324,park_road3.DTX:348324,park_road4.DTX:174244,park_wall1.DTX:348324,park_wall2.DTX:348324,park_wall3.DTX:348324,park_wall4.dtx:87204,red_flower_block.DTX:348324,red_ground_road.DTX:87204,red_ground.DTX:43684,red_respon_flower.DTX:87204,red_respon_glass_block.DTX:174244,red_respon_glass.DTX:696484,refusebins.DTX:87204,road_byc.DTX:348324,road_byciclemark.DTX:348324,roadblock_in.dtx:87204,roadblock_in.TGA:65580,roadblock.dtx:43684,roof.DTX:348324,shotter.DTX:1392804,step.DTX:174244,telephone_glass.DTX:87204,telephone.DTX:1392804,test_00.dtx:87204,test.DTX:1392804,test1.dtx:348324,top2.DTX:1392804,trash1.DTX:87204,tree-07.dtx:348324,tree-07.TGA:262188,tree-13.dtx:348324,tree-13.TGA:262188,Tree.dtx:43684,trees_forestwall.DTX:2785444,trees_forestwall.TGA:2097196,vending machine_white.DTX:696484,vending machine.DTX:696484,Wall_26.DTX:348324,wall_test.DTX:348324,ware_house_office_wall.DTX:1392804,waste.dtx:87204
+worlds: park.lta(3827166), TutorialTTD.ed(130327), EntityTutorial.ed(53112), TutorialHostage.ed(30643), TutorialVIP.ed(29964), TutorialBombing.ed(29914), TutorialCaptureObject.ed(29819)
+eds count=7 wdir exists=True
+wdir files: EntityTutorial.lta(53112), park.lta(3827166), TutorialBombing.lta(29914), TutorialCaptureObject.lta(29819), TutorialHostage.lta(30643), TutorialTTD.lta(130327), TutorialVIP.lta(29964)
+=== world Worlds\park.lta
+reall: none
+reald: D:\a\sa-server-build\sa-server-build\src\Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\SDK\Rez\RenderStyles\samples.dep 0
+TEXMODE=all
+setup project=D:\a\sa-server-build\sa-server-build\deditproj_all eds=7 crt=2 attrFiles=61 world=Worlds\park.lta
+using release object.lto 1607168
+candidates=Object.lto:1607168
+=== candidate 1 \dist\dedit-v3\Object.lto size=1607168
+registry ShowThumbnails=False
+main hwnd=328184
+open dialog=66370
+--- all dialogs ---
+editor init trace:
+  E path=[D:\a\sa-server-build\sa-server-build\deditproj_all\SA_SCRIPTS\SearchItems.txt] attr=32
+  E exception caught
+  E InitAll done
+rez trace:
+  Z rez=[D:\a\sa-server-build\sa-server-build\deditproj_all] keymgr=72AFF140
+no crash.txt
+no kp trace
+alive=False exitcode=-1073740791
+crash: Faulting application name: dedit.exe, version: 1.97.9.400, time stamp: 0x6b2d13c4 Faulting module name: ucrtbase.dll, version: 10.0.20348.6016, time stamp: 0xee9ec77b Exception code: 0xc0000409 Fault offset: 0x0009ac02 Faulting process id: 0x1f04 Faulting application start time: 0x01dd947d2d17be4e Faulting application path: D:\a\sa-server-build\sa-server-build\dist\dedit-v3\dedit.exe Faulting module path: C:\Windows\System32\ucrtbase.dll Report Id: 99669995-4e5c-409e-8fae-58f2adaae494 Faulting package full name: Faulting package-relative application ID: 
+no Object.map
+title=[]
+textures[none]: none copied
+worlds: park.lta(3827166), TutorialTTD.ed(130327), EntityTutorial.ed(53112), TutorialHostage.ed(30643), TutorialVIP.ed(29964), TutorialBombing.ed(29914), TutorialCaptureObject.ed(29819)
+eds count=7 wdir exists=True
+wdir files: EntityTutorial.lta(53112), park.lta(3827166), TutorialBombing.lta(29914), TutorialCaptureObject.lta(29819), TutorialHostage.lta(30643), TutorialTTD.lta(130327), TutorialVIP.lta(29964)
+=== world Worlds\park.lta
+reall: none
+reald: D:\a\sa-server-build\sa-server-build\src\Sudden Attack Full Source + Dev Tools\Johnson_Code\Johnson_Engine\SDK\Rez\RenderStyles\samples.dep 0
+TEXMODE=none
+setup project=D:\a\sa-server-build\sa-server-build\deditproj_none eds=7 crt=2 attrFiles=61 world=Worlds\park.lta
+using release object.lto 1607168
+candidates=Object.lto:1607168
+=== candidate 1 \dist\dedit-v3\Object.lto size=1607168
+registry ShowThumbnails=False
+main hwnd=328510
+open dialog=131786
+answering Yes to: This level has out of date objects.  Update?
+--- all dialogs ---
+editor init trace:
+  E si
+  E dir=D:\a\sa-server-build\sa-server-build\deditproj_none keymgr=72C0F140 fx=72C44940 srf=72C24EB8 deb=72C04B28 sf=72C22550 si=72C1E838
+  E thread done
+rez trace:
+  Z rez=[D:\a\sa-server-build\sa-server-build\deditproj_all] keymgr=72AFF140
+  Z rez=[D:\a\sa-server-build\sa-server-build\deditproj_none] keymgr=72C0F140
+no crash.txt
+no kp trace
+DIALOG [DEdit Message Window]
+   Run Command
+   Update Properties
+   Hide
+   Clear
+DIALOG [Rename Resources]
+   List1
+   <ListView items=0>
+   Name
+   ...
+   Directory
+   ...
+   Move
+   Replace
+   Make Target Files Writable
+   Scale Texture UVs
+   Add
+   Remove
+   Clear
+   Update All Levels
+   Update Only Open Levels
+   Apply
+   Hide
+   Level Directory
+   ...
+DIALOG [Object Search]
+   List1
+   <ListView items=0>
+   Find
+   Search
+   Case Sensitive
+   Match Whole Word
+   Search Prefabs
+   Search Selection Only
+   Ignore Hidden
+   Ignore Frozen
+   Hide
+DIALOG [Level Textures]
+   List1
+   <ListView items=0>
+   List1
+   <ListView items=0>
+   Update
+   Save
+   Select Brushes
+   Options
+   Hide
+DIALOG [Level Items]
+   List1
+   <ListView items=0>
+   List1
+   <ListView items=0>
+   Update
+   Select
+   Save
+   Hide
+DIALOG [Level Error Detector]
+   List1
+   <ListView items=0>
+   &Select
+   Scan &Level
+   &Options
+   0 Level Errors
+DIALOG []
+alive=True exitcode=n/a
+title=[DEdit For Jupiter - park *]
+MDI children=6
+MDI child Afx:00BE0000:b:00010003:00000006:00020393 [park *] 600x500
+MDI child AfxMDIFrame140 [] 584x461
+MDI child AfxFrameOrView140 [] 292x230
+MDI child AfxFrameOrView140 [] 292x220
+MDI child AfxFrameOrView140 [] 281x230
+MDI child AfxFrameOrView140 [] 281x220
+screenshot bytes=40330
+screenshot2 bytes=40330
+menu bar items=10
+[File] items=18
+   0.0 id=32884 [New Project...]
+   0.1 id=57601 [Open Project...	Ctrl+O]
+   0.2 id=57603 [Save Project	Ctrl+S]
+   0.3 id=32885 [Close Project]
+   0.5 id=32886 [New World...	Ctrl+N]
+   0.6 id=32930 [Save World As...]
+   0.7 id=32887 [Close World]
+   0.8 id=40147 [Reload World]
+   0.9 id=40079 [Import World...]
+   0.11 id=32859 [Create Rez File]
+   0.12 id=40121 [Update World Objects...]
+   0.13 id=40119 [Rename Resources...]
+   0.15 id=57616 [Recent File]
+   0.17 id=57665 [Exit]
+[Edit] items=11
+   1.0 id=57635 [Cut	Ctrl+X]
+   1.1 id=57634 [Copy	Ctrl+C]
+   1.2 id=57637 [Paste	Ctrl+V]
+   1.3 id=40013 [Paste Alternate	Ctrl+Alt+V]
+   1.4 id=32854 [Stamp	Ctrl+M]
+   1.6 id=57643 [Undo]
+   1.7 id=57644 [Redo]
+   1.9 id=32898 [Options...]
+   1.10 id=40006 [Edit Key Configuration...]
+[View] items=29
+   2.0 id=-1 [Debugging]
+   2.1 id=-1 [Resources]
+   2.3 id=32813 [Color Selection]
+   2.4 id=40106 [Texture Palette]
+   2.5 id=32771 [Project Window]
+   2.7 id=59392 [Main Toolbar]
+   2.8 id=32865 [NodeView Toolbar]
+   2.9 id=32866 [WorldEdit Toolbar]
+   2.11 id=59393 [Status Bar]
+   2.12 id=32867 [ToolTips]
+   2.14 id=-1 [Texture Layer]
+   2.15 id=-1 [Models]
+   2.16 id=40145 [Search And Replace In Textures]
+   2.17 id=40105 [Show Class Icons]
+   2.18 id=40115 [Hide Frozen Nodes]
+   2.20 id=40030 [Maximize View 1]
+   2.21 id=40032 [Maximize View 2]
+   2.22 id=40033 [Maximize View 3]
+   2.23 id=40034 [Maximize View 4]
+   2.24 id=40035 [Maximize Active View]
+   2.25 id=32816 [Reset View]
+   2.27 id=40078 [Toggle Floating Tabs	Ctrl+Space]
+   2.28 id=40116 [Set Camera FOV]
+[Mode] items=7
+   3.0 id=32848 [Single Node Selection]
+   3.1 id=32849 [Multiple Node Selection]
+   3.3 id=32832 [Brush Editing Mode]
+   3.4 id=32836 [Geometry Editing Mode]
+   3.5 id=32837 [Object Editing Mode]
+   3.6 id=40068 [Patch Editing Mode]
+[World] items=11
+   4.0 id=32806 [Process...	Ctrl+P]
+   4.1 id=32926 [Run...	Ctrl+Alt+R]
+   4.2 id=-1 [Debug]
+   4.3 id=-1 [Special]
+   4.5 id=32781 [Add Object...]
+   4.6 id=40067 [Add Patch...]
+   4.7 id=40031 [Import Object(s)...]
+   4.8 id=40064 [Object Browser...	Ctrl+Alt+O]
+   4.10 id=32783 [World Info...	Ctrl+W]
+[Selection] items=25
+   5.0 id=40020 [All]
+   5.1 id=40021 [None]
+   5.2 id=40022 [Inverse]
+   5.3 id=40052 [Container]
+   5.4 id=40023 [Advanced Selection...]
+   5.6 id=40024 [Hide Selected]
+   5.7 id=40025 [Unhide Selected]
+   5.8 id=40075 [Hide Inverse]
+   5.9 id=40076 [Unhide Inverse]
+   5.11 id=40047 [Freeze Selected]
+   5.12 id=40048 [Unfreeze All]
+   5.14 id=-1 [Mirror]
+   5.15 id=32876 [Rotate Selection...]
+   5.16 id=40010 [Scale Selection...]
+   5.18 id=40027 [Group Selection]
+   5.19 id=40080 [Save as Prefab...]
+   5.20 id=32933 [Bind to Object...]
+   5.21 id=40063 [Generate Unique Names...]
+   5.22 id=40070 [Set Patch Resolution...]
+   5.23 id=40117 [Camera To Object]
+   5.24 id=40127 [Disconnect Selected Prefabs]
+[Navigator] items=5
+   6.0 id=40015 [Store Position...]
+   6.1 id=40018 [Organize Positions...]
+   6.3 id=40016 [Go To Next]
+   6.4 id=40017 [Go To Previous]
+[Brush] items=6
+   7.0 id=-1 [Add Primitive]
+   7.1 id=32877 [Import Terrain...]
+   7.2 id=40039 [Split]
+   7.3 id=40041 [Carve]
+   7.4 id=32840 [Hollow...]
+   7.5 id=40004 [Flip]
+[Window] items=8
+   8.0 id=32934 [Next]
+   8.2 id=57649 [Arrange Icons]
+   8.3 id=57650 [Cascade]
+   8.4 id=57651 [Tile Horizontally]
+   8.5 id=57652 [Tile Vertically]
+   8.7 id=65280 [1 park *]
+[Help] items=3
+   9.0 id=32888 [LithTech web page]
+   9.2 id=57664 [About DEdit...]
+view candidates=
+save dialog=328516
+    save ctl DUIViewWndClassName id=0 text=[]
+    save ctl DirectUIHWND id=0 text=[]
+    save ctl FloatNotifySink id=0 text=[]
+    save ctl ComboBox id=0 text=[]
+    save ctl Edit id=1001 text=[]
+    save ctl FloatNotifySink id=0 text=[]
+    save ctl ComboBox id=0 text=[]
+    save ctl FloatNotifySink id=0 text=[]
+    save ctl Button id=0 text=[]
+    save ctl CtrlNotifySink id=0 text=[]
+    save ctl NamespaceTreeControl id=0 text=[Namespace Tree Control]
+    save ctl Static id=0 text=[Namespace Tree Control]
+    save ctl SysTreeView32 id=100 text=[Navigation Pane]
+    save ctl CtrlNotifySink id=0 text=[]
+    save ctl SHELLDLL_DefView id=1121 text=[ShellView]
+    save ctl DirectUIHWND id=0 text=[]
+    save ctl CtrlNotifySink id=0 text=[]
+    save ctl ScrollBar id=0 text=[]
+    save ctl CtrlNotifySink id=0 text=[]
+    save ctl ScrollBar id=0 text=[]
+    save ctl ToolbarWindow32 id=0 text=[]
+    save ctl Button id=1 text=[&Save]
+    save ctl Button id=2 text=[Cancel]
+    save ctl ScrollBar id=-1 text=[]
+    save ctl Static id=1092 text=[]
+    save ctl Static id=1091 text=[]
+    save ctl Static id=1093 text=[]
+    save ctl ListBox id=1120 text=[]
+    save ctl Static id=1095 text=[]
+    save ctl Button id=1038 text=[&Help]
+    save ctl WorkerW id=0 text=[]
+    save ctl ReBarWindow32 id=40965 text=[]
+    save ctl TravelBand id=0 text=[]
+    save ctl ToolbarWindow32 id=0 text=[Navigation buttons]
+    save ctl UpBand id=0 text=[]
+    save ctl ToolbarWindow32 id=0 text=[Up band]
+    save ctl Address Band Root id=41477 text=[]
+    save ctl msctls_progress32 id=0 text=[]
+    save ctl Breadcrumb Parent id=0 text=[]
+    save ctl ToolbarWindow32 id=1001 text=[Address: D:\a\sa-server-build\sa-server-build\deditproj_none\Worlds]
+    save ctl ToolbarWindow32 id=0 text=[Address band toolbar]
+    save ctl ComboBoxEx32 id=41477 text=[]
+    save ctl ComboBox id=41477 text=[]
+    save ctl Edit id=41477 text=[]
+    save ctl SeparatorBand id=0 text=[]
+    save ctl UniversalSearchBand id=0 text=[]
+    save ctl Search Box id=0 text=[]
+    save ctl SearchEditBoxWrapperClass id=0 text=[]
+    save ctl DirectUIHWND id=0 text=[]
+    save ctl SeparatorBand id=0 text=[]
+chosen edit=263046 save button=197522
+dialog still open after save=0
+original hash before=E457B69C91E27F9AAEABAF2ED27309C4FBE9B4636397BC1FFD496BB75C560365
+original hash after =E457B69C91E27F9AAEABAF2ED27309C4FBE9B4636397BC1FFD496BB75C560365
+ORIGINAL UNTOUCHED=True
+saved copy exists=True size=3479917
