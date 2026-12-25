@@ -1,0 +1,632 @@
+name: dedit156
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dedit156.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the 2009 source package
+        id: pkg
+        uses: actions/cache@v4
+        with:
+          path: pkg/sa_full.7z
+          key: sa-full-killerstefan-v1
+
+      - name: Download the 2009 source package
+        if: steps.pkg.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          $page = Invoke-WebRequest -Uri 'https://www.mediafire.com/file/urszmchz5rwx54z/' -UserAgent $ua -MaximumRedirection 5
+          $m = [regex]::Match($page.Content, 'href="(https://download[0-9]*\.mediafire\.com[^"]+)"')
+          if (-not $m.Success) { throw 'no mediafire direct link' }
+          Invoke-WebRequest -Uri $m.Groups[1].Value -UserAgent $ua -OutFile 'pkg/sa_full.7z' -MaximumRedirection 5
+
+      - name: Extract the object DLL sources and the engine tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          New-Item -ItemType Directory -Force -Path src | Out-Null
+          & $sevenZip x 'pkg/sa_full.7z' "-pKillerStefan" "-osrc" -y `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/SDK/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Runtime/shared/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/ObjectDLL/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/Shared/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/Libs/ServerDir/*" `
+            "Sudden Attack Full Source + Dev Tools/gotools/GlobalOps/Worlds/*/*" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/SA_SCRIPTS/*" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/SA_WORLDS/*.lto" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/Object.lto" `
+            "Sudden Attack Full Source + Dev Tools/gotools/GlobalOps/dev.lto" `
+            "Sudden Attack Full Source + Dev Tools/SA/MSVCIRTD.DLL" `
+            "Sudden Attack Full Source + Dev Tools/SA/msvcrtd.dll" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/MFCStub/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/StdLith/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/Lith/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/ButeMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/CryptMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/RegMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/RegMgr32/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/GenRegMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/STLPort-4.0/*" | Select-Object -Last 3 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z failed: $LASTEXITCODE" }
+          $root = Join-Path $env:GITHUB_WORKSPACE 'src\Sudden Attack Full Source + Dev Tools'
+          $os = Join-Path $root 'Johnson_Code\Johnson_Client\ObjectDLL\ObjectShared'
+          $sa = Join-Path $root 'Johnson_Code\Johnson_Client\ObjectDLL\SA'
+          "OS_DIR=$os" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SA_DIR=$sa" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $lines = @('## object dll tree', '```')
+          foreach ($p in @($os,$sa)) {
+            if (Test-Path $p) { $lines += ($p.Replace($root,'') + ' cpp=' + (Get-ChildItem $p -Filter *.cpp -File).Count + ' h=' + (Get-ChildItem $p -Filter *.h -File).Count) } else { $lines += ('missing ' + $p) }
+          }
+          $st = Join-Path $root 'Johnson_Code\Libs\STLPort-4.0'
+          $lines += ('stlport=' + (Test-Path $st))
+          $lines += '```'
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Fetch the built dedit.exe from the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'dedit-v1.zip'
+          $ok = $false
+          for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+            try {
+              if (Get-Command gh -ErrorAction SilentlyContinue) {
+                gh release download dedit-v1 --pattern 'dedit-v1.zip' --output $zip --clobber 2>&1 | Out-Host
+                if ((Test-Path $zip) -and ((Get-Item $zip).Length -gt 1000)) { $ok = $true }
+              }
+            } catch { Write-Host ('gh attempt ' + $i + ' failed: ' + $_.Exception.Message) }
+            if (-not $ok) {
+              try {
+                Invoke-WebRequest -Uri 'https://github.com/daghta/sa-server-build/releases/download/dedit-v1/dedit-v1.zip' -OutFile $zip -MaximumRedirection 5 -Headers @{ 'User-Agent' = 'curl/8.4.0' }
+                if ((Test-Path $zip) -and ((Get-Item $zip).Length -gt 1000)) { $ok = $true }
+              } catch { Write-Host ('iwr attempt ' + $i + ' failed: ' + $_.Exception.Message) }
+            }
+            if (-not $ok) { Start-Sleep -Seconds 5 }
+          }
+          if (-not $ok) { throw 'could not download dedit-v1.zip after 3 attempts' }
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'deditbin'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = Get-ChildItem $dir -Recurse -Filter 'dedit.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'dedit.exe not found in the release zip' }
+          "DEDIT_DIR=$($exe.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @('## dedit.exe', '```', ('exe=' + $exe.FullName + ' bytes=' + $exe.Length), '```') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Extract the real maps
+        if: always()
+        shell: pwsh
+        run: |
+          $sz = 'C:\Program Files\7-Zip\7z.exe'
+          & $sz x 'pkg/sa_full.7z' '-pKillerStefan' '-osrc' '-y' `
+            'Sudden Attack Full Source + Dev Tools/SA/Game/SA_WORLDS/TEST/*' `
+            'Sudden Attack Full Source + Dev Tools/SA/Game/SA_WORLDS/PROJECT/*' `
+            'Sudden Attack Full Source + Dev Tools/SA/Game/SA_TEX/*' | Select-Object -Last 3 | Write-Host
+          $maps = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Include '*.lta','*.LTA' -File -ErrorAction SilentlyContinue
+          Write-Host ('lta maps=' + $maps.Count)
+          $maps | Sort-Object Length -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ('  ' + $_.Name + ' ' + $_.Length) }
+          $txt = @('## lta maps')
+          $txt += ($maps | Sort-Object Length -Descending | Select-Object -First 12 | ForEach-Object { '  ' + $_.Name + ' ' + $_.Length })
+          $txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Try each object class module against the world
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $S = $env:GITHUB_STEP_SUMMARY
+          $script:LOGF = Join-Path $env:GITHUB_WORKSPACE 'deditlog.txt'
+          function W([string]$x) { $x | Out-File $S -Append -Encoding utf8; Add-Content -Path $script:LOGF -Value $x -Encoding utf8; Write-Host $x }
+          trap { W ('FATAL: ' + $_.Exception.Message + ' | line ' + $_.InvocationInfo.ScriptLineNumber); continue }
+          '## project open test' | Out-File $S -Append -Encoding utf8
+          '```' | Out-File $S -Append -Encoding utf8
+          if (-not $env:DEDIT_DIR) { W 'no exe (DEDIT_DIR unset - the release fetch step failed)'; '```' | Out-File $S -Append -Encoding utf8; exit 0 }
+          $exe = Join-Path $env:DEDIT_DIR 'dedit.exe'
+          if (-not (Test-Path $exe)) { W 'no exe'; '```' | Out-File $S -Append -Encoding utf8; exit 0 }
+          # use the published dedit-v3 package exactly as the user gets it
+          try {
+            $rel = Join-Path $env:GITHUB_WORKSPACE 'dist\dedit-v3'
+            New-Item -ItemType Directory -Force -Path $rel | Out-Null
+            $zip = Join-Path $env:GITHUB_WORKSPACE 'dist\dedit-v3.zip'
+            Invoke-WebRequest -Uri 'https://github.com/daghta/sa-server-build/releases/download/dedit-v3/dedit-v3.zip' -OutFile $zip -UseBasicParsing
+            Expand-Archive -Path $zip -DestinationPath $rel -Force
+            $olto = Join-Path $env:GITHUB_WORKSPACE 'Object.lto'
+            if (Test-Path $olto) { Copy-Item $olto (Join-Path $rel 'Object.lto') -Force }
+            $env:DEDIT_DIR = $rel
+            $exe = Join-Path $rel 'dedit.exe'
+            W ('using the release package: ' + $rel + ' files=' + (Get-ChildItem $rel -Recurse -File).Count)
+            W ('package has Object.lto=' + (Test-Path (Join-Path $rel 'Object.lto')) + ' msvcrtd=' + (Test-Path (Join-Path $rel 'msvcrtd.dll')) + ' scripts=' + (Test-Path (Join-Path $rel 'SA_SCRIPTS')))
+          } catch { W ('package fetch failed: ' + $_.Exception.Message) }
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System; using System.Text; using System.Runtime.InteropServices;
+          public class P {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p, EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+            [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+            [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetSubMenu(IntPtr m, int pos);
+            [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr m);
+            [DllImport("user32.dll")] public static extern int GetMenuItemID(IntPtr m, int pos);
+            [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern int GetMenuString(IntPtr m, int pos, System.Text.StringBuilder s, int max, uint flags);
+            [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+          }
+          "@
+          $script:acc = New-Object System.Collections.ArrayList
+          $script:shotN = 0
+          foreach ($TEXMODE in @('none','few','all')) {
+          $proj = Join-Path $env:GITHUB_WORKSPACE ('deditproj_' + $TEXMODE)
+          $wdir = Join-Path $proj 'Worlds'
+          $adir = Join-Path $proj 'Attributes'
+          New-Item -ItemType Directory -Force -Path $wdir | Out-Null
+          New-Item -ItemType Directory -Force -Path $adir | Out-Null
+          $tex = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Directory -Filter 'SA_TEX' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($tex -and $TEXMODE -ne 'none') {
+            $dstd = Join-Path $proj 'SA_TEX'
+            New-Item -ItemType Directory -Force -Path $dstd | Out-Null
+            Copy-Item (Join-Path $tex.FullName 'sky_step01.dtx') $dstd -Force -ErrorAction SilentlyContinue
+            $pdir = Join-Path $dstd 'park'
+            New-Item -ItemType Directory -Force -Path $pdir | Out-Null
+            if ($TEXMODE -eq 'all') {
+              Copy-Item (Join-Path $tex.FullName 'park\*') $pdir -Force -ErrorAction SilentlyContinue
+            } else {
+              Get-ChildItem (Join-Path $tex.FullName 'park') -Filter '*.dtx' -ErrorAction SilentlyContinue | Select-Object -First 6 | ForEach-Object { Copy-Item $_.FullName $pdir -Force }
+            }
+            W ('textures[' + $TEXMODE + ']: dtx=' + (Get-ChildItem $dstd -Recurse -Filter '*.dtx' -ErrorAction SilentlyContinue).Count)
+          } else { W ('textures[' + $TEXMODE + ']: none copied') }
+          [IO.File]::WriteAllBytes((Join-Path $proj 'test.dep'), (New-Object byte[] 16))
+          $eds = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Include '*.ed','*.lta' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*Worlds*' -or $_.FullName -like '*SA_WORLDS*' } | Sort-Object Length -Descending
+          foreach ($e in $eds) { Copy-Item $e.FullName (Join-Path $wdir ([IO.Path]::GetFileNameWithoutExtension($e.Name) + '.lta')) -Force }
+          W ('worlds: ' + (($eds | ForEach-Object { $_.Name + '(' + $_.Length + ')' }) -join ', '))
+          W ('eds count=' + $eds.Count + ' wdir exists=' + (Test-Path $wdir))
+          W ('wdir files: ' + ((Get-ChildItem $wdir -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + '(' + $_.Length + ')' }) -join ', '))
+          $pick = 1
+          if ($env:WORLD_PICK) { $pick = [int]$env:WORLD_PICK }
+          $target = $eds | Select-Object -Skip $pick -First 1
+          if (-not $target) { $target = $eds | Select-Object -First 1 }
+          if (-not $target) { W 'no .ed world'; '```' | Out-File $S -Append -Encoding utf8; exit 0 }
+          $worldsSel = $eds | Select-Object -First 1
+          foreach ($w2 in $worldsSel) {
+          $worldRel = 'Worlds\' + [IO.Path]::GetFileNameWithoutExtension($w2.Name) + '.lta'
+          W ('=== world ' + $worldRel)
+          $realLyt = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Filter '*.lyt' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $realDep = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Filter '*.dep' -ErrorAction SilentlyContinue | Select-Object -First 1
+          W ('reall: ' + $(if ($realLyt) { $realLyt.FullName + ' ' + $realLyt.Length } else { 'none' }))
+          W ('reald: ' + $(if ($realDep) { $realDep.FullName + ' ' + $realDep.Length } else { 'none' }))
+          if ($realDep) { Copy-Item $realDep.FullName (Join-Path $proj 'test.dep') -Force }
+          $ms = New-Object System.IO.MemoryStream
+          $bw = New-Object System.IO.BinaryWriter($ms)
+          $bw.Write([uint32]1)
+          $nb = [Text.Encoding]::ASCII.GetBytes($worldRel)
+          $bw.Write([uint16]$nb.Length); $bw.Write($nb)
+          $bw.Write([byte]1)
+          foreach ($i in 1..7) { $bw.Write([uint16]0) }
+          $bw.Write([uint16]64)
+          $bw.Write([uint16]0)
+          foreach ($f in @(10000.0, 0.0, 0.0, 100.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 100.0, 1.0, 1.0)) { $bw.Write([single]$f) }
+          $bw.Write([byte]0)
+          foreach ($v in @([uint32]0, [uint32]1, [uint32]0, [uint32]0, [uint32]0, [uint32]0, [uint32]100, [uint32]100, [uint32]700, [uint32]600)) { $bw.Write([uint32]$v) }
+          $bw.Flush()
+          [IO.File]::WriteAllBytes((Join-Path $proj 'test.lyt'), $ms.ToArray())
+          if ($realLyt) { Copy-Item $realLyt.FullName (Join-Path $proj 'test.lyt') -Force; W ('using real lyt ' + $realLyt.Name) }
+          $crts = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(?i)msvcrtd\.dll$|^(?i)msvcirtd\.dll$' }
+          foreach ($c in $crts) { Copy-Item $c.FullName (Join-Path $proj $c.Name) -Force }
+          $scripts = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Directory -Filter 'SA_SCRIPTS' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $sa1 = Join-Path $proj 'SA_SCRIPTS'
+          $sa2 = Join-Path $env:DEDIT_DIR 'SA_SCRIPTS'
+          $sa3 = Join-Path $env:SystemDrive 'SA_SCRIPTS'
+          New-Item -ItemType Directory -Force -Path $sa1 | Out-Null
+          New-Item -ItemType Directory -Force -Path $sa2 | Out-Null
+          New-Item -ItemType Directory -Force -Path $sa3 -ErrorAction SilentlyContinue | Out-Null
+          $nTxt = 0
+          if ($scripts) {
+            foreach ($f in (Get-ChildItem $scripts.FullName -File -ErrorAction SilentlyContinue)) {
+              Copy-Item $f.FullName (Join-Path $adir $f.Name) -Force
+              Copy-Item $f.FullName (Join-Path $proj $f.Name) -Force
+              Copy-Item $f.FullName (Join-Path $sa1 $f.Name) -Force
+              Copy-Item $f.FullName (Join-Path $sa2 $f.Name) -Force
+              if (Test-Path $sa3) { Copy-Item $f.FullName (Join-Path $sa3 $f.Name) -Force }
+              $nTxt++
+            }
+          }
+          W ('TEXMODE=' + $TEXMODE)
+          W ('setup project=' + $proj + ' eds=' + $eds.Count + ' crt=' + $crts.Count + ' attrFiles=' + $nTxt + ' world=' + $worldRel)
+          $built = Get-Item (Join-Path $env:GITHUB_WORKSPACE 'Object.lto') -ErrorAction SilentlyContinue
+          $cands = @()
+          if ($built) { $cands += $built }
+          $relOlto = Get-Item (Join-Path $env:DEDIT_DIR 'Object.lto') -ErrorAction SilentlyContinue
+          if ($relOlto -and -not ($built)) { $cands += $relOlto; W ('using release object.lto ' + $relOlto.Length) }
+          $shipped = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Include '*.lto' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq 'dev.lto' }
+          foreach ($sp in $shipped) { if ($sp.Length -gt 50000) { $cands += $sp } }
+          $cands = $cands | Where-Object { $_.Name -ne 'dev.lto' }
+          W ('candidates=' + (($cands | ForEach-Object { $_.Name + ':' + $_.Length }) -join ', '))
+          $idx = 0
+          $shotDone = $false
+          foreach ($cand in $cands) {
+            $idx++
+            W ('=== candidate ' + $idx + ' ' + $cand.FullName.Replace($env:GITHUB_WORKSPACE,'') + ' size=' + $cand.Length)
+            Copy-Item $cand.FullName (Join-Path $proj 'object.lto') -Force
+            $p = Start-Process -FilePath $exe -WorkingDirectory $env:DEDIT_DIR -PassThru
+            Start-Sleep -Seconds 8
+            $script:main = [IntPtr]::Zero
+            $cb1 = [P+EnumProc]{ param($h,$l)
+              $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+              if ($q -eq $p.Id) {
+                $cn = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($h, $cn, 256)
+                if ($cn.ToString().StartsWith('Afx:') -and [P]::IsWindowVisible($h)) { $script:main = $h }
+              }
+              return $true }
+            [void][P]::EnumWindows($cb1, [IntPtr]::Zero)
+            $main = $script:main
+            W ('main hwnd=' + $main)
+            if ($main -eq [IntPtr]::Zero) { W 'no main window'; continue }
+            [void][P]::PostMessage($main, 0x111, [IntPtr]0xE101, [IntPtr]::Zero)
+            Start-Sleep -Seconds 5
+            $script:dlg = [IntPtr]::Zero
+            $cb2 = [P+EnumProc]{ param($h,$l)
+              $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+              if ($q -eq $p.Id) {
+                $cn2 = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($h, $cn2, 256)
+                $tx2 = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($h, $tx2, 256)
+                if ($cn2.ToString() -eq '#32770' -and $tx2.ToString() -like '*Open*' -and $script:dlg -eq [IntPtr]::Zero) { $script:dlg = $h }
+              }
+              return $true }
+            [void][P]::EnumWindows($cb2, [IntPtr]::Zero)
+            $dlg = $script:dlg
+            W ('open dialog=' + $dlg)
+            if ($dlg -ne [IntPtr]::Zero) {
+              $edit = [P]::GetDlgItem($dlg, 0x47C)
+              if ($edit -ne [IntPtr]::Zero) { [void][P]::SendMessage($edit, 0x000C, [IntPtr]::Zero, (Join-Path $proj 'test.dep')) }
+              Start-Sleep -Seconds 1
+              [void][P]::PostMessage($dlg, 0x111, [IntPtr]1, [IntPtr]::Zero)
+            }
+            Start-Sleep -Seconds 70
+            for ($k = 0; $k -lt 6; $k++) {
+              $script:adlg = [IntPtr]::Zero
+              $cba = [P+EnumProc]{ param($h,$l)
+                $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+                if ($q -eq $p.Id) {
+                  $cn = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($h, $cn, 256)
+                  $tx = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($h, $tx, 256)
+                  if ($cn.ToString() -eq '#32770') {
+                    $script:acc2 = New-Object System.Collections.ArrayList
+                    $cbQ = [P+EnumProc]{ param($c2,$l3)
+                      $tq = New-Object System.Text.StringBuilder 512; [void][P]::GetWindowText($c2, $tq, 512)
+                      if ($tq.ToString() -match 'Assertion failed|Debug Assertion Failed|out of date objects') { [void]$script:acc2.Add($tq.ToString()) }
+                      return $true }
+                    [void][P]::EnumChildWindows($h, $cbQ, [IntPtr]::Zero)
+                    if ($script:acc2.Count -gt 0 -or $tx.ToString() -like '*Debug Library*' -or $tx.ToString() -like '*Assertion*') { $script:adlg = $h }
+                    if ($script:acc2.Count -gt 0 -and ($script:acc2 -join ' ') -match 'out of date objects') {
+                      W ('answering Yes to: ' + ($script:acc2 -join ' '))
+                      [void][P]::PostMessage($h, 0x111, [IntPtr]6, [IntPtr]::Zero)
+                      Start-Sleep -Seconds 2
+                      $script:adlg = [IntPtr]::Zero
+                    }
+                  }
+                }
+                return $true }
+              [void][P]::EnumWindows($cba, [IntPtr]::Zero)
+              if ($script:adlg -eq [IntPtr]::Zero) { Start-Sleep -Seconds 2; continue }
+              $script:acc.Clear()
+              $cbS = [P+EnumProc]{ param($c,$l)
+                $ts = New-Object System.Text.StringBuilder 1024; [void][P]::GetWindowText($c, $ts, 1024)
+                $t = $ts.ToString()
+                if ($t.Length -gt 0 -and $t -notlike 'Ì*') { [void]$script:acc.Add($t) }
+                return $true }
+              [void][P]::EnumChildWindows($script:adlg, $cbS, [IntPtr]::Zero)
+              W ('assert: ' + (($script:acc | Where-Object { $_ -match 'File:|Expression:|Failed' }) -join ' | '))
+              [void][P]::PostMessage($script:adlg, 0x111, [IntPtr]5, [IntPtr]::Zero)
+              Start-Sleep -Seconds 3
+            }
+            Start-Sleep -Seconds 40
+            $script:acc.Clear()
+            $cbA = [P+EnumProc]{ param($h,$l)
+              $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+              if ($q -eq $p.Id) {
+                $cn = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($h, $cn, 256)
+                $tx = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($h, $tx, 256)
+                if ($cn.ToString() -eq '#32770') {
+                  [void]$script:acc.Add('DIALOG [' + $tx.ToString() + ']')
+                  $cbS2 = [P+EnumProc]{ param($c,$l2)
+                    $ts = New-Object System.Text.StringBuilder 512; [void][P]::GetWindowText($c, $ts, 512)
+                    $t2 = $ts.ToString()
+                    if ($t2.Length -gt 0 -and $t2 -notlike 'Ì*') { [void]$script:acc.Add('   ' + $t2) }
+                    $cn2 = New-Object System.Text.StringBuilder 128; [void][P]::GetClassName($c, $cn2, 128)
+                    $cls = $cn2.ToString()
+                    if ($cls -eq 'ListBox') { $n2 = [P]::SendMessage($c, 0x018B, [IntPtr]::Zero, [IntPtr]::Zero); [void]$script:acc.Add('   <ListBox items=' + [int]$n2 + '>') }
+                    elseif ($cls -eq 'SysListView32') { $n2 = [P]::SendMessage($c, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero); [void]$script:acc.Add('   <ListView items=' + [int]$n2 + '>') }
+                    return $true }
+                  [void][P]::EnumChildWindows($h, $cbS2, [IntPtr]::Zero)
+                }
+              }
+              return $true }
+            [void][P]::EnumWindows($cbA, [IntPtr]::Zero)
+            W '--- all dialogs ---'
+            if (Test-Path 'C:\ei.txt') { W 'editor init trace:'; foreach ($el in (Get-Content 'C:\ei.txt' | Select-Object -Last 3)) { W ('  E ' + $el) } } else { W 'no ei.txt' }
+            if (Test-Path 'C:\rez.txt') { W 'rez trace:'; foreach ($rl in (Get-Content 'C:\rez.txt' | Select-Object -Last 5)) { W ('  Z ' + $rl) } } else { W 'no rez.txt' }
+            $cr = 'C:\crash.txt'
+            if (Test-Path $cr) {
+              W 'crash stack:'
+              $script:crashAddr = 0
+              $script:frames = @()
+              foreach ($cl2 in (Get-Content $cr | Select-Object -Last 30)) {
+                W ('  C ' + $cl2)
+                if ($cl2 -match 'addr=(0x)?([0-9a-fA-F]+)') { $script:crashAddr = [Convert]::ToInt64($matches[2], 16) }
+                if ($cl2 -match 'frame \d+ (0x)?([0-9a-fA-F]+)') { $script:frames += [Convert]::ToInt64($matches[2], 16) }
+              }
+            } else { W 'no crash.txt' }
+            $tr = 'C:\kp_trace.txt'
+            if (Test-Path $tr) { W ('kp trace (' + (Get-Content $tr).Count + ' lines):'); foreach ($tl in (Get-Content $tr | Select-Object -Last 12)) { W ('  T ' + $tl) } } else { W 'no kp trace' }
+            foreach ($l in $script:acc) { W $l }
+            $alive = -not $p.HasExited
+            $ec = if ($p.HasExited) { $p.ExitCode } else { 'n/a' }
+            W ('alive=' + $alive + ' exitcode=' + $ec)
+            if (-not $alive) {
+              $script:crashOff = -1
+              try {
+                $evs = Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 6 -ErrorAction SilentlyContinue
+                foreach ($ev in $evs) {
+                  $m = ($ev.Message -replace '\s+', ' ')
+                  if ($m -like '*dedit*') {
+                    W ('crash: ' + $m.Substring(0, [Math]::Min(600, $m.Length)))
+                    if ($m -match 'Fault offset: 0x([0-9a-fA-F]+)' -and $script:crashOff -lt 0) { $script:crashOff = [Convert]::ToInt64($matches[1], 16) }
+                  }
+                }
+              } catch { W ('eventlog: ' + $_.Exception.Message) }
+              $mp = Join-Path $env:GITHUB_WORKSPACE 'Object.map'
+              if ((Test-Path $mp) -and $script:crashOff -ge 0) {
+                W ('map lookup for offset 0x' + $script:crashOff.ToString('x'))
+                $list = @()
+                $target = $script:crashOff - 0x1000
+                foreach ($l in (Get-Content $mp)) {
+                  if ($l -match '^\s+0001:([0-9a-fA-F]{8})\s+(\S+)\s+([0-9a-fA-F]{8})\s+([a-z])\s+(\S+)') {
+                    $a = [Convert]::ToInt64($matches[1], 16)
+                    if ($a -le $target) { $list += [pscustomobject]@{ a = $a; sym = $matches[2]; flag = $matches[4]; obj = $matches[5] } }
+                  }
+                }
+                $top = $list | Sort-Object a -Descending | Select-Object -First 6
+                foreach ($h in $top) { W ('  ' + $h.a.ToString('x8') + ' ' + $h.flag + ' ' + $h.sym + '  [' + $h.obj + ']') }
+                $all = @()
+                foreach ($l in (Get-Content $mp)) {
+                  if ($l -match '^\s+0001:([0-9a-fA-F]{8})\s+(\S+)\s+([0-9a-fA-F]{8})\s+([a-z])\s+(\S+)') {
+                    $all += [pscustomobject]@{ a = [Convert]::ToInt64($matches[1], 16); sym = $matches[2]; obj = $matches[5] }
+                  }
+                }
+                $base = 0
+                if ($script:crashAddr -gt 0) { $base = $script:crashAddr - $script:crashOff }
+                W ('dll base=0x' + $base.ToString('x'))
+                foreach ($fr in $script:frames) {
+                  $rva = $fr - $base
+                  $so = $rva - 0x1000
+                  $best = $all | Where-Object { $_.a -le $so } | Sort-Object a -Descending | Select-Object -First 1
+                  if ($best) { W ('  FRAME 0x' + $rva.ToString('x') + ' -> ' + $best.sym + '  [' + $best.obj + '] +0x' + ($so - $best.a).ToString('x')) }
+                }
+                W 'raw map window:'
+                $nraw = 0
+                foreach ($l in (Get-Content $mp)) {
+                  if ($l -match '^\s+0001:0008[23][0-9a-f]{3}' -and $nraw -lt 40) { W ('  R ' + ($l.TrimEnd())); $nraw++ }
+                }
+              } elseif (-not (Test-Path $mp)) { W 'no Object.map' }
+            }
+            $mt = New-Object System.Text.StringBuilder 512
+            [void][P]::GetWindowText($main, $mt, 512)
+            W ('title=[' + $mt.ToString() + ']')
+            $mdi = [IntPtr]::Zero
+            if ($alive) { $mdi = [P]::FindWindowEx($main, [IntPtr]::Zero, 'MDIClient', $null) }
+            $nKids = 0
+            if ($mdi -ne [IntPtr]::Zero) {
+              $script:acc.Clear()
+              $cbM = [P+EnumProc]{ param($c,$l)
+                $cm = New-Object System.Text.StringBuilder 256; [void][P]::GetClassName($c, $cm, 256)
+                $tm = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($c, $tm, 256)
+                $rm = New-Object P+RECT; [void][P]::GetWindowRect($c, [ref]$rm)
+                [void]$script:acc.Add('MDI child ' + $cm.ToString() + ' [' + $tm.ToString() + '] ' + ($rm.Right-$rm.Left) + 'x' + ($rm.Bottom-$rm.Top))
+                return $true }
+              [void][P]::EnumChildWindows($mdi, $cbM, [IntPtr]::Zero)
+              $nKids = $script:acc.Count
+              W ('MDI children=' + $nKids)
+              foreach ($l in $script:acc) { W $l }
+            }
+            if ($alive -and -not $shotDone) {
+              try {
+                $r = New-Object P+RECT
+                [void][P]::GetWindowRect($main, [ref]$r)
+                if (($r.Right-$r.Left) -gt 0 -and ($r.Bottom-$r.Top) -gt 0) {
+                  $bmp = New-Object System.Drawing.Bitmap(($r.Right-$r.Left), ($r.Bottom-$r.Top))
+                  $g = [System.Drawing.Graphics]::FromImage($bmp)
+                  $hdc = $g.GetHdc(); [void][P]::PrintWindow($main, $hdc, 2); $g.ReleaseHdc($hdc); $g.Dispose()
+                  $script:shotN = $script:shotN + 1
+                  $shot = Join-Path $env:GITHUB_WORKSPACE ('dedit-window-' + $script:shotN + '.png')
+                  $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+                  W ('screenshot bytes=' + (Get-Item $shot).Length)
+                  Start-Sleep -Seconds 6
+                  $script:shotN = $script:shotN + 1
+                  $shot2 = Join-Path $env:GITHUB_WORKSPACE ('dedit-window-' + $script:shotN + '.png')
+                  $bmp2 = New-Object System.Drawing.Bitmap(($r.Right-$r.Left), ($r.Bottom-$r.Top))
+                  $g2 = [System.Drawing.Graphics]::FromImage($bmp2)
+                  $hdc2 = $g2.GetHdc(); [void][P]::PrintWindow($main, $hdc2, 2); $g2.ReleaseHdc($hdc2); $g2.Dispose()
+                  $bmp2.Save($shot2, [System.Drawing.Imaging.ImageFormat]::Png); $bmp2.Dispose()
+                  W ('screenshot2 bytes=' + (Get-Item $shot2).Length)
+                  # ---- dump every menu, find a textured/solid view mode ----
+                  $hMenu = [P]::GetMenu($main)
+                  $nTop = [P]::GetMenuItemCount($hMenu)
+                  W ('menu bar items=' + $nTop)
+                  $script:viewCands = New-Object System.Collections.ArrayList
+                  for ($ti = 0; $ti -lt $nTop; $ti++) {
+                    $tb = New-Object System.Text.StringBuilder 64
+                    [void][P]::GetMenuString($hMenu, $ti, $tb, 64, 0x400)
+                    $tn = $tb.ToString() -replace '&',''
+                    $sub = [P]::GetSubMenu($hMenu, $ti)
+                    $ns = if ($sub -ne [IntPtr]::Zero) { [P]::GetMenuItemCount($sub) } else { 0 }
+                    W ('[' + $tn + '] items=' + $ns)
+                    if ($sub -ne [IntPtr]::Zero) {
+                      for ($mi = 0; $mi -lt $ns; $mi++) {
+                        $mb = New-Object System.Text.StringBuilder 160
+                        [void][P]::GetMenuString($sub, $mi, $mb, 160, 0x400)
+                        $idm = [P]::GetMenuItemID($sub, $mi)
+                        $tm = $mb.ToString() -replace '&',''
+                        if ($tm.Length -gt 0) { W ('   ' + $ti + '.' + $mi + ' id=' + $idm + ' [' + $tm + ']') }
+                        if ($tm -match '(?i)^(wireframe|textured|texture|solid|flat|flat shaded|shaded|gouraud|smooth|smooth shaded)( view| mode)?$') { [void]$script:viewCands.Add([pscustomobject]@{ id = $idm; name = $tm }) }
+                      }
+                    }
+                  }
+                  W ('view candidates=' + (($script:viewCands | ForEach-Object { $_.id.ToString() + ':' + $_.name }) -join ' | '))
+                  $vcN = 0
+                  foreach ($vc in $script:viewCands) {
+                    if ($vcN -ge 6) { break }
+                    $vcN++
+                    W ('trying view item ' + $vc.id + ' [' + $vc.name + ']')
+                    [void][P]::PostMessage($main, 0x111, [IntPtr]$vc.id, [IntPtr]::Zero)
+                    Start-Sleep -Seconds 4
+                    $sv = Join-Path $env:GITHUB_WORKSPACE ('dedit-view-' + $vc.id + '.png')
+                    $bv = New-Object System.Drawing.Bitmap(($r.Right-$r.Left), ($r.Bottom-$r.Top))
+                    $gv = [System.Drawing.Graphics]::FromImage($bv)
+                    $hdcv = $gv.GetHdc(); [void][P]::PrintWindow($main, $hdcv, 2); $gv.ReleaseHdc($hdcv); $gv.Dispose()
+                    $bv.Save($sv, [System.Drawing.Imaging.ImageFormat]::Png); $bv.Dispose()
+                    W ('view shot id=' + $vc.id + ' bytes=' + (Get-Item $sv).Length)
+                  }
+                  $texCand = $script:viewCands | Where-Object { $_.name -match '(?i)textur' } | Select-Object -First 1
+                  if ($texCand) {
+                    W ('final: forcing textured view id=' + $texCand.id)
+                    [void][P]::PostMessage($main, 0x111, [IntPtr]$texCand.id, [IntPtr]::Zero)
+                    Start-Sleep -Seconds 5
+                    $script:shotN = $script:shotN + 1
+                    $sf = Join-Path $env:GITHUB_WORKSPACE ('dedit-window-' + $script:shotN + '.png')
+                    $bf = New-Object System.Drawing.Bitmap(($r.Right-$r.Left), ($r.Bottom-$r.Top))
+                    $gf = [System.Drawing.Graphics]::FromImage($bf)
+                    $hdcf = $gf.GetHdc(); [void][P]::PrintWindow($main, $hdcf, 2); $gf.ReleaseHdc($hdcf); $gf.Dispose()
+                    $bf.Save($sf, [System.Drawing.Imaging.ImageFormat]::Png); $bf.Dispose()
+                    W ('final textured shot ' + (Split-Path $sf -Leaf) + ' bytes=' + (Get-Item $sf).Length)
+                  }
+                  $origWorld = Join-Path $proj $worldRel
+                  $h1 = if (Test-Path $origWorld) { (Get-FileHash $origWorld -Algorithm SHA256).Hash } else { 'missing' }
+                  [void][P]::PostMessage($main, 0x111, [IntPtr]32930, [IntPtr]::Zero)
+                  Start-Sleep -Seconds 3
+                  $script:sd = [IntPtr]::Zero
+                  $cbSd = [P+EnumProc]{ param($h,$l)
+                    $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+                    if ($q -eq $p.Id) {
+                      $cn = New-Object System.Text.StringBuilder 128; [void][P]::GetClassName($h, $cn, 128)
+                      $tx = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($h, $tx, 256)
+                      if ($cn.ToString() -eq '#32770' -and $tx.ToString() -like '*Save*' -and $script:sd -eq [IntPtr]::Zero) { $script:sd = $h }
+                    }
+                    return $true }
+                  [void][P]::EnumWindows($cbSd, [IntPtr]::Zero)
+                  W ('save dialog=' + $script:sd)
+                  if ($script:sd -ne [IntPtr]::Zero) {
+                    $cbDd = [P+EnumProc]{ param($c,$l)
+                      $cn = New-Object System.Text.StringBuilder 128; [void][P]::GetClassName($c, $cn, 128)
+                      $tx = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($c, $tx, 256)
+                      W ('    save ctl ' + $cn.ToString() + ' id=' + ([P]::GetDlgCtrlID($c)) + ' text=[' + $tx.ToString() + ']')
+                      return $true }
+                    [void][P]::EnumChildWindows($script:sd, $cbDd, [IntPtr]::Zero)
+                  }
+                  if ($script:sd -ne [IntPtr]::Zero) {
+                    $script:ed2 = [IntPtr]::Zero
+                    $script:btn = [IntPtr]::Zero
+                    $cbEd = [P+EnumProc]{ param($c,$l)
+                      $cn = New-Object System.Text.StringBuilder 128; [void][P]::GetClassName($c, $cn, 128)
+                      $tx = New-Object System.Text.StringBuilder 128; [void][P]::GetWindowText($c, $tx, 128)
+                      $cls = $cn.ToString()
+                      if ($cls -eq 'Edit' -and $script:ed2 -eq [IntPtr]::Zero) { $script:ed2 = $c }
+                      if ($cls -eq 'Button' -and $tx.ToString() -match '(?i)save' -and $script:btn -eq [IntPtr]::Zero) { $script:btn = $c }
+                      return $true }
+                    [void][P]::EnumChildWindows($script:sd, $cbEd, [IntPtr]::Zero)
+                    $ed = $script:ed2
+                    W ('chosen edit=' + $ed + ' save button=' + $script:btn)
+                    if ($ed -ne [IntPtr]::Zero) { [void][P]::SendMessage($ed, 0x000C, [IntPtr]::Zero, (Join-Path $proj 'Worlds\park_copy.lta')) }
+                    Start-Sleep -Milliseconds 900
+                    if ($script:btn -ne [IntPtr]::Zero) { [void][P]::PostMessage($script:btn, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) }
+                    Start-Sleep -Milliseconds 500
+                    [void][P]::PostMessage($script:sd, 0x111, [IntPtr]1, [IntPtr]::Zero)
+                    Start-Sleep -Seconds 8
+                    $script:ov = [IntPtr]::Zero
+                    $cbOv = [P+EnumProc]{ param($h,$l)
+                      $q = 0; [void][P]::GetWindowThreadProcessId($h, [ref]$q)
+                      if ($q -eq $p.Id) {
+                        $cn = New-Object System.Text.StringBuilder 128; [void][P]::GetClassName($h, $cn, 128)
+                        $tx = New-Object System.Text.StringBuilder 256; [void][P]::GetWindowText($h, $tx, 256)
+                        if ($cn.ToString() -eq '#32770' -and $tx.ToString() -like '*Save*') { $script:ov = $h }
+                      }
+                      return $true }
+                    [void][P]::EnumWindows($cbOv, [IntPtr]::Zero)
+                    W ('dialog still open after save=' + $script:ov)
+                    if ($script:ov -ne [IntPtr]::Zero) { [void][P]::PostMessage($script:ov, 0x111, [IntPtr]6, [IntPtr]::Zero); Start-Sleep -Seconds 4 }
+                  }
+                  $h2 = if (Test-Path $origWorld) { (Get-FileHash $origWorld -Algorithm SHA256).Hash } else { 'missing' }
+                  W ('original hash before=' + $h1)
+                  W ('original hash after =' + $h2)
+                  W ('ORIGINAL UNTOUCHED=' + ($h1 -eq $h2))
+                  $cp = Join-Path $proj 'Worlds\park_copy.lta'
+                  W ('saved copy exists=' + (Test-Path $cp) + ' size=' + $(if (Test-Path $cp) { (Get-Item $cp).Length } else { 0 }))
+                  $shotDone = $true
+                }
+              } catch { W ('screenshot error: ' + $_.Exception.Message) }
+            }
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+          }
+          }
+          '```' | Out-File $S -Append -Encoding utf8
+          $png = Join-Path $env:GITHUB_WORKSPACE 'dedit-window.png'
+          if (Test-Path $png) {
+            '## PNG-B64' | Out-File $S -Append -Encoding utf8
+            '```' | Out-File $S -Append -Encoding utf8
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($png))
+            for ($i = 0; $i -lt $b.Length; $i += 1500) { ('B64:' + $i + ':' + $b.Substring($i, [Math]::Min(1500, $b.Length - $i))) | Out-File $S -Append -Encoding utf8 }
+            '```' | Out-File $S -Append -Encoding utf8
+          }
+
+      - name: Publish log
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          if (Test-Path $env:GITHUB_STEP_SUMMARY) {
+            $raw = Get-Content $env:GITHUB_STEP_SUMMARY -Raw
+            ($raw -split "`n" | Where-Object { $_ -notmatch '^B64:' }) -join "`n" | Out-File 'logs/dedit156.txt' -Encoding utf8
+          }
+          if (Test-Path 'deditlog.txt') { Copy-Item 'deditlog.txt' 'logs/dedit156.txt' -Force; Write-Host ('deditlog bytes=' + (Get-Item 'deditlog.txt').Length) }
+          $edf = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Filter 'EntityTutorial.ed' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($edf) { Get-Content $edf.FullName -TotalCount 30 | Out-File 'logs/ed_head.txt' -Encoding utf8; Write-Host ('ed head ' + $edf.Length) }
+          Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'dedit-window-*.png') -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName ('logs/' + $_.Name) -Force; Write-Host ('shot ' + $_.Name + ' ' + $_.Length) }
+          Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'dedit-view-*.png') -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName ('logs/' + $_.Name) -Force; Write-Host ('view ' + $_.Name + ' ' + $_.Length) }
+          foreach ($f in @('C:\ei.txt','C:\hk.txt','C:\rez.txt','C:\crash.txt')) { if (Test-Path $f) { Copy-Item $f ('logs/' + (Split-Path $f -Leaf)) -Force } }
+          git config user.email 'actions@users.noreply.github.com'
+          git config user.name 'github-actions'
+          git add logs
+          git commit -m 'logs: dedit156' --quiet
+          git pull --rebase origin main --quiet
+          git push origin HEAD:main --quiet
+          Write-Host 'published ok'
