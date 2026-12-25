@@ -1,0 +1,1132 @@
+$ErrorActionPreference = 'Stop'
+$env:GITHUB_ENV = Join-Path $env:RUNNER_TEMP 'ghenv.txt'
+Set-Content -Path $env:GITHUB_ENV -Value '' -Encoding utf8
+function Import-GhEnv { if (Test-Path $env:GITHUB_ENV) { Get-Content $env:GITHUB_ENV | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { Set-Item -Path ('env:' + $matches[1]) -Value $matches[2] } } } }
+function Say($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+Say '## build-lobby start'
+
+# ===== Fetch the client source asset
+$ErrorActionPreference = 'Stop'
+try {
+$h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+$rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+$a = $rel.assets | Where-Object { $_.name -like 'clientsrc*.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+if (-not $a) { throw "no clientsrc*.zip asset" }
+Write-Host ("using asset {0} size={1}" -f $a.name, $a.size)
+Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'clientsrc.zip'
+Expand-Archive -Path 'clientsrc.zip' -DestinationPath src -Force
+Write-Host 'CLIENT_SOURCE_READY'
+"OK: Fetch the client source asset" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Fetch the client source asset" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Copy the Record screen into the client tree
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Stop'
+$inv = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+if (-not $inv) { throw 'ScreenInventory.cpp not found in the asset' }
+$sa = $inv.DirectoryName
+Write-Host ("SA_DIR=" + $sa)
+foreach ($pair in @(@('ScreenRecord-v3.cpp','ScreenRecord.cpp'), @('ScreenRecord.h','ScreenRecord.h'))) {
+  if (-not (Test-Path $pair[0])) { throw "missing $($pair[0])" }
+  Copy-Item $pair[0] (Join-Path $sa $pair[1]) -Force
+}
+if (-not (Test-Path (Join-Path $sa 'ScreenRecord.cpp'))) { throw 'ScreenRecord.cpp not copied' }
+Write-Host 'RECORD_SCREEN_COPIED'
+"OK: Copy the Record screen into the client tree" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Copy the Record screen into the client tree" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Register the screen id
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter ScreenEnum.h | Select-Object -First 1)
+if (-not $p) { throw 'ScreenEnum.h not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'ADD_SCREEN\(RECORD') {
+  $anchor = 'ADD_SCREEN(UNASSIGNED,GenericScreen)'
+  $i = $t.IndexOf($anchor)
+  if ($i -lt 0) { throw 'ScreenEnum anchor missing' }
+  $t = $t.Insert($i, "ADD_SCREEN(RECORD, ScreenRecord)`r`n")
+  [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host 'SCREEN_REGISTERED'
+}
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'ADD_SCREEN\(RECORD, ScreenRecord\)') { throw 'record screen not in the enum' }
+Select-String -Path $f -Pattern 'ADD_SCREEN\(RECORD','ADD_SCREEN\(UNASSIGNED' | ForEach-Object { Write-Host $_.Line.Trim() }
+"OK: Register the screen id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Register the screen id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Add the screen command id
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter ScreenCommands.h | Select-Object -First 1)
+if (-not $p) { throw 'ScreenCommands.h not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'CMD_RECORD,') {
+  $m = [regex]::Match($t, '(\r?\n)([ \t]*)CMD_CLAN,')
+  if (-not $m.Success) { throw 'CMD_CLAN entry not found' }
+  $ins = $m.Groups[1].Value + $m.Groups[2].Value + 'CMD_RECORD,' 
+  $t = $t.Insert($m.Index + $m.Length, $ins)
+  [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host 'CMD_RECORD_ADDED'
+}
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'CMD_RECORD,') { throw 'CMD_RECORD missing' }
+Select-String -Path $f -Pattern 'CMD_CLAN,','CMD_RECORD,' | ForEach-Object { Write-Host $_.Line.Trim() }
+"OK: Add the screen command id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Add the screen command id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Add the screen to the screen manager
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter SAScreenMgr.cpp | Select-Object -First 1)
+if (-not $p) { throw 'SAScreenMgr.cpp not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'ScreenRecord\.h') {
+  $anchor = '#include "ScreenShop.h"'
+  $i = $t.IndexOf($anchor)
+  if ($i -lt 0) { throw 'ScreenShop include missing' }
+  $t = $t.Insert($i + $anchor.Length, "`r`n#include `"ScreenRecord.h`"")
+}
+if ($t -notmatch 'SCREEN_ID_RECORD') {
+  $t = [regex]::Replace($t, '(case SCREEN_ID_SHOP\s*:\s*\r?\n\s*pScreen = debug_new\(CScreenShop\);\s*\r?\n\s*break;)', "`$1`r`n`tcase SCREEN_ID_RECORD :`r`n`t`tpScreen = debug_new(CScreenRecord);`r`n`t`tbreak;", 1)
+}
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'SCREEN_ID_RECORD') { throw 'record case not added' }
+Select-String -Path $f -Pattern 'ScreenRecord','SCREEN_ID_RECORD' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+"OK: Add the screen to the screen manager" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Add the screen to the screen manager" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Add the Record button to the main screen
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Stop'
+
+# --- header member
+$ph = (Get-ChildItem src -Recurse -Filter ScreenMain.h | Select-Object -First 1)
+if (-not $ph) { throw 'ScreenMain.h not found' }
+$fh = $ph.FullName
+$th = [System.IO.File]::ReadAllText($fh)
+if ($th -notmatch 'm_pBtnRecord') {
+  $m = [regex]::Match($th, '([ \t]*)CLTGUIButton\*[ \t]*m_pBtnClan\s*;')
+  if (-not $m.Success) { throw 'm_pBtnClan member not found' }
+  $line = $m.Groups[1].Value + 'CLTGUIButton*' + "`t" + 'm_pBtnRecord;'
+  $th = $th.Insert($m.Index + $m.Length, "`r`n" + $line)
+  [System.IO.File]::WriteAllText($fh, $th, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host 'HEADER_MEMBER_ADDED'
+}
+
+# --- build + command handler
+$p = (Get-ChildItem src -Recurse -Filter ScreenMain.cpp | Select-Object -First 1)
+if (-not $p) { throw 'ScreenMain.cpp not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+
+if ($t -notmatch 'TBtnRecordRt') {
+  $m = [regex]::Match($t, 'm_pBtnClan\s*=\s*AddButton\([^;]*;')
+  if (-not $m.Success) { throw 'm_pBtnClan AddButton block not found' }
+  $block = "`r`n`tm_pBtnRecord`t`t`t= AddButton(CMD_RECORD, `"TBtnRecordRt`",`r`n`t`t`t`t`t`t`t`t`t`"TBtnRecordN`", `"TBtnRecordH`",`r`n`t`t`t`t`t`t`t`t`t`"TBtnRecordD`", `"TBtnRecordC`", LTTRUE );"
+  $t = $t.Insert($m.Index + $m.Length, $block)
+  Write-Host 'BUTTON_ADDED'
+}
+
+if ($t -notmatch 'case CMD_RECORD') {
+  $m = [regex]::Match($t, 'case CMD_CLAN\s*:')
+  if (-not $m.Success) { throw 'CMD_CLAN case not found' }
+  $block = "`tcase CMD_RECORD:`r`n`t`t{`r`n`t`t`tg_pInterfaceMgr->SwitchToScreen( SCREEN_ID_RECORD );`r`n`t`t}`r`n`t`tbreak;`r`n`r`n`t"
+  $t = $t.Insert($m.Index, $block)
+  Write-Host 'COMMAND_ADDED'
+}
+
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+$t = [System.IO.File]::ReadAllText($f)
+foreach ($need in @('TBtnRecordRt','case CMD_RECORD','SCREEN_ID_RECORD')) {
+  if ($t -notmatch [regex]::Escape($need)) { throw "ScreenMain.cpp missing $need" }
+}
+Select-String -Path $f -Pattern 'TBtnRecordRt','case CMD_RECORD','SCREEN_ID_RECORD' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+"OK: Add the Record button to the main screen" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Add the Record button to the main screen" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Add the layout section and the main menu button rect
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter LAYOUT.TXT | Select-Object -First 1)
+if (-not $p) {
+  $dstDir = Join-Path 'src' 'Game\SA_SCRIPTS'
+  New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+  if (-not (Test-Path 'LAYOUT-2009.TXT')) { throw 'LAYOUT-2009.TXT missing from the repo' }
+  Copy-Item 'LAYOUT-2009.TXT' (Join-Path $dstDir 'LAYOUT.TXT') -Force
+  $p = Get-Item (Join-Path $dstDir 'LAYOUT.TXT')
+  "created LAYOUT.TXT at $($p.FullName)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+}
+$f = $p.FullName
+Write-Host ('LAYOUT=' + $f)
+$t = [System.IO.File]::ReadAllText($f)
+
+if ($t -notmatch '\[ScreenRecord\]') {
+  $sec = [System.IO.File]::ReadAllText('LAYOUT-ScreenRecord-section.txt')
+  $t = $t.TrimEnd() + "`r`n`r`n" + $sec + "`r`n"
+  Write-Host 'RECORD_SECTION_APPENDED'
+}
+
+if ($t -notmatch 'TBtnRecordRt') {
+  $i = $t.IndexOf('[ScreenMain]')
+  if ($i -lt 0) { throw '[ScreenMain] not found' }
+  $j = $t.IndexOf('TBtnExitRt', $i)
+  if ($j -lt 0) { throw 'TBtnExitRt not found inside [ScreenMain]' }
+  $block = "// Record`r`nTBtnRecordRt`t`t= (99,186,194,218)`r`nTBtnRecordN`t`t= `"sa_interface\menu\Textures\Record\TBtnRecordN.dtx`"`r`nTBtnRecordH`t`t= `"sa_interface\menu\Textures\Record\TBtnRecordH.dtx`"`r`nTBtnRecordD`t`t= `"sa_interface\menu\Textures\Record\TBtnRecordD.dtx`"`r`nTBtnRecordC`t`t= `"sa_interface\menu\Textures\Record\TBtnRecordC.dtx`"`r`n`r`n"
+  $t = $t.Insert($j, $block)
+  Write-Host 'MAIN_BUTTON_ADDED'
+}
+
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+$t = [System.IO.File]::ReadAllText($f)
+foreach ($need in @('[ScreenRecord]','TBtnRecordRt','LTabRecordRt','StepMedal0Rt','AchieveBarRt')) {
+  if ($t -notmatch [regex]::Escape($need)) { throw "LAYOUT.TXT missing $need" }
+}
+Select-String -Path $f -Pattern '\[ScreenRecord\]','TBtnRecordRt' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+"OK: Add the layout section and the main menu button rect" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Add the layout section and the main menu button rect" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Apply the revo ScreenMain section
+$ErrorActionPreference = 'Stop'
+try {
+$sum = $env:GITHUB_STEP_SUMMARY
+$p = (Get-ChildItem src -Recurse -Filter LAYOUT.TXT | Select-Object -First 1)
+if (-not $p) { throw 'LAYOUT.TXT still missing' }
+if (-not (Test-Path 'ScreenMain-revo.txt')) { throw 'ScreenMain-revo.txt missing from the repo' }
+python apply_layout.py $p.FullName ScreenMain ScreenMain-revo.txt 2>&1 | Tee-Object -FilePath $sum -Append
+if ($LASTEXITCODE -ne 0) { throw "apply_layout failed rc=$LASTEXITCODE" }
+"OK: Apply the revo ScreenMain section" | Out-File -FilePath $sum -Append -Encoding utf8
+} catch {
+"FAILED: Apply the revo ScreenMain section" | Out-File -FilePath $sum -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $sum -Append -Encoding utf8
+exit 1
+}
+
+# ===== Unpack the lobby textures
+$ErrorActionPreference = 'Stop'
+try {
+$sum = $env:GITHUB_STEP_SUMMARY
+if (-not (Test-Path 'lobby-assets.zip')) { throw 'lobby-assets.zip missing from the repo' }
+$game = Join-Path 'src' 'Game'
+Expand-Archive -Path 'lobby-assets.zip' -DestinationPath $game -Force
+$n = (Get-ChildItem $game -Recurse -Filter *.dtx | Measure-Object).Count
+"dtx files in the tree: $n" | Out-File -FilePath $sum -Append -Encoding utf8
+$f = Join-Path $game 'sa_interface\menu\Textures\main\Backframe0.dtx'
+"Backframe0 present: $(Test-Path $f)" | Out-File -FilePath $sum -Append -Encoding utf8
+"OK: Unpack the lobby textures" | Out-File -FilePath $sum -Append -Encoding utf8
+} catch {
+"FAILED: Unpack the lobby textures" | Out-File -FilePath $sum -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $sum -Append -Encoding utf8
+exit 1
+}
+
+# ===== Unpack the cloud texture
+try {
+  $sum = $env:GITHUB_STEP_SUMMARY
+  if (-not (Test-Path 'cloud-assets.zip')) { throw 'cloud-assets.zip missing from the repo' }
+  $game = Join-Path 'src' 'Game'
+  Expand-Archive -Path 'cloud-assets.zip' -DestinationPath $game -Force
+  $f = Join-Path $game 'SA_INTERFACE\MENU\TEXTURES\COMMON\BackFrameCloud.dtx'
+  if (-not (Test-Path $f)) { throw 'BackFrameCloud.dtx did not land in the tree' }
+  Say ('cloud texture: ' + $f + ' ' + (Get-Item $f).Length + ' bytes')
+  Say 'OK: Unpack the cloud texture'
+} catch {
+  Say 'FAILED: Unpack the cloud texture'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== Unpack the music
+try {
+  if (-not (Test-Path 'music-assets.zip')) { throw 'music-assets.zip missing from the repo' }
+  $game = Join-Path 'src' 'Game'
+  Expand-Archive -Path 'music-assets.zip' -DestinationPath $game -Force
+  $m = Get-ChildItem $game -Recurse -Filter 'BG_LOBBY.WAV' -ErrorAction SilentlyContinue
+  foreach ($f in $m) { Say ('music: ' + $f.FullName + ' ' + $f.Length) }
+  if (-not $m) { throw 'BG_LOBBY.WAV did not land in the tree' }
+  Say 'OK: Unpack the music'
+} catch {
+  Say 'FAILED: Unpack the music'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== Unpack the screen textures
+try {
+  if (-not (Test-Path 'screens-assets.zip')) { throw 'screens-assets.zip missing from the repo' }
+  Expand-Archive -Path 'screens-assets.zip' -DestinationPath (Join-Path 'src' 'Game') -Force
+  $n = (Get-ChildItem (Join-Path 'src' 'Game') -Recurse -Filter '*.dtx' | Measure-Object).Count
+  Say ('dtx files in the tree after the screens pack: ' + $n)
+  foreach ($need in @('INITLOADING8_0.dtx','loginn.dtx','BTNSERVERC.DTX')) {
+    $hit = Get-ChildItem (Join-Path 'src' 'Game') -Recurse -Filter $need -ErrorAction SilentlyContinue | Select-Object -First 1
+    Say ('pack file ' + $need + ' : ' + [bool]$hit)
+  }
+  Say 'OK: Unpack the screen textures'
+} catch {
+  Say 'FAILED: Unpack the screen textures'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== Apply the revo ScreenShop section
+try {
+  $lay = (Get-ChildItem src -Recurse -Filter 'LAYOUT.TXT' | Select-Object -First 1).FullName
+  if (-not (Test-Path 'ScreenShop-revo.txt')) { throw 'ScreenShop-revo.txt missing from the repo' }
+  $t = [System.IO.File]::ReadAllText($lay)
+  if ($t -notmatch '\[ScreenShop\]') {
+    $sec = [System.IO.File]::ReadAllText('ScreenShop-revo.txt')
+    $t = $t.TrimEnd() + "`r`n`r`n" + $sec + "`r`n"
+    [System.IO.File]::WriteAllText($lay, $t, (New-Object System.Text.UTF8Encoding($false)))
+    Say 'ScreenShop section was missing, appended it'
+  } else {
+    python apply_layout.py $lay ScreenShop ScreenShop-revo.txt 2>&1 | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+    if ($LASTEXITCODE -ne 0) { throw ('apply_layout ScreenShop failed rc=' + $LASTEXITCODE) }
+    Say 'ScreenShop section replaced'
+  }
+  $chk = [System.IO.File]::ReadAllText($lay)
+  if ($chk -notmatch '\[ScreenShop\]') { throw 'ScreenShop still missing after the step' }
+  Say 'OK: Apply the revo ScreenShop section'
+} catch {
+  Say 'FAILED: Apply the revo ScreenShop section'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== Unpack the shop textures
+try {
+  if (-not (Test-Path 'shop-assets.zip')) { throw 'shop-assets.zip missing from the repo' }
+  $game = Join-Path 'src' 'Game'
+  Expand-Archive -Path 'shop-assets.zip' -DestinationPath $game -Force
+  $n = (Get-ChildItem $game -Recurse -Filter '*.dtx' | Measure-Object).Count
+  Say ('dtx files in the tree after shop: ' + $n)
+  if ($n -lt 240) { throw ('too few dtx after shop: ' + $n) }
+  Say 'OK: Unpack the shop textures'
+} catch {
+  Say 'FAILED: Unpack the shop textures'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== Append the revo screen sections
+try {
+  $lay = (Get-ChildItem src -Recurse -Filter 'LAYOUT.TXT' | Select-Object -First 1).FullName
+  if (-not (Test-Path 'screens-revo.txt')) { throw 'screens-revo.txt missing from the repo' }
+  $cur = [System.IO.File]::ReadAllText($lay)
+  $txt = [System.IO.File]::ReadAllText('screens-revo.txt')
+  $blocks = [regex]::Split($txt, '(?m)(?=\[)') | Where-Object { $_.Trim() -ne '' }
+  $added = @()
+  foreach ($b in $blocks) {
+    $m = [regex]::Match($b, '^\[([^\]]+)\]')
+    if (-not $m.Success) { continue }
+    $name = $m.Groups[1].Value
+    if ($cur -match ('\[' + [regex]::Escape($name) + '\]')) { Say ('section already present: ' + $name); continue }
+    $cur = $cur.TrimEnd() + "`r`n`r`n" + $b.Trim() + "`r`n"
+    $added += $name
+  }
+  [System.IO.File]::WriteAllText($lay, $cur, (New-Object System.Text.UTF8Encoding($false)))
+  Say ('sections appended: ' + ($added -join ', '))
+  $chk = [System.IO.File]::ReadAllText($lay)
+  foreach ($n in @('ScreenLogin','ScreenClan','ScreenChannel','ScreenResult','ScreenOptions','ScreenInventory','ScreenCharacter')) {
+    Say ('layout has [' + $n + '] : ' + $chk.Contains('[' + $n + ']'))
+  }
+  Say ('layout size now: ' + (Get-Item $lay).Length)
+  Say 'OK: Append the revo screen sections'
+} catch {
+  Say 'FAILED: Append the revo screen sections'
+  Say ('error: ' + $_.Exception.Message)
+  Say ('line: ' + $_.InvocationInfo.ScriptLineNumber)
+  exit 1
+}
+
+# ===== Screen coverage report
+try {
+  $game = Join-Path 'src' 'Game'
+  Say '## screen coverage'
+  python screen_coverage.py $game screens-revo.txt 2>&1 | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+  Say 'OK: Screen coverage report'
+} catch {
+  Say ('coverage report failed: ' + $_.Exception.Message)
+}
+
+# ===== Screen music files
+try {
+  if (Test-Path 'music2-assets.zip') {
+    Expand-Archive -Path 'music2-assets.zip' -DestinationPath (Join-Path 'src' 'Game') -Force
+    $f = Join-Path (Join-Path (Join-Path 'src' 'Game') 'SA_INTERFACE2\SND\BG') 'BG_LOBBY.WAV'
+    if (-not (Test-Path $f)) { throw 'BG_LOBBY.WAV did not land at SA_INTERFACE2\SND\BG' }
+    Say ('music: ' + $f + ' ' + (Get-Item $f).Length)
+    Say 'OK: Screen music files'
+  } else { Say 'music2-assets.zip not in the repo, skipped' }
+} catch {
+  Say 'FAILED: Screen music files'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== Apply the cleaned lobby backframe
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Continue'
+$sum = $env:GITHUB_STEP_SUMMARY
+"## lobby backframe" | Out-File -FilePath $sum -Append -Encoding utf8
+"zip present: $(Test-Path 'lobby-norevo.zip')" | Out-File -FilePath $sum -Append -Encoding utf8
+Get-ChildItem -Filter 'lobby-norevo.zip' | ForEach-Object { "zip size: $($_.Length)" | Out-File -FilePath $sum -Append -Encoding utf8 }
+Get-ChildItem src -Directory | ForEach-Object { "src dir: $($_.Name)" } | Out-File -FilePath $sum -Append -Encoding utf8
+$game = Join-Path 'src' 'Game'
+"game path: $game exists=$(Test-Path $game)" | Out-File -FilePath $sum -Append -Encoding utf8
+try {
+  if (-not (Test-Path $game)) { New-Item -ItemType Directory -Force -Path $game | Out-Null }
+  Expand-Archive -Path 'lobby-norevo.zip' -DestinationPath $game -Force -ErrorAction Stop
+  "expand: ok" | Out-File -FilePath $sum -Append -Encoding utf8
+}
+catch {
+  "expand failed: $($_.Exception.Message)" | Out-File -FilePath $sum -Append -Encoding utf8
+}
+Get-ChildItem $game -Recurse -Filter 'Backframe3.dtx' -ErrorAction SilentlyContinue | ForEach-Object {
+  "found: $($_.FullName) $($_.Length)" | Out-File -FilePath $sum -Append -Encoding utf8
+}
+Write-Host 'LOBBY_STEP_DONE'
+"OK: Apply the cleaned lobby backframe" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Apply the cleaned lobby backframe" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Convert the Record textures to DTX
+$ErrorActionPreference = 'Stop'
+try {
+$sum = $env:GITHUB_STEP_SUMMARY
+"python: $((& python -V 2>&1) -join ' ')" | Out-File -FilePath $sum -Append -Encoding utf8
+"pwd: $(Get-Location)" | Out-File -FilePath $sum -Append -Encoding utf8
+"zip: $(Test-Path 'record-assets.zip')" | Out-File -FilePath $sum -Append -Encoding utf8
+$ErrorActionPreference = 'Stop'
+python --version
+if ($LASTEXITCODE -ne 0) { throw 'python is not on the runner PATH' }
+$ErrorActionPreference = 'Continue'
+python -m pip install --quiet --disable-pip-version-check pillow
+$pipRc = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+Write-Host ("PIP_RC=" + $pipRc)
+"PIP_RC=$pipRc" | Out-File -FilePath $sum -Append -Encoding utf8
+"PIL: $((& python -c 'import PIL;print(PIL.__version__)' 2>&1) -join ' ')" | Out-File -FilePath $sum -Append -Encoding utf8
+if ($pipRc -ne 0) { throw ("pillow install failed rc=" + $pipRc) }
+if (-not (Test-Path 'record-assets.zip')) { throw 'record-assets.zip missing from the repo' }
+Expand-Archive -Path 'record-assets.zip' -DestinationPath recassets -Force
+$png = Get-ChildItem recassets -Recurse -Filter *.png
+Write-Host ('PNG_COUNT=' + $png.Count)
+$game = Join-Path 'src' 'Game'
+if (-not (Test-Path $game)) {
+  $sa = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+  $game = Split-Path (Split-Path $sa.DirectoryName -Parent) -Parent
+}
+$outDir = Join-Path $game 'sa_interface\menu\Textures\Record'
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+Write-Host ('DTX_OUT=' + $outDir)
+$n = 0
+foreach ($p in $png) {
+  $dst = Join-Path $outDir ($p.BaseName + '.dtx')
+  python png2dtx.py $p.FullName $dst
+  if ($LASTEXITCODE -ne 0) { throw ("png2dtx failed on " + $p.Name) }
+  $n++
+}
+Write-Host ('DTX_CONVERTED=' + $n)
+$made = Get-ChildItem $outDir -Filter *.dtx
+Write-Host ('DTX_FILES=' + $made.Count)
+if ($made.Count -lt 90) { throw 'too few dtx files' }
+Get-ChildItem $outDir -Filter *.dtx | Select-Object -First 5 | ForEach-Object { Write-Host ('  ' + $_.Name + ' ' + $_.Length) }
+"OK: Convert the Record textures to DTX" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Convert the Record textures to DTX" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== Find the project that compiles ScreenInventory.cpp
+$ErrorActionPreference = 'Stop'
+try {
+$hit = $null
+foreach ($p in (Get-ChildItem src -Recurse -Filter *.vcxproj)) {
+  $x = [xml](Get-Content $p.FullName)
+  foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+}
+if (-not $hit) { throw 'no vcxproj compiles ScreenInventory.cpp' }
+Write-Host ('PROJECT=' + $hit)
+"PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+"OK: Find the project that compiles ScreenInventory.cpp" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Find the project that compiles ScreenInventory.cpp" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+Import-GhEnv
+Write-Host ('PROJ=' + $env:PROJ + ' DX8_INC=' + $env:DX8_INC + ' DX8_LIB=' + $env:DX8_LIB)
+
+# ===== Add ScreenRecord.cpp to the client shell project
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Stop'
+$f = $env:PROJ
+if (-not $f) { throw 'PROJ is not set' }
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -match 'ScreenRecord\.cpp') { Write-Host 'PROJECT_ALREADY_HAS_IT' }
+else {
+  $m = [regex]::Match($t, '([ \t]*)<ClCompile Include="([^"]*)ScreenInventory\.cpp"\s*/>')
+  if (-not $m.Success) { throw 'ScreenInventory ClCompile entry not found' }
+  $indent = $m.Groups[1].Value
+  $prefix = $m.Groups[2].Value
+  $line = $indent + '<ClCompile Include="' + $prefix + 'ScreenRecord.cpp" />'
+  $t = $t.Insert($m.Index + $m.Length, "`r`n" + $line)
+  [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host 'PROJECT_UPDATED'
+}
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'ScreenRecord\.cpp') { throw 'ScreenRecord.cpp is not in the project' }
+"OK: Add ScreenRecord.cpp to the client shell project" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Add ScreenRecord.cpp to the client shell project" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+
+# ===== LOGIN: copy the login screen into the client tree
+try {
+  $inv = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+  if (-not $inv) { throw 'ScreenInventory.cpp not found' }
+  $sa = $inv.DirectoryName
+  foreach ($f in @('ScreenLogin.h','ScreenLogin.cpp')) {
+    if (-not (Test-Path $f)) { throw ('missing ' + $f + ' in the repo') }
+    Copy-Item $f (Join-Path $sa $f) -Force
+    if (-not (Test-Path (Join-Path $sa $f))) { throw ('copy failed for ' + $f) }
+  }
+  Say ('login screen copied to ' + $sa)
+  Say 'OK: LOGIN copy'
+} catch {
+  Say 'FAILED: LOGIN copy'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== LOGIN: register the screen id
+try {
+  $p = (Get-ChildItem src -Recurse -Filter ScreenEnum.h | Select-Object -First 1)
+  if (-not $p) { throw 'ScreenEnum.h not found' }
+  $t = [System.IO.File]::ReadAllText($p.FullName)
+  if ($t -notmatch 'ADD_SCREEN\(LOGIN') {
+    $anchor = 'ADD_SCREEN(UNASSIGNED,GenericScreen)'
+    $i = $t.IndexOf($anchor)
+    if ($i -lt 0) { throw 'ScreenEnum anchor missing' }
+    $t = $t.Insert($i, "ADD_SCREEN(LOGIN, ScreenLogin)`r`n")
+    [System.IO.File]::WriteAllText($p.FullName, $t, (New-Object System.Text.UTF8Encoding($false)))
+  }
+  $t = [System.IO.File]::ReadAllText($p.FullName)
+  if ($t -notmatch 'ADD_SCREEN\(LOGIN, ScreenLogin\)') { throw 'login not in the enum' }
+  Say 'OK: LOGIN register id'
+} catch {
+  Say 'FAILED: LOGIN register id'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== LOGIN: add it to the screen manager
+try {
+  $p = (Get-ChildItem src -Recurse -Filter SAScreenMgr.cpp | Select-Object -First 1)
+  if (-not $p) { throw 'SAScreenMgr.cpp not found' }
+  $t = [System.IO.File]::ReadAllText($p.FullName)
+  if ($t -notmatch 'ScreenLogin\.h') {
+    $anchor = '#include "ScreenShop.h"'
+    $i = $t.IndexOf($anchor)
+    if ($i -lt 0) { throw 'ScreenShop include missing' }
+    $t = $t.Insert($i + $anchor.Length, "`r`n#include `"ScreenLogin.h`"")
+  }
+  if ($t -notmatch 'SCREEN_ID_LOGIN') {
+    $t = [regex]::Replace($t, '(case SCREEN_ID_SHOP\s*:\s*\r?\n\s*pScreen = debug_new\(CScreenShop\);\s*\r?\n\s*break;)', "`$1`r`n`tcase SCREEN_ID_LOGIN :`r`n`t`tpScreen = debug_new(CScreenLogin);`r`n`t`tbreak;", 1)
+  }
+  [System.IO.File]::WriteAllText($p.FullName, $t, (New-Object System.Text.UTF8Encoding($false)))
+  $t = [System.IO.File]::ReadAllText($p.FullName)
+  if ($t -notmatch 'SCREEN_ID_LOGIN') { throw 'login case not added' }
+  Say 'OK: LOGIN screen manager'
+} catch {
+  Say 'FAILED: LOGIN screen manager'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== LOGIN: make it the first screen
+try {
+  $p = (Get-ChildItem src -Recurse -Filter InterfaceMgr.cpp | Select-Object -First 1)
+  if (-not $p) { throw 'InterfaceMgr.cpp not found' }
+  $t = [System.IO.File]::ReadAllText($p.FullName)
+  $pat = '(SCREEN_ID_NONE\)[\s\S]{0,80}?)SwitchToScreen\(SCREEN_ID_MAIN\);'
+  if ($t -notmatch $pat) { throw 'UpdateScreenState first-screen block not found' }
+  $t2 = [regex]::Replace($t, $pat, '$1SwitchToScreen(SCREEN_ID_LOGIN);', 1)
+  [System.IO.File]::WriteAllText($p.FullName, $t2, (New-Object System.Text.UTF8Encoding($false)))
+  $chk = [System.IO.File]::ReadAllText($p.FullName)
+  if ($chk -notmatch 'SwitchToScreen\(SCREEN_ID_LOGIN\);') { throw 'first screen patch did not apply' }
+  Say 'first screen is now SCREEN_ID_LOGIN'
+  Say 'OK: LOGIN first screen'
+} catch {
+  Say 'FAILED: LOGIN first screen'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== LOGIN: add the source to the project
+try {
+  $f = $env:PROJ
+  if (-not $f) { throw 'PROJ is not set' }
+  $t = [System.IO.File]::ReadAllText($f)
+  if ($t -match 'ScreenLogin\.cpp') { Say 'project already has ScreenLogin.cpp' }
+  else {
+    $m = [regex]::Match($t, '([ \t]*)<ClCompile Include="([^"]*)ScreenInventory\.cpp"\s*/>')
+    if (-not $m.Success) { throw 'ScreenInventory ClCompile entry not found' }
+    $line = $m.Groups[1].Value + '<ClCompile Include="' + $m.Groups[2].Value + 'ScreenLogin.cpp" />'
+    $t = $t.Insert($m.Index + $m.Length, "`r`n" + $line)
+    [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+  }
+  $t = [System.IO.File]::ReadAllText($f)
+  if ($t -notmatch 'ScreenLogin\.cpp') { throw 'ScreenLogin.cpp is not in the project' }
+  Say 'OK: LOGIN project entry'
+} catch {
+  Say 'FAILED: LOGIN project entry'
+  Say ('error: ' + $_.Exception.Message)
+  exit 1
+}
+
+# ===== CLAN: Copy the clan screen into the client tree
+$ErrorActionPreference = 'Stop'
+$inv = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+if (-not $inv) { throw 'ScreenInventory.cpp not found in the asset' }
+$sa = $inv.DirectoryName
+Write-Host ("SA_DIR=" + $sa)
+foreach ($pair in @(@('ScreenClan314.h','ScreenClan.h'), @('ScreenClan314.cpp','ScreenClan.cpp'))) {
+$src = Join-Path 'clan-src' $pair[0]
+if (-not (Test-Path $src)) { throw "missing $src" }
+Copy-Item $src (Join-Path $sa $pair[1]) -Force
+}
+$item = Get-ChildItem src -Recurse -Filter Item.h | Where-Object { $_.FullName -match 'Lib_Packet' } | Select-Object -First 1
+if (-not $item) { throw 'Lib_Packet Service Item.h not found' }
+Copy-Item 'clan-src\Clan.h' (Join-Path $item.DirectoryName 'Clan.h') -Force
+if (-not (Test-Path (Join-Path $item.DirectoryName 'Clan.h'))) { throw 'clan packet header not copied' }
+Write-Host 'CLAN_PACKETS_COPIED'
+if (-not (Test-Path (Join-Path $sa 'ScreenClan.cpp'))) { throw 'copy failed' }
+Write-Host 'CLAN_SCREEN_COPIED'
+
+# ===== CLAN: Register the screen id
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter ScreenEnum.h | Select-Object -First 1)
+if (-not $p) { throw 'ScreenEnum.h not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'ADD_SCREEN\(CLAN') {
+$anchor = 'ADD_SCREEN(UNASSIGNED,GenericScreen)'
+$i = $t.IndexOf($anchor)
+if ($i -lt 0) { throw 'ScreenEnum anchor missing' }
+$t = $t.Insert($i, "ADD_SCREEN(CLAN, ScreenClan)`r`n")
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'SCREEN_REGISTERED'
+}
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'ADD_SCREEN\(CLAN, ScreenClan\)') { throw 'clan screen not in the enum' }
+Select-String -Path $f -Pattern 'ADD_SCREEN\(CLAN','ADD_SCREEN\(UNASSIGNED' | ForEach-Object { Write-Host $_.Line.Trim() }
+
+# ===== CLAN: Add the screen to the screen manager
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter SAScreenMgr.cpp | Select-Object -First 1)
+if (-not $p) { throw 'SAScreenMgr.cpp not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'ScreenClan\.h') {
+$anchor = '#include "ScreenShop.h"'
+$i = $t.IndexOf($anchor)
+if ($i -lt 0) { throw 'ScreenShop include missing' }
+$t = $t.Insert($i + $anchor.Length, "`r`n#include `"ScreenClan.h`"")
+}
+if ($t -notmatch 'SCREEN_ID_CLAN') {
+$t = [regex]::Replace($t, '(case SCREEN_ID_SHOP\s*:\s*\r?\n\s*pScreen = debug_new\(CScreenShop\);\s*\r?\n\s*break;)', "`$1`r`n`tcase SCREEN_ID_CLAN :`r`n`t`tpScreen = debug_new(CScreenClan);`r`n`t`tbreak;", 1)
+}
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'SCREEN_ID_CLAN') { throw 'clan case not added' }
+Select-String -Path $f -Pattern 'ScreenClan','SCREEN_ID_CLAN' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+
+# ===== CLAN: Open the clan screen from the main screen
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter ScreenMain.cpp | Select-Object -First 1)
+if (-not $p) { throw 'ScreenMain.cpp not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+$shown = 'm_pBtnClan->Show(LTFALSE);'
+if ($t.Contains($shown)) { $t = $t.Replace($shown, 'm_pBtnClan->Show(LTTRUE);') }
+$box = 'g_pInterfaceMgr->ShowMessageBox( SA_TEXT_WILL_SERVICE, LTMB_OK, LTNULL, LTNULL );'
+if ($t.Contains($box)) { $t = $t.Replace($box, 'g_pInterfaceMgr->SwitchToScreen( SCREEN_ID_CLAN );') }
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -match [regex]::Escape($shown)) { throw 'clan button is still hidden' }
+if ($t -match [regex]::Escape($box)) { throw 'CMD_CLAN still shows the service box' }
+if ($t -notmatch 'SwitchToScreen\( SCREEN_ID_CLAN \)') { throw 'CMD_CLAN does not open the clan screen' }
+Select-String -Path $f -Pattern 'm_pBtnClan->Show','SCREEN_ID_CLAN' | ForEach-Object { Write-Host ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+
+# ===== CLAN: Wire the clan packets into the network layer
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter Network.h | Select-Object -First 1)
+if (-not $p) { throw 'Network.h not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'Service/Clan\.h') {
+$a = '#include "../Lib_Packet/Service/Item.h"'
+if (-not $t.Contains($a)) { throw 'Item.h include anchor missing' }
+$t = $t.Replace($a, $a + "`r`n#include `"../Lib_Packet/Service/Clan.h`"")
+}
+if ($t -notmatch 'CQ_ClanInfo') {
+$a = '__P_I::CN_EnterShop			CS_EnterShop;'
+if (-not $t.Contains($a)) { throw 'packet member anchor missing' }
+$add = $a + "`r`n`t::Packet::Service::Clan::CQ_Info			CQ_ClanInfo;`r`n`t::Packet::Service::Clan::CQ_MemberList	CQ_ClanMembers;"
+$t = $t.Replace($a, $add)
+}
+if ($t -notmatch 'CS_ClanInfo') {
+$a = 'void			CS_EnterShop();'
+if (-not $t.Contains($a)) { throw 'method anchor missing' }
+$add = $a + "`r`n`tvoid			CS_ClanInfo();`r`n`tvoid			CS_ClanMembers();`r`n`tvoid			SC_ClanResult( CPacket* pPacket );`r`n`tvoid			SC_ClanInfo( CPacket* pPacket );`r`n`tvoid			SC_ClanMembers( CPacket* pPacket );"
+$t = $t.Replace($a, $add)
+}
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+$t = [System.IO.File]::ReadAllText($f)
+foreach ($need in @('Service/Clan.h','CQ_ClanInfo','CS_ClanInfo','SC_ClanMembers')) {
+if ($t -notmatch [regex]::Escape($need)) { throw "Network.h missing $need" }
+}
+Write-Host 'NETWORK_H_WIRED'
+
+# ===== CLAN: Wire the clan packets into Network.cpp
+$ErrorActionPreference = 'Stop'
+$p = (Get-ChildItem src -Recurse -Filter Network.cpp | Select-Object -First 1)
+if (-not $p) { throw 'Network.cpp not found' }
+$f = $p.FullName
+$t = [System.IO.File]::ReadAllText($f)
+$N = '::Packet::Service::Clan'
+
+if ($t -notmatch 'SC_ClanInfo') {
+$a = 'void CNetwork::SC_ShopItemList( CPacket* pPacket )'
+if (-not $t.Contains($a)) { throw 'handler anchor missing' }
+$h = @(
+  'extern void ClanClientOnInfo( const char * i_pTable );',
+  'extern void ClanClientOnMembers( const char * i_pTable );',
+  'extern void ClanClientOnResult( unsigned char i_byResult );',
+  '',
+  'void CNetwork::SC_ClanResult( CPacket* pPacket )',
+  '{',
+  "	$N::SN_Result* p = static_cast< $N::SN_Result* >( pPacket );",
+  '	ClanClientOnResult( p->m_byResult );',
+  '}',
+  '',
+  'void CNetwork::SC_ClanInfo( CPacket* pPacket )',
+  '{',
+  "	$N::SN_Info* p = static_cast< $N::SN_Info* >( pPacket );",
+  '	ClanClientOnInfo( p->m_strTable );',
+  '}',
+  '',
+  'void CNetwork::SC_ClanMembers( CPacket* pPacket )',
+  '{',
+  "	$N::SN_MemberList* p = static_cast< $N::SN_MemberList* >( pPacket );",
+  '	ClanClientOnMembers( p->m_strTable );',
+  '}',
+  '',
+  'void CNetwork::CS_ClanInfo()',
+  '{',
+  '	SendPacket( &m_Packets.CQ_ClanInfo );',
+  '}',
+  '',
+  'void CNetwork::CS_ClanMembers()',
+  '{',
+  '	SendPacket( &m_Packets.CQ_ClanMembers );',
+  '}',
+  '',
+  ''
+) -join "`r`n"
+$t = $t.Replace($a, $h + $a)
+}
+
+if ($t -notmatch 'SC_ClanMembers\( pPacket \)') {
+$a = '	case __P_I::SN_Shop::s_nCode:'
+if (-not $t.Contains($a)) { throw 'switch anchor missing' }
+$c = @(
+  "	case $N::SN_Result::s_nCode:",
+  '		SC_ClanResult( pPacket );',
+  '		break;',
+  '',
+  "	case $N::SN_Info::s_nCode:",
+  '		SC_ClanInfo( pPacket );',
+  '		break;',
+  '',
+  "	case $N::SN_MemberList::s_nCode:",
+  '		SC_ClanMembers( pPacket );',
+  '		break;',
+  '',
+  ''
+) -join "`r`n"
+$t = $t.Replace($a, $c + $a)
+}
+
+if ($t -notmatch 'CQ_ClanInfo.SetCommand') {
+$a = '	m_Packets.CS_EnterShop.SetCommand( m_Packets.CS_EnterShop.s_nCode );'
+if (-not $t.Contains($a)) { throw 'packet init anchor missing' }
+$i = $a + "`r`n	m_Packets.CQ_ClanInfo.SetCommand( m_Packets.CQ_ClanInfo.s_nCode );`r`n	m_Packets.CQ_ClanInfo.SetLength( sizeof(m_Packets.CQ_ClanInfo) );`r`n	m_Packets.CQ_ClanMembers.SetCommand( m_Packets.CQ_ClanMembers.s_nCode );`r`n	m_Packets.CQ_ClanMembers.SetLength( sizeof(m_Packets.CQ_ClanMembers) );"
+$t = $t.Replace($a, $i)
+}
+
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+$t = [System.IO.File]::ReadAllText($f)
+foreach ($need in @('SC_ClanResult','SC_ClanInfo','SC_ClanMembers','CS_ClanInfo','CQ_ClanInfo.SetCommand')) {
+if ($t -notmatch [regex]::Escape($need)) { throw "Network.cpp missing $need" }
+}
+Write-Host 'NETWORK_CPP_WIRED'
+
+# ===== CLAN: Add ScreenClan.cpp to the project that builds the client shell
+$ErrorActionPreference = 'Stop'
+$f = $env:PROJ
+if (-not $f) { throw 'PROJ is not set' }
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -match 'ScreenClan\.cpp') { Write-Host 'PROJECT_ALREADY_HAS_IT' }
+else {
+$m = [regex]::Match($t, '([ \t]*)<ClCompile Include="([^"]*)ScreenInventory\.cpp"\s*/>')
+if (-not $m.Success) { throw 'ScreenInventory ClCompile entry not found' }
+$indent = $m.Groups[1].Value
+$prefix = $m.Groups[2].Value
+$line = $indent + '<ClCompile Include="' + $prefix + 'ScreenClan.cpp" />'
+$t = $t.Insert($m.Index + $m.Length, "`r`n" + $line)
+[System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'PROJECT_UPDATED'
+}
+$t = [System.IO.File]::ReadAllText($f)
+if ($t -notmatch 'ScreenClan\.cpp') { throw 'ScreenClan.cpp is not in the project' }
+Select-String -Path $f -Pattern 'ScreenInventory\.cpp','ScreenClan\.cpp' | ForEach-Object { Write-Host $_.Line.Trim() }
+
+# ===== Lobby and room music from the revo archive
+try {
+  $main = (Get-ChildItem src -Recurse -Filter 'ScreenMain.cpp' | Select-Object -First 1)
+  $room = (Get-ChildItem src -Recurse -Filter 'ScreenRoom.cpp' | Select-Object -First 1)
+  if (-not $main) { throw 'ScreenMain.cpp not found' }
+  if (-not $room) { throw 'ScreenRoom.cpp not found' }
+  $tm = [System.IO.File]::ReadAllText($main.FullName)
+  $tr = [System.IO.File]::ReadAllText($room.FullName)
+  $old = 'SA_INTERFACE\\SND\\BG\\Screen.wav'
+  if ($tm -notmatch [regex]::Escape($old)) { throw 'ScreenMain PlayBGM line not found' }
+  if ($tr -notmatch [regex]::Escape($old)) { throw 'ScreenRoom PlayBGM line not found' }
+  [System.IO.File]::WriteAllText($main.FullName, $tm.Replace($old, 'SA_INTERFACE2\\SND\\BG\\BG_LOBBY.wav'), (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllText($room.FullName, $tr.Replace($old, 'SA_INTERFACE2\\SND\\BG\\BG_GAMEROOM.wav'), (New-Object System.Text.UTF8Encoding($false)))
+  Select-String -Path $main.FullName -Pattern 'BG_LOBBY' | ForEach-Object { Say ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+  Select-String -Path $room.FullName -Pattern 'BG_GAMEROOM' | ForEach-Object { Say ($_.LineNumber.ToString() + ': ' + $_.Line.Trim()) }
+  Say 'OK: Lobby and room music'
+} catch {
+  Say 'FAILED: Lobby and room music (not fatal, the build continues)'
+  Say ('error: ' + $_.Exception.Message)
+}
+
+# ===== Fetch and unpack the DirectX 8.1 SDK
+if (Test-Path '.dx8\include') { Write-Host 'DX8_CACHED' } else {
+$ErrorActionPreference = 'Stop'
+try {
+$ErrorActionPreference = 'Stop'
+$exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+& 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 4 | Write-Host
+if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+"OK: Fetch and unpack the DirectX 8.1 SDK" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Fetch and unpack the DirectX 8.1 SDK" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+}
+
+# ===== Locate the SDK headers and libraries
+$ErrorActionPreference = 'Stop'
+try {
+$inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+$lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $inc) { throw 'DX8 include folder not found' }
+"DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+"OK: Locate the SDK headers and libraries" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+} catch {
+"FAILED: Locate the SDK headers and libraries" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"error: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"where: $($_.InvocationInfo.PositionMessage)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+"line: $($_.InvocationInfo.ScriptLineNumber)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+exit 1
+}
+Import-GhEnv
+Write-Host ('PROJ=' + $env:PROJ + ' DX8_INC=' + $env:DX8_INC + ' DX8_LIB=' + $env:DX8_LIB)
+
+# ===== Build the client shell
+if (-not $env:PROJ) { Say 'FAILED: Build the client shell - PROJ not set'; exit 1 }
+if ($env:DX8_INC) { $env:INCLUDE = $env:DX8_INC + ';' + $env:INCLUDE }
+if ($env:DX8_LIB) { $env:LIB = $env:DX8_LIB + ';' + $env:LIB }
+Say ('msbuild project: ' + $env:PROJ)
+& msbuild $env:PROJ /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo 2>&1 | Tee-Object -FilePath build.log
+$rc = $LASTEXITCODE
+Write-Host ('MSBUILD_RC=' + $rc)
+Say '## build errors'
+Get-Content build.log | Select-String -Pattern 'error C','error LNK','error MSB','fatal error','Command line error' | ForEach-Object { Say $_.Line }
+Say '## build tail'
+Get-Content build.log -Tail 30 | ForEach-Object { Say $_ }
+Say '## end'
+if ($rc -ne 0) { Say ('FAILED: Build the client shell rc=' + $rc); exit 1 }
+Say 'OK: Build the client shell'
+
+
+# ===== Verify
+$dll = Get-ChildItem src -Recurse -Filter 'CShell.dll' | Select-Object -First 1
+Say '## verify'
+$all = @(Get-ChildItem src -Recurse -Filter 'CShell.dll' -ErrorAction SilentlyContinue) + @(Get-ChildItem src -Recurse -Filter 'ClientShellDLL.dll' -ErrorAction SilentlyContinue)
+foreach ($d in $all) { Say ('dll candidate: ' + $d.FullName + ' ' + $d.Length) }
+if (-not $dll) { Say 'FAILED: CShell.dll not found after the build'; exit 1 }
+Say ('dll: ' + $dll.FullName + ' ' + $dll.Length + ' bytes')
+$text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($dll.FullName))
+foreach ($needle in @('StepMedal%dRt','StepTitle%dRt','BGTexture_%d','BackFrameTxPos_%d','LTabRecordRt','TBtnRecordRt','AchieveBarRt','TrophyBarRt','TreeScrollRt','CScreenRecord')) {
+  Say ('string ' + $needle + ' : ' + $text.Contains($needle))
+}
+$lay = Get-ChildItem src -Recurse -Filter 'LAYOUT.TXT' | Select-Object -First 1
+Say ('layout: ' + $lay.FullName + ' ' + $lay.Length)
+$lb = Get-Content $lay.FullName -Raw
+foreach ($needle in @('[ScreenRecord]','[ScreenMain]','TBtnRecordRt','LTabRecordRt','BtnLeftRect','TBtnQuestsRt')) { Say ('layout has ' + $needle + ' : ' + $lb.Contains($needle)) }
+Say '## data files'
+$c = (Get-ChildItem 'src\Game\sa_interface' -Recurse -Filter *.dtx -ErrorAction SilentlyContinue | Measure-Object).Count
+Say ('dtx count: ' + $c)
+Say '## cloud'
+$cf = Get-ChildItem src -Recurse -Filter 'BackFrameCloud.dtx' -ErrorAction SilentlyContinue
+foreach ($c in $cf) { Say ('cloud dtx: ' + $c.FullName + ' ' + $c.Length) }
+Say '## layout sections'
+$lay2 = (Get-ChildItem src -Recurse -Filter 'LAYOUT.TXT' | Select-Object -First 1).FullName
+(Get-Content $lay2) | Select-String -Pattern '^\[' | ForEach-Object { Say $_.Line }
+Say '## shop'
+$lb2 = Get-Content $lay2 -Raw
+Say ('layout has [ScreenShop] : ' + $lb2.Contains('[ScreenShop]'))
+$shopDtx = (Get-ChildItem 'src\Game' -Recurse -Filter '*.dtx' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Clan' } | Measure-Object).Count
+Say ('clan/shop dtx in tree: ' + $shopDtx)
+Say 'OK: Verify'
+
+# ===== Assemble the full client
+if (-not (Test-Path 'full-client.flag')) {
+  Say 'full client: skipped (no full-client.flag in this commit)'
+} else {
+try {
+  Say '## full client'
+  $baseUrl = 'https://github.com/daghta/sudden-attack/releases/download/v1/sudden-attack-client.zip'
+  $baseZip = 'client-base.zip'
+  if (-not (Test-Path $baseZip)) {
+    Say 'downloading the base client...'
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $baseUrl -OutFile $baseZip -MaximumRedirection 5
+  }
+  Say ('base zip: ' + (Get-Item $baseZip).Length + ' bytes')
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  if (Test-Path 'client') { Remove-Item 'client' -Recurse -Force }
+  [System.IO.Compression.ZipFile]::ExtractToDirectory((Join-Path (Get-Location) $baseZip), (Join-Path (Get-Location) 'client'))
+  Say ('extracted files: ' + (Get-ChildItem 'client' -Recurse -File | Measure-Object).Count)
+  if (-not (Test-Path 'client\Game')) { throw 'client/Game is missing after extraction' }
+  if (-not (Test-Path 'client\SuddenAttack.exe')) { throw 'client/SuddenAttack.exe is missing after extraction' }
+
+  $builtDll = Get-ChildItem 'src\Game\Built' -Recurse -Filter 'CShell.dll' | Select-Object -First 1
+  if (-not $builtDll) { throw 'built CShell.dll not found' }
+  Say ('built dll: ' + $builtDll.FullName + ' ' + $builtDll.Length)
+  Copy-Item $builtDll.FullName 'client\Game\CShell.dll' -Force
+  $copied = Get-Item 'client\Game\CShell.dll'
+  Say ('client dll: ' + $copied.Length)
+  if ($copied.Length -ne $builtDll.Length) { throw 'CShell.dll was not replaced' }
+
+  $lay = (Get-ChildItem src -Recurse -Filter 'LAYOUT.TXT' | Select-Object -First 1).FullName
+  Copy-Item $lay 'client\Game\SA_SCRIPTS\LAYOUT.TXT' -Force
+  Say ('client layout: ' + (Get-Item 'client\Game\SA_SCRIPTS\LAYOUT.TXT').Length)
+  # collapse doubled backslashes inside quoted texture paths (sa_interface\\MENU -> sa_interface\MENU)
+  $layPath = 'client\Game\SA_SCRIPTS\LAYOUT.TXT'
+  $layLines0 = [System.IO.File]::ReadAllLines($layPath)
+  $dblBefore = 0
+  for ($i = 0; $i -lt $layLines0.Count; $i++) {
+    if ($layLines0[$i] -match '(?i)"[^"]+\.(dtx|tga)"') {
+      if ($layLines0[$i].Contains('\\')) { $dblBefore++ }
+      $layLines0[$i] = $layLines0[$i] -replace '\\\\+', '\'
+    }
+  }
+  [System.IO.File]::WriteAllLines($layPath, $layLines0, (New-Object System.Text.UTF8Encoding($false)))
+  $dblAfter = 0
+  foreach ($l in [System.IO.File]::ReadAllLines($layPath)) { if ($l -match '(?i)"[^"]+\.(dtx|tga)"' -and $l.Contains('\\')) { $dblAfter++ } }
+  Say ('layout lines with a doubled backslash: before=' + $dblBefore + ' after=' + $dblAfter)
+
+  $srcGame = Join-Path 'src' 'Game'
+  $dstGame = Join-Path 'client' 'Game'
+  # copy every SA_INTERFACE* tree, not just SA_INTERFACE (the packs also ship SA_INTERFACE2 and SA_INTERFACE_CHN)
+  $ifaceDirs = Get-ChildItem $srcGame -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'SA_INTERFACE*' }
+  if (-not $ifaceDirs) { throw 'no SA_INTERFACE* directory in src/Game' }
+  foreach ($d in $ifaceDirs) {
+    & robocopy $d.FullName (Join-Path $dstGame $d.Name) /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+    $rcIface = $LASTEXITCODE
+    Say ('robocopy ' + $d.Name + ' rc=' + $rcIface)
+    if ($rcIface -ge 8) { throw ('robocopy failed for ' + $d.Name + ' rc=' + $rcIface) }
+  }
+  & robocopy (Join-Path $srcGame 'SA_SCRIPTS') (Join-Path $dstGame 'SA_SCRIPTS') /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+  Say ('robocopy scripts rc=' + $LASTEXITCODE)
+
+  Say '## full client checks'
+  foreach ($need in @('Game\CShell.dll','Game\SA_SCRIPTS\LAYOUT.TXT','Game\SA_INTERFACE\MENU\TEXTURES\COMMON\BackFrameCloud.dtx','Game\SA_INTERFACE\SND\BG\BG_LOBBY.WAV')) {
+    Say ('present ' + $need + ' : ' + (Test-Path (Join-Path 'client' $need)))
+  }
+  $rec = (Get-ChildItem 'client\Game' -Recurse -Filter 'TBtnRecordN.dtx' -ErrorAction SilentlyContinue)
+  foreach ($f in $rec) { Say ('record dtx: ' + $f.FullName) }
+  $cloud = Get-ChildItem 'client\Game' -Recurse -Filter 'BackFrameCloud.dtx' -ErrorAction SilentlyContinue
+  foreach ($f in $cloud) { Say ('cloud dtx: ' + $f.FullName + ' ' + $f.Length) }
+  $dtxCount = (Get-ChildItem 'client\Game' -Recurse -Filter '*.dtx' | Measure-Object).Count
+  Say ('client dtx total: ' + $dtxCount)
+  Say ('client file total: ' + (Get-ChildItem 'client' -Recurse -File | Measure-Object).Count)
+  Say '## static layout check'
+  $gi = @{}
+  Get-ChildItem 'client\Game' -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring((Resolve-Path 'client\Game').Path.Length + 1)
+    $gi[$rel.ToLower()] = $rel
+  }
+  $names = @{}
+  foreach ($k in $gi.Keys) { $names[(Split-Path $k -Leaf)] = $true }
+  $layLines = [System.IO.File]::ReadAllLines($layPath)
+  $secName = $null
+  $secRefs = [ordered]@{}
+  $dblLeft = 0
+  foreach ($ln in $layLines) {
+    $t = $ln.Trim()
+    if ($t.StartsWith('[') -and $t.EndsWith(']')) { $secName = $t.Substring(1, $t.Length - 2); if (-not $secRefs.Contains($secName)) { $secRefs[$secName] = New-Object System.Collections.ArrayList }; continue }
+    if (-not $secName) { continue }
+    foreach ($m in [regex]::Matches($ln, '"([^"]+\.(?:dtx|tga))"', 'IgnoreCase')) {
+      $raw = $m.Groups[1].Value
+      if ($raw.Contains('\\\\')) { $dblLeft++ }
+      $n = ($raw -replace '/', '\') -replace '\\\\+', '\'
+      $n = $n.TrimStart('\')
+      [void]$secRefs[$secName].Add($n)
+    }
+  }
+  Say '```'
+  Say ('{0,-18} {1,5} {2,5} {3,7}' -f 'section', 'uniq', 'ok', 'missing')
+  $grandMiss = 0
+  $absentAll = New-Object System.Collections.ArrayList
+  $focus = @('ScreenMain', 'ScreenRecord', 'ScreenClan', 'ScreenShop', 'ScreenLogin')
+  $focusMissing = @{}
+  foreach ($k in $secRefs.Keys) {
+    $arr = $secRefs[$k]
+    if ($arr.Count -eq 0) { continue }
+    $seen = @{}
+    $ok = 0
+    $miss = New-Object System.Collections.ArrayList
+    foreach ($p in $arr) {
+      $low = $p.ToLower()
+      if ($seen.ContainsKey($low)) { continue }
+      $seen[$low] = $true
+      if ($gi.ContainsKey($low)) { $ok++ } else { [void]$miss.Add($p) }
+    }
+    $grandMiss += $miss.Count
+    Say ('{0,-18} {1,5} {2,5} {3,7}' -f $k, $seen.Count, $ok, $miss.Count)
+    if ($focus -contains $k) { $focusMissing[$k] = $miss }
+    foreach ($p in $miss) {
+      $b = (Split-Path $p -Leaf).ToLower()
+      if (-not $names.ContainsKey($b)) { [void]$absentAll.Add($p) }
+    }
+  }
+  Say ('TOTAL missing: ' + $grandMiss)
+  Say '```'
+  Say ('layout refs still carrying a doubled backslash: ' + $dblLeft)
+  Say '### missing textures per focus section (first 10)'
+  foreach ($k in $focus) {
+    if (-not $focusMissing.ContainsKey($k)) { continue }
+    Say ('**' + $k + '** - ' + $focusMissing[$k].Count + ' missing')
+    $focusMissing[$k] | Select-Object -First 10 | ForEach-Object { Say ('  - ' + $_) }
+  }
+  Say ('### absent from the client by filename: ' + $absentAll.Count)
+  $absentAll | Select-Object -First 200 | ForEach-Object { Say ('  - ' + $_) }
+
+  $zipOut = 'client-full-1.zip'
+  if (Test-Path $zipOut) { Remove-Item $zipOut -Force }
+  $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+  if (-not (Test-Path $sevenZip)) { throw '7-Zip not found on the runner' }
+  Push-Location 'client'
+  & $sevenZip a -tzip -mx1 ('..\' + $zipOut) '*.*' '-r' '-bso0' '-bsp0'
+  $rc7 = $LASTEXITCODE
+  Pop-Location
+  Say ('7z rc=' + $rc7)
+  if ($rc7 -ne 0) { throw ('7z failed rc=' + $rc7) }
+  if (-not (Test-Path $zipOut)) { throw 'client-full-1.zip was not created' }
+  Say ('client-full-1.zip: ' + (Get-Item $zipOut).Length + ' bytes')
+  # refuse to publish anything smaller than the last known-good build
+  $baselineBytes = 360285546
+  $baselineDtx = 4450
+  $zipBytes = (Get-Item $zipOut).Length
+  if ($zipBytes -lt $baselineBytes) { throw ('refusing to publish: zip is ' + $zipBytes + ' bytes, below the known-good ' + $baselineBytes) }
+  if ($dtxCount -lt $baselineDtx) { throw ('refusing to publish: dtx count ' + $dtxCount + ' is below the known-good ' + $baselineDtx) }
+  Say ('publish guard passed: ' + $zipBytes + ' bytes, ' + $dtxCount + ' dtx')
+  Say 'OK: Assemble the full client'
+} catch {
+  Say 'FAILED: Assemble the full client'
+  Say ('error: ' + $_.Exception.Message)
+  Say ('line: ' + $_.InvocationInfo.ScriptLineNumber)
+  exit 1
+}
+}
