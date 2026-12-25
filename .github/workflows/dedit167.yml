@@ -1,0 +1,229 @@
+name: dedit167
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dedit167.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the 2009 source package
+        id: pkg
+        uses: actions/cache@v4
+        with:
+          path: pkg/sa_full.7z
+          key: sa-full-killerstefan-v1
+
+      - name: Download the 2009 source package
+        if: steps.pkg.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          $page = Invoke-WebRequest -Uri 'https://www.mediafire.com/file/urszmchz5rwx54z/' -UserAgent $ua -MaximumRedirection 5
+          $m = [regex]::Match($page.Content, 'href="(https://download[0-9]*\.mediafire\.com[^"]+)"')
+          if (-not $m.Success) { throw 'no mediafire direct link' }
+          Invoke-WebRequest -Uri $m.Groups[1].Value -UserAgent $ua -OutFile 'pkg/sa_full.7z' -MaximumRedirection 5
+
+      - name: Extract the object DLL sources and the engine tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          New-Item -ItemType Directory -Force -Path src | Out-Null
+          & $sevenZip x 'pkg/sa_full.7z' "-pKillerStefan" "-osrc" -y `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/SDK/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Engine/Runtime/shared/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/ObjectDLL/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/Shared/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Johnson_Client/Libs/ServerDir/*" `
+            "Sudden Attack Full Source + Dev Tools/gotools/GlobalOps/Worlds/*/*" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/SA_SCRIPTS/*" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/SA_WORLDS/*.lto" `
+            "Sudden Attack Full Source + Dev Tools/SA/Game/Object.lto" `
+            "Sudden Attack Full Source + Dev Tools/gotools/GlobalOps/dev.lto" `
+            "Sudden Attack Full Source + Dev Tools/SA/MSVCIRTD.DLL" `
+            "Sudden Attack Full Source + Dev Tools/SA/msvcrtd.dll" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/MFCStub/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/StdLith/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/Lith/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/ButeMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/CryptMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/RegMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/RegMgr32/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/GenRegMgr/*" `
+            "Sudden Attack Full Source + Dev Tools/Johnson_Code/Libs/STLPort-4.0/*" | Select-Object -Last 3 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z failed: $LASTEXITCODE" }
+          $root = Join-Path $env:GITHUB_WORKSPACE 'src\Sudden Attack Full Source + Dev Tools'
+          $os = Join-Path $root 'Johnson_Code\Johnson_Client\ObjectDLL\ObjectShared'
+          $sa = Join-Path $root 'Johnson_Code\Johnson_Client\ObjectDLL\SA'
+          "OS_DIR=$os" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SA_DIR=$sa" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $lines = @('## object dll tree', '```')
+          foreach ($p in @($os,$sa)) {
+            if (Test-Path $p) { $lines += ($p.Replace($root,'') + ' cpp=' + (Get-ChildItem $p -Filter *.cpp -File).Count + ' h=' + (Get-ChildItem $p -Filter *.h -File).Count) } else { $lines += ('missing ' + $p) }
+          }
+          $st = Join-Path $root 'Johnson_Code\Libs\STLPort-4.0'
+          $lines += ('stlport=' + (Test-Path $st))
+          $lines += '```'
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Fetch the built dedit.exe from the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'dedit-v1.zip'
+          $ok = $false
+          for ($i = 1; $i -le 3 -and -not $ok; $i++) {
+            try {
+              if (Get-Command gh -ErrorAction SilentlyContinue) {
+                gh release download dedit-v1 --pattern 'dedit-v1.zip' --output $zip --clobber 2>&1 | Out-Host
+                if ((Test-Path $zip) -and ((Get-Item $zip).Length -gt 1000)) { $ok = $true }
+              }
+            } catch { Write-Host ('gh attempt ' + $i + ' failed: ' + $_.Exception.Message) }
+            if (-not $ok) {
+              try {
+                Invoke-WebRequest -Uri 'https://github.com/daghta/sa-server-build/releases/download/dedit-v1/dedit-v1.zip' -OutFile $zip -MaximumRedirection 5 -Headers @{ 'User-Agent' = 'curl/8.4.0' }
+                if ((Test-Path $zip) -and ((Get-Item $zip).Length -gt 1000)) { $ok = $true }
+              } catch { Write-Host ('iwr attempt ' + $i + ' failed: ' + $_.Exception.Message) }
+            }
+            if (-not $ok) { Start-Sleep -Seconds 5 }
+          }
+          if (-not $ok) { throw 'could not download dedit-v1.zip after 3 attempts' }
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'deditbin'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = Get-ChildItem $dir -Recurse -Filter 'dedit.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'dedit.exe not found in the release zip' }
+          "DEDIT_DIR=$($exe.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @('## dedit.exe', '```', ('exe=' + $exe.FullName + ' bytes=' + $exe.Length), '```') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Extract the real maps
+        if: always()
+        shell: pwsh
+        run: |
+          $sz = 'C:\Program Files\7-Zip\7z.exe'
+          & $sz x 'pkg/sa_full.7z' '-pKillerStefan' '-osrc' '-y' `
+            'Sudden Attack Full Source + Dev Tools/SA/Game/SA_WORLDS/TEST/*' `
+            'Sudden Attack Full Source + Dev Tools/SA/Game/SA_WORLDS/PROJECT/*' `
+            'Sudden Attack Full Source + Dev Tools/SA/Game/SA_TEX/*' `
+            'Sudden Attack Full Source + Dev Tools/Johnson_Code/development/tools/*' | Select-Object -Last 3 | Write-Host
+          $maps = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src') -Recurse -Include '*.lta','*.LTA' -File -ErrorAction SilentlyContinue
+          Write-Host ('lta maps=' + $maps.Count)
+          $maps | Sort-Object Length -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ('  ' + $_.Name + ' ' + $_.Length) }
+          $txt = @('## lta maps')
+          $txt += ($maps | Sort-Object Length -Descending | Select-Object -First 12 | ForEach-Object { '  ' + $_.Name + ' ' + $_.Length })
+          $txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Package dedit-v4 around the original editor binary
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Start-Transcript -Path (Join-Path $env:GITHUB_WORKSPACE 'pkglog.txt') -Force | Out-Null
+          trap { Write-Host ('FATAL: ' + $_.Exception.Message); Write-Host ($_.ScriptStackTrace); continue }
+          $W = $env:GITHUB_WORKSPACE
+          $src = Join-Path $W 'src\Sudden Attack Full Source + Dev Tools'
+          $orig = Get-ChildItem $src -Recurse -Filter 'dedit.exe' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*development*' } | Select-Object -First 1
+          if (-not $orig) { Write-Host 'no original dedit.exe'; exit 0 }
+          $rel = Join-Path $W 'dist\dedit-v3'
+          if (-not (Test-Path (Join-Path $rel 'Object.lto'))) {
+            New-Item -ItemType Directory -Force -Path $rel | Out-Null
+            $z3 = Join-Path $W 'dist\dedit-v3.zip'
+            Invoke-WebRequest -Uri 'https://github.com/daghta/sa-server-build/releases/download/dedit-v3/dedit-v3.zip' -OutFile $z3 -UseBasicParsing
+            Expand-Archive -Path $z3 -DestinationPath $rel -Force
+            Write-Host ('dedit-v3 extracted files=' + (Get-ChildItem $rel -Recurse -File).Count)
+          }
+          $out = Join-Path $W 'dist\dedit-v4'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item $orig.FullName (Join-Path $out 'dedit.exe') -Force
+          Write-Host ('dedit.exe ' + (Get-Item (Join-Path $out 'dedit.exe')).Length)
+          $olto = Join-Path $rel 'Object.lto'
+          if (Test-Path $olto) { Copy-Item $olto (Join-Path $out 'Object.lto') -Force; Write-Host ('Object.lto ' + (Get-Item $olto).Length) }
+          Get-ChildItem $rel -Filter '*.dll' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $out -Force }
+          $scripts = Get-ChildItem $src -Recurse -Directory -Filter 'SA_SCRIPTS' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($scripts) { Copy-Item $scripts.FullName (Join-Path $out 'SA_SCRIPTS') -Recurse -Force; Write-Host ('scripts ' + (Get-ChildItem (Join-Path $out 'SA_SCRIPTS')).Count) }
+          $readme = @(
+            'DEdit (LithTech Jupiter) — محرر مابات Sudden Attack',
+            '',
+            'تنبيه مهم قبل أي حاجة:',
+            '  1) dedit.exe اللي هنا هو المحرر الأصلي اللي جوه الباكدج بتاعك — مش بناء من عندنا.',
+            '     البناء بتاعنا (اللي بنيناه من السورس) كان بيقع فورًا (0xc0000409 في ucrtbase)',
+            '     بمجرد ما أي تكستشر (.dtx) يكون موجود في المشروع، فما استخدمناهوش.',
+            '  2) اللي اتأكد: الماب بيفتح بكل تكستشراته من غير انهيار (park.lta - 108 ملف تكستشر).',
+            '  3) اللي مش متأكد: الرسم بالتكستشر داخل البورات. بيئة الاختبار عندنا مالهاش',
+            '     كارت شاشة/جهاز D3D فالمحرر بيرسم خطوط (wireframe). لازم تجربه على جهاز فيه كارت.',
+            '',
+            'المحتوى:',
+            '  dedit.exe    — المحرر (النسخة الأصلية اللي جوه الباكدج بتاع اللعبة)',
+            '  Object.lto   — موديول الكلاسات (مبني من السورس)',
+            '  SA_SCRIPTS   — ملفات الإعدادات',
+            '  DLLs         — مكتبات التشغيل',
+            '',
+            'خطوات التشغيل:',
+            '  1) فك الضغط كله في فولدر واحد.',
+            '  2) شغّل dedit.exe.',
+            '  3) File > Open Project واختار ملف المشروع (.dep) بتاعك.',
+            '',
+            'مهم:',
+            '  - المحرر بيدور على Object.lto جوه فولدر المشروع (اللي فيه ملف .dep)، مش جانب dedit.exe.',
+            '    فحط نسخة من Object.lto جانب ملف المشروع.',
+            '  - تكستشرات الماب بتتقرا نسبةً لفولدر المشروع: لازم مجلد SA_TEX (من SA\Game\SA_TEX في الباكدج)',
+            '    يكون جوه فولدر المشروع، وإلا السطوح تظهر من غير تكستشر.',
+            '',
+            'اللي اتأكدنا منه (اختبار آلي على Windows Server):',
+            '  - المحرر بيفتح ماب حقيقي من اللعبة (SA_WORLDS\TEST\park.lta) بكل تكستشراته (108 ملف)',
+            '    من غير انهيار: العنوان "DEdit For Jupiter - park *"، 6 نوافذ عرض، V:1070 P:819.',
+            '  - الحفظ باسم تاني (Save World As) بيشتغل والملف الأصلي ما بيتغيرش (مقارنة SHA256).',
+            '  - لما تفتح ماب من مابات اللعبة هيسألك: This level has out of date objects. Update? — اختار Yes.',
+            '',
+            'اللي لسه ما اتأكدش:',
+            '  - الرسم بالتكستشر داخل البورات: بيئة الاختبار عندنا مالهاش كارت شاشة/جهاز D3D،',
+            '    والمحرر بيرجع يرسم خطوط (wireframe). على جهاز فيه كارت شاشة المفروض يبان متكستشر.',
+            '',
+            ('المحتوى: ' + ((Get-ChildItem $out | ForEach-Object { $_.Name }) -join ', '))
+          )
+          Set-Content -Path (Join-Path $out 'اقرأني.txt') -Value $readme -Encoding UTF8
+          $names = @(Get-ChildItem $out | ForEach-Object { $_.Name })
+          Write-Host ('package files: ' + ($names -join ', '))
+          if (-not ($names -contains 'Object.lto')) { Write-Host 'MISSING Object.lto'; exit 1 }
+          if (-not ($names -contains 'msvcrtd.dll')) { Write-Host 'MISSING msvcrtd.dll'; exit 1 }
+          $zip = Join-Path $W 'dist\dedit-v4.zip'
+          Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip -Force
+          Write-Host ('zip ' + (Get-Item $zip).Length)
+          if ($env:PUBLISH_V4 -ne 'no') {
+            $ErrorActionPreference = 'Continue'
+            gh release view dedit-v4 --repo $env:GITHUB_REPOSITORY 2>$null
+            if ($LASTEXITCODE -ne 0) { gh release create dedit-v4 $zip --repo $env:GITHUB_REPOSITORY --title 'DEdit v4 (original editor binary + our Object.lto)' --notes 'dedit.exe from the package + Object.lto built from source + SA_SCRIPTS + runtime DLLs' } else { gh release upload dedit-v4 $zip --repo $env:GITHUB_REPOSITORY --clobber }
+            Write-Host ('gh exit=' + $LASTEXITCODE)
+          } else { Write-Host 'PUBLISH_V4=no - package built but not published' }
+
+      - name: Publish log
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          if (Test-Path 'pkglog.txt') { Copy-Item 'pkglog.txt' 'logs/dedit167.txt' -Force; Write-Host ('pkglog ' + (Get-Item 'pkglog.txt').Length) }
+          if (Test-Path 'deditlog.txt') { Copy-Item 'deditlog.txt' 'logs/dedit167.txt' -Force }
+          git config user.email 'actions@users.noreply.github.com'
+          git config user.name 'github-actions'
+          git add logs
+          git commit -m 'logs: dedit167' --quiet 2>$null
+          git pull --rebase origin main --quiet 2>$null
+          git push origin HEAD:main --quiet 2>$null
+          Write-Host 'published ok'
