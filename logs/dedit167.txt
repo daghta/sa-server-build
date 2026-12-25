@@ -1,0 +1,33 @@
+**********************
+PowerShell transcript start
+Start time: 20261225152140
+Username: runnervm4wwbs\runneradmin
+RunAs User: runnervm4wwbs\runneradmin
+Configuration Name: 
+Machine: runnervm4wwbs (Microsoft Windows NT 10.0.20348.0)
+Host Application: C:\Program Files\PowerShell\7\pwsh.dll -command . 'D:\a\_temp\2b99e4b7-3c87-4180-80ed-726395810b35.ps1'
+Process ID: 3836
+PSVersion: 7.6.11
+PSEdition: Core
+GitCommitId: 7.6.11
+OS: Microsoft Windows 10.0.20348
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+dedit-v3 extracted files=74
+dedit.exe 2539520
+Object.lto 1607168
+scripts 61
+package files: SA_SCRIPTS, concrt140.dll, dedit.exe, mfc140.dll, mfc140u.dll, msvcirtd.dll, msvcp140_1.dll, msvcp140_2.dll, msvcp140.dll, msvcrtd.dll, Object.lto, ucrtbase.dll, vcruntime140.dll, اقرأني.txt
+zip 8016438
+
+gh exit=0
+PS>$global:?
+True
+**********************
+PowerShell transcript end
+End time: 20261225152144
+**********************
