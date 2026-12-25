@@ -1,0 +1,42 @@
+name: bighead-build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the newest server script
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scripts = @(Get-ChildItem -File -Filter 'server-run*.ps1' | Sort-Object { [int](($_.BaseName -replace '\D','')) } -Descending)
+          if ($scripts.Count -eq 0) {
+            "no server-run*.ps1 in this commit" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+          $s = $scripts[0]
+          "running $($s.Name) $($s.Length) bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          & pwsh -NoProfile -File $s.FullName
+          exit $LASTEXITCODE
+
+      - name: Upload the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bighead-build
+          path: |
+            build-server.log
+            build-server.err
+            rc.txt
+            bighead-server.zip
+          if-no-files-found: warn
