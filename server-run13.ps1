@@ -1,0 +1,122 @@
+$ErrorActionPreference = 'Continue'
+$sum = $env:GITHUB_STEP_SUMMARY
+function Say($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+
+Say '## server build 1: bighead server from source-v1/server-src.zip'
+
+try {
+  Say '## download the server source'
+  $ProgressPreference = 'SilentlyContinue'
+  Invoke-WebRequest -Uri 'https://github.com/daghta/sa-server-build/releases/download/source-v1/server-src.zip' -OutFile 'srvsrc.zip' -MaximumRedirection 5
+  Say ('zip bytes: ' + (Get-Item 'srvsrc.zip').Length)
+  Expand-Archive -Path 'srvsrc.zip' -DestinationPath 'srv' -Force
+  $files = (Get-ChildItem 'srv' -Recurse -File | Measure-Object).Count
+  $cpps = (Get-ChildItem 'srv' -Recurse -Filter '*.cpp' | Measure-Object).Count
+  Say ('files: ' + $files + ' ; cpp: ' + $cpps)
+  if (-not (Test-Path 'srv\GameServer\GameServer.vcxproj')) { throw 'GameServer.vcxproj is not in the source zip' }
+  Say 'OK: download the server source'
+} catch { Say 'FAILED: download the server source'; Say ('error: ' + $_.Exception.Message); exit 1 }
+
+try {
+  Say '## apply the bighead patch'
+  Push-Location 'srv'
+  & git init -q . 2>&1 | Out-Null
+  & git apply -p1 --verbose '..\bighead-server.patch' 2>&1 | ForEach-Object { Say $_ }
+  $rc = $LASTEXITCODE
+  Pop-Location
+  Say ('git apply rc=' + $rc)
+  if ($rc -ne 0) { throw ('patch did not apply rc=' + $rc) }
+  $k = Get-Content 'srv\GameServer\Player\State\Play\CommonProcess\OnKill.cpp' -Raw
+  if ($k -notmatch 'BigHead') { throw 'OnKill.cpp does not mention BigHead after the patch' }
+  Say 'OK: apply the bighead patch'
+} catch { Say 'FAILED: apply the bighead patch'; Say ('error: ' + $_.Exception.Message); exit 1 }
+
+try {
+  Say '## add the new provider files'
+  if (-not (Test-Path 'srv\GameServer\BigHead')) { New-Item -ItemType Directory -Path 'srv\GameServer\BigHead' -Force | Out-Null }
+  foreach ($f in @('Provider.h', 'Provider.cpp')) {
+    Copy-Item (Join-Path 'BigHead' $f) (Join-Path 'srv\GameServer\BigHead' $f) -Force
+    Say ('copied ' + $f + ' (' + (Get-Item (Join-Path 'srv\GameServer\BigHead' $f)).Length + ' bytes)')
+  }
+  $p = Get-Content 'srv\GameServer\GameServer.vcxproj' -Raw
+  if ($p -notmatch 'BigHead\\Provider\.cpp') { throw 'GameServer.vcxproj does not list BigHead\Provider.cpp' }
+  Say 'OK: add the new provider files'
+} catch { Say 'FAILED: add the new provider files'; Say ('error: ' + $_.Exception.Message); exit 1 }
+
+try {
+  Say '## table.ini section'
+  $tbl = 'srv\Table.ini'
+  $section = Get-Content 'Table-BIGHEAD.ini' -Raw
+  # the parent asked to keep HAMMER_ONLY off: there is no hammer weapon in this build
+  $section = $section -replace '(?m)^HAMMER_ONLY\s*=.*$', 'HAMMER_ONLY=0'
+  if (Test-Path $tbl) {
+    Add-Content -Path $tbl -Value "`r`n" -Encoding ascii
+    Add-Content -Path $tbl -Value $section -Encoding ascii
+    Say 'appended [BIGHEAD] to the existing Table.ini'
+  } else {
+    Set-Content -Path $tbl -Value $section -Encoding ascii
+    Say 'no Table.ini in the source, wrote one with the [BIGHEAD] section'
+  }
+  Get-Content $tbl | Select-String -Pattern '^\[BIGHEAD\]','^HAMMER_ONLY','^ENABLE','^ROOM_KEY' | ForEach-Object { Say $_.Line }
+  Say 'OK: table.ini section'
+} catch { Say 'FAILED: table.ini section'; Say ('error: ' + $_.Exception.Message); exit 1 }
+
+try {
+  Say '## build the server'
+  $sln = 'srv\Server.sln'
+  if (-not (Test-Path $sln)) { throw 'Server.sln not found' }
+  & msbuild $sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo 2>&1 | Tee-Object -FilePath 'build-server.log' | Out-Null
+  $rcB = $LASTEXITCODE
+  Say ('msbuild x86 rc=' + $rcB)
+  if ($rcB -ne 0) {
+    Say 'retrying with Platform=Win32'
+    & msbuild $sln /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /m /v:minimal /nologo 2>&1 | Tee-Object -FilePath 'build-server.log' | Out-Null
+    $rcB = $LASTEXITCODE
+    Say ('msbuild Win32 rc=' + $rcB)
+  }
+  Get-Content 'build-server.log' | Select-String -Pattern 'error C|error LNK|error MSB' | Select-Object -First 40 | ForEach-Object { Say ('ERR ' + $_.Line) }
+  Get-Content 'build-server.log' | Select-String -Pattern 'Warning\(s\)|Error\(s\)|Build succeeded|Build FAILED' | Select-Object -Last 4 | ForEach-Object { Say ('SUM ' + $_.Line) }
+  if ($rcB -ne 0) { throw ('server build failed rc=' + $rcB) }
+  $exe = Get-ChildItem 'srv' -Recurse -Filter 'GameServer*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $exe) { throw 'no GameServer exe was produced' }
+  Say ('built exe: ' + $exe.FullName + ' ' + $exe.Length + ' bytes')
+  Say 'OK: build the server'
+} catch { Say 'FAILED: build the server'; Say ('error: ' + $_.Exception.Message); exit 1 }
+
+try {
+  Say '## package and publish'
+  $pack = 'bighead-server-pack'
+  if (Test-Path $pack) { Remove-Item $pack -Recurse -Force }
+  New-Item -ItemType Directory -Path $pack -Force | Out-Null
+  $exe = Get-ChildItem 'srv' -Recurse -Filter 'GameServer*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  Copy-Item $exe.FullName (Join-Path $pack 'GameServerDebug.exe') -Force
+  Copy-Item 'srv\Table.ini' (Join-Path $pack 'Table.ini') -Force
+  foreach ($n in @('Config.ini', 'Shop.ini', 'Event.txt')) {
+    $h = Get-ChildItem 'srv' -Recurse -Filter $n | Select-Object -First 1
+    if ($h) { Copy-Item $h.FullName (Join-Path $pack $n) -Force }
+  }
+  $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+  if (-not (Test-Path $sevenZip)) { throw '7-Zip not found' }
+  $zip = 'bighead-server.zip'
+  if (Test-Path $zip) { Remove-Item $zip -Force }
+  Push-Location $pack
+  & $sevenZip a -tzip ('..\' + $zip) '*.*' '-r' '-bso0' '-bsp0' | Out-Null
+  $rcZ = $LASTEXITCODE
+  Pop-Location
+  if ($rcZ -ne 0) { throw ('7z rc=' + $rcZ) }
+  Say ('bighead-server.zip: ' + (Get-Item $zip).Length + ' bytes')
+  $env:GH_TOKEN = $env:GITHUB_TOKEN
+  & gh release view bighead-server-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    & gh release create bighead-server-v1 --repo $env:GITHUB_REPOSITORY --title 'Big head mode - server' --notes 'Server built from source-v1/server-src.zip with bighead-server.patch. The mode only turns on in a room whose name contains the ROOM_KEY. HAMMER_ONLY is 0 because this build has no hammer weapon.' 2>&1 | ForEach-Object { Say $_ }
+  }
+  & gh release upload bighead-server-v1 $zip --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Say $_ }
+  Say ('upload rc=' + $LASTEXITCODE)
+  $url = 'https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/bighead-server-v1/' + $zip
+  try {
+    $r = Invoke-WebRequest -Uri $url -Method Head -MaximumRedirection 5 -UseBasicParsing
+    Say ('download HEAD: ' + $r.StatusCode + ' length=' + $r.Headers['Content-Length'])
+  } catch { Say ('download HEAD failed: ' + $_.Exception.Message) }
+  Say ('url: ' + $url)
+  Say 'OK: package and publish'
+} catch { Say 'FAILED: package and publish'; Say ('error: ' + $_.Exception.Message) }
