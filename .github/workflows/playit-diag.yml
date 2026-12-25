@@ -1,0 +1,50 @@
+name: playit-diag
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Diagnose the playit agent
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Say($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -Uri 'https://github.com/playit-cloud/playit-agent/releases/download/v2.1.1/playit-windows-x86_64.exe' -OutFile 'playit.exe'
+          Say ('playit.exe bytes: ' + (Get-Item 'playit.exe').Length)
+          Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'playit.exe > playit.log 2>&1' -NoNewWindow
+          Start-Sleep -Seconds 25
+          $p = Get-Process playit -ErrorAction SilentlyContinue
+          if ($p) { Say ('playit process alive: True pid=' + $p.Id) } else { Say 'playit process alive: False' }
+          $raw = ''
+          if (Test-Path 'playit.log') { $raw = [string](Get-Content 'playit.log' -Raw) }
+          Say ('playit.log bytes: ' + $raw.Length)
+          ($raw -replace "[^\x20-\x7E]", ' ') -split "`n" | ForEach-Object { Say ('PL ' + $_.Trim()) }
+          try { $ip = [System.Net.Dns]::GetHostAddresses('playit.gg') | ForEach-Object { $_.IPAddressToString }; Say ('dns playit.gg: ' + ($ip -join ',')) } catch { Say ('dns playit.gg failed: ' + $_.Exception.Message) }
+          foreach ($port in @(443, 7845)) {
+            try {
+              $c = New-Object System.Net.Sockets.TcpClient
+              $c.Connect('playit.gg', $port)
+              Say ('tcp playit.gg:' + $port + ' = ' + $c.Connected)
+              $c.Close()
+            } catch { Say ('tcp playit.gg:' + $port + ' failed: ' + $_.Exception.Message) }
+          }
+          try {
+            $u = New-Object System.Net.Sockets.UdpClient
+            $b = [Text.Encoding]::ASCII.GetBytes('ping')
+            $u.Send($b, $b.Length, 'playit.gg', 7845) | Out-Null
+            Say 'udp send to playit.gg:7845 = sent'
+            $u.Close()
+          } catch { Say ('udp send failed: ' + $_.Exception.Message) }
+          Start-Sleep -Seconds 5
+          $raw2 = ''
+          if (Test-Path 'playit.log') { $raw2 = [string](Get-Content 'playit.log' -Raw) }
+          Say ('playit.log bytes after 30s: ' + $raw2.Length)
