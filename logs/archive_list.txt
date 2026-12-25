@@ -1,0 +1,10 @@
+
+7-Zip 26.06 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-11-06
+
+Scanning the drive for archives:
+1 file, 595366590 bytes (568 MiB)
+
+Listing archive: pkg\sa_full.7z
+
+
+Enter password (will not be echoed):
