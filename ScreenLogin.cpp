@@ -18,6 +18,7 @@
 #include "stdafx.h"
 #include "ScreenLogin.h"
 #include "ScreenMgr.h"
+#include "ScreenCommands.h"
 #include "InterfaceMgr.h"
 #include "GameClientShell.h"
 #include "Network.h"
@@ -89,10 +90,7 @@ void CScreenLogin::Term()
 
 void CScreenLogin::OnFocus(LTBOOL bFocus)
 {
-	if (bFocus)
-	{
-		SetFocus(LTTRUE);
-	}
+	CScreenBase::OnFocus(bFocus);
 }
 
 uint32 CScreenLogin::OnCommand(uint32 dwCommand, uint32 dwParam1, uint32 dwParam2)
@@ -101,7 +99,7 @@ uint32 CScreenLogin::OnCommand(uint32 dwCommand, uint32 dwParam1, uint32 dwParam
 	{
 	case CMD_LOGIN_ENTER:
 		{
-			// send the login request if the gate has not connected yet
+			// the gate may already be connected from startup; this is harmless then
 			g_Network_Connect();
 			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_MAIN);
 		}
