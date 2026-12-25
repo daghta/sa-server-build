@@ -1,0 +1,243 @@
+name: vampire-both4
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      CLIENT_TAG: client-src-v2
+      CLIENT_ASSET: clientsrc2.2.zip
+      SERVER_TAG: source-v1
+      SERVER_ASSET: server-src.zip
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the vampire payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'vampire-v6.zip')) { throw 'vampire-v6.zip is missing from the repo root' }
+          Expand-Archive -Path 'vampire-v6.zip' -DestinationPath 'vp' -Force
+          $sp = Get-Content 'vp\vampire-server.patch' -Raw
+          if ($sp -notmatch 'Vampire/Provider.h') { throw 'the server patch has no Provider.h include' }
+          if ($sp -match '\\.\\./\\.\\./\\.\\./\\.\\./Vampire/Provider.h') { throw 'the server patch carries a wrong include path' }
+          $ph = Get-Content 'vp\vampire-src\Provider.h' -Raw
+          if ($ph -notmatch 'class IPlayer;') { throw 'Provider.h has no IPlayer forward declaration' }
+          $pc = Get-Content 'vp\vampire-src\Provider.cpp' -Raw
+          if ($pc -notmatch '\.\./\.\./Share/Packet/Service/Game\.h') { throw 'Provider.cpp has a wrong Share include' }
+          Write-Host 'PAYLOAD_CHECKED'
+          Get-ChildItem vp -Recurse | Select-Object FullName, Length | Format-Table -AutoSize | Out-String | Write-Host
+
+      # ------------------------------------------------------------------ client
+      - name: Fetch the client source
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:CLIENT_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:CLIENT_ASSET } | Select-Object -First 1
+          if (-not $a) { throw "no $env:CLIENT_ASSET asset" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:CLIENT_ASSET
+          Expand-Archive -Path $env:CLIENT_ASSET -DestinationPath src -Force
+          Write-Host 'CLIENT_SOURCE_READY'
+
+      - name: Copy the vampire module into the client tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src\Game\ClientShellDLL\clientshellshared'
+          if (-not (Test-Path $dst)) { throw "missing $dst" }
+          foreach ($f in @('Vampire.cpp','Vampire.h')) {
+            if (-not (Test-Path (Join-Path 'vp\vampire-src' $f))) { throw "missing vp\vampire-src\$f" }
+            Copy-Item (Join-Path 'vp\vampire-src' $f) (Join-Path $dst $f) -Force
+          }
+          Write-Host 'VAMPIRE_COPIED'
+
+      - name: Apply the client patch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git apply --check -p1 --directory=src vp\vampire-client.patch
+          if ($LASTEXITCODE -ne 0) { throw 'vampire-client.patch does not apply' }
+          git apply -p1 --directory=src vp\vampire-client.patch
+          if ($LASTEXITCODE -ne 0) { throw 'vampire-client.patch failed to apply' }
+          $i = Get-Content 'src\Game\ClientShellDLL\clientshellshared\InterfaceMgr.cpp' -Raw
+          if ($i -notmatch 'IsExorcismWeapon') { throw 'InterfaceMgr.cpp has no IsExorcismWeapon call' }
+          $v = Get-Content 'src\Game\ClientShellDLL\clientshellshared\ClientShellShared.vcxproj' -Raw
+          if ($v -notmatch 'Vampire\.cpp') { throw 'Vampire.cpp is not in ClientShellShared.vcxproj' }
+          $n = Get-Content 'src\Game\ClientShellDLL\clientshellshared\Network.cpp' -Raw
+          if ($n -notmatch 'CS_Stake') { throw 'Network.cpp has no CS_Stake' }
+          Write-Host 'VAMPIRE_CLIENT_APPLIED'
+
+      - name: Find the client project
+        id: proj
+        shell: pwsh
+        run: |
+          $hit = $null
+          foreach ($p in (Get-ChildItem src -Recurse -Filter *.vcxproj)) {
+            $x = [xml](Get-Content $p.FullName)
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+          }
+          if (-not $hit) { throw 'no vcxproj compiles ScreenInventory.cpp' }
+          Write-Host ('PROJECT=' + $hit)
+          "PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Restore DirectX 8.1 SDK from cache
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 4 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+
+      - name: Locate the SDK headers and libraries
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $inc) { throw 'DX8 include folder not found' }
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the client shell
+        shell: cmd
+        run: |
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          msbuild "%PROJ%" /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == last 40 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 40"
+          if %RC% neq 0 goto buildfail
+          echo CLIENT_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo CLIENT_BUILD_FAILED rc=%RC%
+          exit /b 1
+
+      - name: Report the built dll
+        if: always()
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem src -Recurse -Filter CShell.dll -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $dll) { Write-Host 'NO_CSHELL_DLL'; exit 0 }
+          Write-Host ('CSHELL_DLL=' + $dll.FullName)
+          Write-Host ('CSHELL_BYTES=' + $dll.Length)
+
+      - name: Upload the client log and dll
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vampire-client
+          path: |
+            build.log
+            src/**/CShell.dll
+          if-no-files-found: warn
+
+      # ------------------------------------------------------------------ server
+      - name: Fetch the server source
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:SERVER_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:SERVER_ASSET } | Select-Object -First 1
+          if (-not $a) { throw "no $env:SERVER_ASSET asset" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:SERVER_ASSET
+          Expand-Archive -Path $env:SERVER_ASSET -DestinationPath src2 -Force
+          Write-Host 'SERVER_SOURCE_READY'
+
+      - name: Copy the vampire provider into the server tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src2\GameServer\Vampire'
+          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          foreach ($f in @('Provider.cpp','Provider.h')) {
+            if (-not (Test-Path (Join-Path 'vp\vampire-src' $f))) { throw "missing vp\vampire-src\$f" }
+            Copy-Item (Join-Path 'vp\vampire-src' $f) (Join-Path $dst $f) -Force
+          }
+          Write-Host 'PROVIDER_COPIED'
+
+      - name: Apply the server patch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git apply --check -p1 --directory=src2 vp\vampire-server.patch
+          if ($LASTEXITCODE -ne 0) { throw 'vampire-server.patch does not apply' }
+          git apply -p1 --directory=src2 vp\vampire-server.patch
+          if ($LASTEXITCODE -ne 0) { throw 'vampire-server.patch failed to apply' }
+          $k = Get-Content 'src2\GameServer\Player\State\Play\CommonProcess\OnKill.cpp' -Raw
+          if ($k -notmatch 'Vampire::Provider') { throw 'OnKill.cpp has no vampire hook' }
+          Write-Host 'VAMPIRE_SERVER_APPLIED'
+
+      - name: Build CPSSO stub library
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src2\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+
+      - name: Build the server solution
+        shell: cmd
+        run: |
+          msbuild src2\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > server.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" server.log
+          echo == last 40 lines
+          powershell -NoProfile -Command "Get-Content server.log -Tail 40"
+          if %RC% neq 0 goto srvfail
+          echo SERVER_BUILD_OK
+          exit /b 0
+          :srvfail
+          echo SERVER_BUILD_FAILED rc=%RC%
+          exit /b 1
+
+      - name: Report the built exe
+        if: always()
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src2 -Recurse -Filter GameServer.exe -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $exe) { Write-Host 'NO_GAMESERVER_EXE'; exit 0 }
+          Write-Host ('GAMESERVER_EXE=' + $exe.FullName)
+          Write-Host ('GAMESERVER_BYTES=' + $exe.Length)
+
+      - name: Upload the server log and exe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vampire-server
+          path: |
+            server.log
+            src2/**/GameServer.exe
+          if-no-files-found: warn
