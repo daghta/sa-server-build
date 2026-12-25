@@ -4,12 +4,15 @@
     "push": {
       "branches": [
         "main"
+      ],
+      "paths": [
+        "build-v*.ps1"
       ]
     },
     "workflow_dispatch": null
   },
   "permissions": {
-    "contents": "read"
+    "contents": "write"
   },
   "jobs": {
     "unit": {
@@ -53,7 +56,7 @@
           "uses": "actions/upload-artifact@v4",
           "with": {
             "name": "client-unit",
-            "path": "build.log\nclient-full-*.zip\nsrc/**/*.dll\nsrc/**/*.exe\n",
+            "path": "build.log\nbuild-test.log\ntest-shot.png\nclient-test/Game/error.log\nclient-full-*.zip\nsrc/**/*.dll\nsrc/**/*.exe\n",
             "if-no-files-found": "warn"
           }
         },
