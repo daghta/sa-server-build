@@ -1,2 +1,1 @@
-rez=[D:\a\sa-server-build\sa-server-build\deditproj] keymgr=6C35F140
-rez=[D:\a\sa-server-build\sa-server-build\deditproj] keymgr=6C46F140
+rez=[D:\a\sa-server-build\sa-server-build\deditproj] keymgr=6CB2F140
