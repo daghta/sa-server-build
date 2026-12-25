@@ -1,0 +1,59 @@
+name: weapons-fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Swap WEAPONS.TXT in the delivered client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Say($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $ProgressPreference = 'SilentlyContinue'
+          $url = 'https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/v3-revo-record/client-full-1.zip'
+          Invoke-WebRequest -Uri $url -OutFile 'client.zip'
+          Say ('downloaded client.zip: ' + (Get-Item 'client.zip').Length + ' bytes')
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path $sevenZip)) { throw '7-Zip not found' }
+          & $sevenZip x 'client.zip' '-oout' 'Game\SA_SCRIPTS\WEAPONS.TXT' -y | Select-Object -Last 3 | ForEach-Object { Say $_ }
+          $f = 'out\Game\SA_SCRIPTS\WEAPONS.TXT'
+          if (-not (Test-Path $f)) { throw 'WEAPONS.TXT was not extracted' }
+          Say ('WEAPONS.TXT bytes: ' + (Get-Item $f).Length)
+          $t = [System.IO.File]::ReadAllText($f)
+          $before = ([regex]::Matches($t, '(?m)^\[weapon21\]')).Count
+          $t = $t -replace '(?m)^\[weapon21\]', '[Weapon21]'
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $sections = ([regex]::Matches($t, '(?m)^\[Weapon\d+\]')).Count
+          $lower = ([regex]::Matches($t, '(?m)^\[weapon\d+\]')).Count
+          Say ('lowercase [weapon21] found: ' + $before)
+          Say ('[WeaponNN] sections after the fix: ' + $sections)
+          Say ('lowercase sections left: ' + $lower)
+          if ($before -ne 1) { throw ('expected exactly one [weapon21], found ' + $before) }
+          if ($sections -ne 26) { throw ('expected 26 [WeaponNN] sections, found ' + $sections) }
+          if ($lower -ne 0) { throw 'a lowercase weapon section is still there' }
+          Copy-Item 'client.zip' 'weapons-client.zip' -Force
+          & $sevenZip u 'weapons-client.zip' 'out\Game\SA_SCRIPTS\WEAPONS.TXT' | Select-Object -Last 3 | ForEach-Object { Say $_ }
+          if ($LASTEXITCODE -ne 0) { throw ('7z update rc=' + $LASTEXITCODE) }
+          Say ('weapons-client.zip: ' + (Get-Item 'weapons-client.zip').Length + ' bytes')
+          & gh release view weapons-fix-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create weapons-fix-v1 --repo $env:GITHUB_REPOSITORY --title 'Weapons table fix - client' --notes 'The delivered client with one change: Game/SA_SCRIPTS/WEAPONS.TXT now spells [Weapon21] the same way as every other section. Nothing else in the package changed.' 2>&1 | ForEach-Object { Say $_ }
+          }
+          & gh release upload weapons-fix-v1 'weapons-client.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Say $_ }
+          Say ('upload rc=' + $LASTEXITCODE)
+          $new = 'https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/weapons-fix-v1/weapons-client.zip'
+          try {
+            $r = Invoke-WebRequest -Uri $new -Method Head -MaximumRedirection 5 -UseBasicParsing
+            Say ('download HEAD: ' + $r.StatusCode + ' length=' + $r.Headers['Content-Length'])
+          } catch { Say ('download HEAD failed: ' + $_.Exception.Message) }
+          Say ('url: ' + $new)
