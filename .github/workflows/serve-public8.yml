@@ -1,0 +1,144 @@
+name: serve-public-v8
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'How long to keep the server and the tunnels up (minutes)'
+        required: true
+        default: '60'
+
+permissions:
+  contents: read
+
+jobs:
+  serve:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the server and the databases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -Uri 'https://github.com/daghta/sudden-attack/releases/download/v1/sudden-attack-server.zip' -OutFile 'srv.zip' -MaximumRedirection 5
+          Invoke-WebRequest -Uri 'https://github.com/daghta/sudden-attack/releases/download/v1/sudden-attack-databases.zip' -OutFile 'db.zip' -MaximumRedirection 5
+          Invoke-WebRequest -Uri 'https://github.com/daghta/sudden-attack/releases/download/v1/seed-server.sql' -OutFile 'seed-server.sql' -MaximumRedirection 5
+          Expand-Archive -Path 'srv.zip' -DestinationPath 'server' -Force
+          Expand-Archive -Path 'db.zip' -DestinationPath 'db' -Force
+          "server exe: " + (Get-ChildItem 'server' -Recurse -Filter 'GameServerDebug.exe' | Select-Object -First 1).FullName | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Start LocalDB and load the databases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Say($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $ldb = 'C:\Program Files\Microsoft SQL Server\150\Tools\Binn\SqlLocalDB.exe'
+          if (-not (Test-Path $ldb)) {
+            $ldb = (Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter 'SqlLocalDB.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          }
+          Say ('sqllocaldb: ' + $ldb)
+          & $ldb create MSSQLLocalDB 2>&1 | ForEach-Object { Say ('ldb create: ' + $_) }
+          & $ldb start MSSQLLocalDB 2>&1 | ForEach-Object { Say ('ldb start: ' + $_) }
+          & $ldb info MSSQLLocalDB 2>&1 | ForEach-Object { Say ('ldb info: ' + $_) }
+          $i = '(localdb)\MSSQLLocalDB'
+          $ok = $false
+          for ($n = 1; $n -le 12; $n++) {
+            Start-Sleep -Seconds 5
+            $probe = sqlcmd -S $i -E -h -1 -Q 'SELECT 1' 2>&1
+            if ($LASTEXITCODE -eq 0) { $ok = $true; Say ('localdb reachable after ' + ($n*5) + 's'); break }
+            Say ('probe ' + ($n*5) + 's: ' + (($probe | Out-String).Trim()))
+          }
+          if (-not $ok) { throw 'localdb never became reachable' }
+          sqlcmd -S $i -E -b -i 'db\schema.sql' 2>&1 | Select-Object -Last 2 | ForEach-Object { Say $_ }
+          Say ('schema rc=' + $LASTEXITCODE)
+          sqlcmd -S $i -E -d LOW_DB -b -i 'db\clan3.sql' 2>&1 | Out-Null
+          Say ('clan3 rc=' + $LASTEXITCODE)
+          sqlcmd -S $i -E -d LOW_DB -b -i 'db\seed-admin.sql' 2>&1 | Out-Null
+          Say ('seed rc=' + $LASTEXITCODE)
+          sqlcmd -S $i -E -d LOW_DB -b -i 'seed-server.sql' 2>&1 | ForEach-Object { Say $_ }
+          Say ('server row rc=' + $LASTEXITCODE)
+          $q = "SELECT COUNT(*) FROM LOW_DB.dbo.ServerStatus"
+          sqlcmd -S $i -E -h -1 -Q $q 2>&1 | ForEach-Object { Say ('ServerStatus rows: ' + $_) }
+
+      - name: Start the server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Say($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $cfg = 'server\Config.ini'
+          $conn = 'Provider=MSOLEDBSQL;Data Source=(localdb)\MSSQLLocalDB;Initial Catalog=LOW_DB;Integrated Security=SSPI;Connect Timeout=5'
+          $t = [System.IO.File]::ReadAllText($cfg)
+          $t = [regex]::Replace($t, '(?m)^DB_Conn\s*=.*$', ('DB_Conn = ' + $conn))
+          $t = [regex]::Replace($t, '(?m)^IP\s*=\s*[0-9.]+', 'IP = 127.0.0.1')
+          [System.IO.File]::WriteAllText($cfg, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $exe = (Get-ChildItem 'server' -Recurse -Filter 'GameServerDebug.exe' | Select-Object -First 1).FullName
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru -RedirectStandardOutput 'server.log' -RedirectStandardError 'server.err' -WindowStyle Hidden
+          Start-Sleep -Seconds 15
+          $p.Refresh()
+          Say ('server alive: ' + (-not $p.HasExited))
+          $ports = @(); try { $ports = (Get-NetTCPConnection -OwningProcess $p.Id -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort | Sort-Object) } catch { }
+          Say ('server listening: [' + ($ports -join ',') + ']')
+          Say '--- server log'
+          if (Test-Path 'server.log') { Get-Content 'server.log' | ForEach-Object { Say $_ } }
+          if (-not ($ports -contains 12000)) { throw 'the server is not listening on 12000' }
+
+      - name: Open the tunnels
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Say($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # pinggy: free tcp tunnel, no account.  The Windows ssh prints nothing
+          # in plain mode, so the tunnel runs through plink (PuTTY), which does.
+          $ProgressPreference = 'SilentlyContinue'
+          try {
+            Invoke-WebRequest -Uri 'https://the.earth.li/~sgtatham/putty/latest/w64/plink.exe' -OutFile 'plink.exe'
+            Say ('plink.exe bytes: ' + (Get-Item 'plink.exe').Length)
+          } catch { Say ('FAILED: download plink'); Say ('error: ' + $_.Exception.Message) }
+          Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'echo y | plink.exe -ssh -T -P 443 -R 0:localhost:12000 tcp@a.pinggy.io > tun12000.log 2>&1' -NoNewWindow
+          $found = $null
+          for ($i = 0; $i -lt 15; $i++) {
+            Start-Sleep -Seconds 4
+            $raw = ''
+            if (Test-Path 'tun12000.log') { $raw = [string](Get-Content 'tun12000.log' -Raw) }
+            if ($raw) {
+              $m = [regex]::Match($raw, 'tcp://[A-Za-z0-9.\-]+:\d+')
+              if ($m.Success) { $found = $m.Value; break }
+            }
+          }
+          if ($found) { Say ('tunnel address: ' + $found) } else { Say 'no address yet' }
+          $raw = ''
+          if (Test-Path 'tun12000.log') { $raw = [string](Get-Content 'tun12000.log' -Raw) }
+          Say ('tun12000.log bytes: ' + $raw.Length)
+          ($raw -replace "[^\x20-\x7E]", ' ') -split "`n" | Select-Object -First 15 | ForEach-Object { Say ('LOG ' + $_.Trim()) }
+
+      - name: Report the public address and hold
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Say($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $all = ''
+          foreach ($f in @('tun12000.log','tun12000.err')) { if (Test-Path $f) { $all += (Get-Content $f -Raw) } }
+          $urls = [regex]::Matches($all, 'tcp://[A-Za-z0-9.\-]+:\d+') | ForEach-Object { $_.Value } | Select-Object -Unique
+          Say '## public endpoints'
+          if ($urls) { foreach ($u in $urls) { Say ('tcp://' + $u) } } else { Say 'no public address was printed by the tunnel' }
+          foreach ($u in $urls) {
+            $hp = $u -replace '^tcp://',''
+            $h = $hp.Split(':')[0]
+            $port = [int]$hp.Split(':')[1]
+            try {
+              $c = New-Object System.Net.Sockets.TcpClient
+              $c.Connect($h, $port)
+              Say ('connect tcp://' + $hp + ' : ' + $c.Connected)
+              $c.Close()
+            } catch { Say ('connect tcp://' + $hp + ' failed: ' + $_.Exception.Message) }
+          }
+          $mins = [int]'${{ github.event.inputs.minutes }}'
+          Say ('holding for ' + $mins + ' minutes')
+          Start-Sleep -Seconds ($mins * 60)
