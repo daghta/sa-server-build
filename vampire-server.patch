@@ -1,3 +1,68 @@
+--- a/Share/Packet/Service/Game.h
++++ b/Share/Packet/Service/Game.h
+@@ -411,4 +411,61 @@
+ 	unsigned char			m_byBlueWin;
+ };
+ 
++// vampire mode protocol.  bump this when a packet in this group changes
++// shape; the client prints a warning on a mismatch instead of reading a packet
++// it does not understand.
++#define VAMPIRE_PROTOCOL		1
++
++struct NN_Convert
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nGameCode + 43 };
++
++	int						m_nAttacker;
++	int						m_nVictim;
++	unsigned short			m_nWeaponId;
++};
++
++struct NN_Stake
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nGameCode + 44 };
++
++	int						m_nAttacker;
++	int						m_nVictim;
++};
++
++struct SN_VampireState
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nGameCode + 45 };
++
++	int						m_nIndex;
++	unsigned char			m_byVampire;
++	unsigned char			m_byOut;
++	unsigned char			m_byPhase;
++	unsigned short			m_nRemainSec;
++};
++
++struct SN_NoRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nGameCode + 46 };
++
++	unsigned char			m_byReason;
++	unsigned short			m_nWeaponId;
++};
++
++struct SN_VampireInfo
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nGameCode + 47 };
++
++	unsigned short			m_nRemainSec;
++	unsigned char			m_byHumanCount;
++	unsigned char			m_byVampireCount;
++	unsigned char			m_byOutCount;
++	unsigned char			m_byProtocol;
++};
++
+ } /* Channel */				} /* Service */				} /* Packet */
+\ No newline at end of file
 --- a/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
 +++ b/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
 @@ -4,6 +4,7 @@
@@ -8,15 +73,13 @@
  #include "../../../../Room/IResult.h"
  #include "../../../../Room/IProcess.h"
  #include "../../../../Player/IResult.h"
-@@ -34,6 +35,22 @@
- 
+@@ -35,6 +36,21 @@
  	default :
  		break;
-+	}
+ 	}
 +
-+	// vampire: the role book, the conversion delay and exorcism.  A kill
-+	// that the provider refuses is dropped here, so it is never counted and
-+	// never relayed to the clients.
++	// vampire: the role book.  A kill the provider refuses is dropped here, so
++	// it is never counted and never relayed to the clients.
 +	{
 +		typedef				::Packet::Service::Game::NN_Kill
 +							NN_KILL;
@@ -28,29 +91,75 @@
 +					pRoom, pKill->m_nKiller, pKill->m_nVictim,
 +					pKill->m_bHeadShot, (CINT)pKill->m_nModelID );
 +		}
- 	}
++	}
  }
  
---- a/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
-+++ b/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
-@@ -5,6 +5,7 @@
- 
- #include "../../../../IRoom.h"
- #include "../../../../Player/IResult.h"
-+#include "../../../../Vampire/Provider.h"
- 
- namespace GameServer {		namespace Player {			namespace State {
- namespace Play {			namespace CommonProcess {
-@@ -19,6 +20,9 @@
- 
- 		pPlayer				= i_pMemento->GetRoom()->GetNextPlayer();
+ inline void
+@@ -92,7 +108,10 @@
  	}
+ 
+ 	CUINT nTotalDead		= pRoom->GetResult()->GetKillCount( pKiller->GetMemento()->GetTeam() );
+-	if( nTotalDead >= pRoom->GetOption().GetKillLimit() )
++	// vampire: a vampire room ends on its own three rules, never on the kill
++	// limit of the death match it runs on top of
++	if( ::GameServer::Vampire::Provider::Instance().IsActive( pRoom ) == FALSE &&
++		nTotalDead >= pRoom->GetOption().GetKillLimit() )
+ 	{
+ 		typedef				::LogicObject::Player::Type::E_TEAM
+ 							E_TEAM;
+--- a/GameServer/Player/State/Play/RespawnRoom.cpp
++++ b/GameServer/Player/State/Play/RespawnRoom.cpp
+@@ -1,5 +1,7 @@
+ #include "StdAfx.h"
+ 
++#include "../../../Vampire/Provider.h"
 +
-+	// vampire: a new round clears the roles and restarts the host countdown
-+	::GameServer::Vampire::Provider::Instance().ResetRoom( i_pMemento->GetRoom() );
- }
+ #include "./RespawnRoom.h"
+ #include "./CommonProcess/OnKill.h"
+ #include "./CommonProcess/OnSuicide.h"
+@@ -51,6 +53,9 @@
+ 	namespace				P = ::Packet::Service::Player;
+ 	namespace				R = ::Packet::Service::Room;
  
++	// vampire: the casts the tick thread queued go out here, on the packet path
++	::GameServer::Vampire::Provider::Instance().Flush( i_pMemento->GetRoom() );
++
+ 	switch( i_pPacket->GetCommand() )
+ 	{
+ 	case G::NN_Kill::s_nCode :
+@@ -122,6 +127,32 @@
+ 		CommonProcess::OnNetLoss::Execute( i_pMemento, i_pPacket );
+ 		break;
  
++	case G::NN_Convert::s_nCode :
++	{
++		typedef				::Packet::Service::Game::NN_Convert
++							NN_CONVERT;
++		NN_CONVERT * pReq	= static_cast< NN_CONVERT * >( i_pPacket );
++		if( i_pMemento->GetPlayer() == i_pMemento->GetRoom()->GetSuperPeer() )
++		{
++			::GameServer::Vampire::Provider::Instance().OnConvert(
++					i_pMemento->GetRoom(), pReq->m_nAttacker, pReq->m_nVictim );
++		}
++	}
++	break;
++
++	case G::NN_Stake::s_nCode :
++	{
++		typedef				::Packet::Service::Game::NN_Stake
++							NN_STAKE;
++		NN_STAKE * pReq		= static_cast< NN_STAKE * >( i_pPacket );
++		if( i_pMemento->GetPlayer() == i_pMemento->GetRoom()->GetSuperPeer() )
++		{
++			::GameServer::Vampire::Provider::Instance().OnStake(
++					i_pMemento->GetRoom(), pReq->m_nAttacker, pReq->m_nVictim );
++		}
++	}
++	break;
++
+ 	default :
+ 		break;
+ 	}
 --- a/GameServer/GameServer.vcxproj
 +++ b/GameServer/GameServer.vcxproj
 @@ -172,6 +172,7 @@
