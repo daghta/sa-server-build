@@ -20,5 +20,5 @@ srf
 deb
 sf
 si
-dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6C26F140 fx=6C2A4940 srf=6C284EB8 deb=6C264B28 sf=6C282550 si=6C27E838
+dir=D:\a\sa-server-build\sa-server-build\deditproj keymgr=6C1EF140 fx=6C224940 srf=6C204EB8 deb=6C1E4B28 sf=6C202550 si=6C1FE838
 thread done
