@@ -1,0 +1,38 @@
+--- a/Game/ClientShellDLL/clientshellshared/InterfaceMgr.cpp
++++ b/Game/ClientShellDLL/clientshellshared/InterfaceMgr.cpp
+@@ -29,2 +29,3 @@
+ #include "MissionMgr.h"
++#include "Vampire.h"
+ #include "ScreenPreload.h"
+@@ -935,2 +936,5 @@
+ 	GetPlayerStats()->Update();
++
++	// vampire: round changes, the host pick and the conversions that came due
++	CVampireState::Get()->Update();
+ 
+@@ -5698,2 +5702,7 @@
+ 	if( !pVictim || !pScorer ) return;
++
++	// vampire: every client receives every kill in the room, so the roles are
++	// derived here on all clients at the same moment.  The server keeps the
++	// authoritative book; this copy only drives the model swap.
++	CVampireState::Get()->OnKill( nScorer, nVictim, pScorer->hObject, pVictim->hObject );
+ 
+--- a/Game/ClientShellDLL/clientshellshared/ClientShellShared.vcxproj
++++ b/Game/ClientShellDLL/clientshellshared/ClientShellShared.vcxproj
+@@ -205,6 +205,7 @@
+     <ClCompile Include="CameraOffsetMgr.cpp" />
+     <ClCompile Include="ChainedFX.cpp" />
+     <ClCompile Include="CharacterFX.cpp" />
++    <ClCompile Include="Vampire.cpp" />
+     <ClCompile Include="CheatMgr.cpp" />
+     <ClCompile Include="ClientButeMgr.cpp" />
+     <ClCompile Include="ClientFXDB.cpp" />
+@@ -412,6 +413,7 @@
+     <ClInclude Include="CameraOffsetMgr.h" />
+     <ClInclude Include="ChainedFX.h" />
+     <ClInclude Include="CharacterFX.h" />
++    <ClInclude Include="Vampire.h" />
+     <ClInclude Include="CheatMgr.h" />
+     <ClInclude Include="ClientButeMgr.h" />
+     <ClInclude Include="ClientFXDB.h" />
