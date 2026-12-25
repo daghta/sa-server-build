@@ -1,38 +1,40 @@
-name: server
-
-on:
-  push:
-    paths: ['server-run.ps1']
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  server:
-    runs-on: windows-2022
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Run the server script
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if (-not (Test-Path 'server-run.ps1')) {
-            "no server-run.ps1 in this commit" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            exit 0
+{
+  "name": "server",
+  "on": {
+    "push": {
+      "paths": [
+        "server-run*.ps1"
+      ]
+    },
+    "workflow_dispatch": null
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "server": {
+      "runs-on": "windows-2022",
+      "timeout-minutes": 45,
+      "steps": [
+        {
+          "uses": "actions/checkout@v4"
+        },
+        {
+          "name": "Run the server script",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference = 'Stop'\n$scripts = @(Get-ChildItem -File -Filter 'server-run*.ps1' | Sort-Object { [int](($_.BaseName -replace '\\D','')) } -Descending)\nif ($scripts.Count -eq 0) { \"no server-run*.ps1 in this commit\" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; exit 0 }\n$s = $scripts[0]\n\"running $($s.Name) $($s.Length) bytes\" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8\n& pwsh -NoProfile -File $s.FullName\nexit $LASTEXITCODE\n"
+        },
+        {
+          "name": "Upload the server logs",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "server-run",
+            "path": "server.log\nserver.err\nserver/Config.ini\n",
+            "if-no-files-found": "warn"
           }
-          & pwsh -NoProfile -File server-run.ps1
-          exit $LASTEXITCODE
-
-      - name: Upload the server logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: server-run
-          path: |
-            server.log
-            server.err
-            server/Config.ini
-          if-no-files-found: warn
+        }
+      ]
+    }
+  }
+}
