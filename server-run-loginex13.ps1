@@ -23,7 +23,7 @@ try {
   & git add -A 2>&1 | Out-Null
   & git -c user.email=b@b -c user.name=b commit -q -m base 2>&1 | Out-Null
   Say ('git base committed: ' + $LASTEXITCODE)
-  foreach ($p in @('bighead4.patch', 'vampire-server.patch')) {
+  foreach ($p in @('bighead4.patch', 'vampire-server.patch', 'rec\record-server.patch')) {
     $pf = Join-Path $root $p
     $pt = [System.IO.File]::ReadAllText($pf)
     $pt = $pt -replace "`r`n", "`n"
