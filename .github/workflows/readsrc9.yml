@@ -1,0 +1,26 @@
+name: readsrc9
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/readsrc9.yml'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Print the popup and the edit box
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/client-src-v2/clientsrc2.zip') -OutFile 'cs.zip' -MaximumRedirection 5
+          Expand-Archive -Path 'cs.zip' -DestinationPath src -Force
+          foreach ($n in @('PopupPassword.h','PopupPassword.cpp','PopupNickName.h','ltguieditbox.h')) {
+            $f = Get-ChildItem src -Recurse -Filter $n | Select-Object -First 1
+            if (-not $f) { Note ('MISSING ' + $n); continue }
+            Note ('===== ' + $f.FullName.Substring(4) + ' ' + $f.Length)
+            foreach ($l in (Get-Content $f.FullName)) { Note ($l) }
+          }
