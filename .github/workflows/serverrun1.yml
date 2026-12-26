@@ -1,0 +1,70 @@
+name: serverrun1
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverrun1.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runit:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build the server with the shop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          & pwsh -NoProfile -File .\sap\server-run-shop16.ps1
+          exit $LASTEXITCODE
+      - name: SQL Server Express on the runner
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $svc = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+          if (-not $svc) { Note 'SQL: MSSQL$SQLEXPRESS is not installed on this runner'; exit 0 }
+          Note ('SQL service status: ' + $svc.Status)
+          if ($svc.Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 5 }
+          $svc = Get-Service -Name 'MSSQL$SQLEXPRESS'
+          Note ('SQL service now: ' + $svc.Status)
+          & sqlcmd -S '.\SQLEXPRESS' -E -Q "SELECT @@VERSION" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+      - name: Create the database and run the scripts
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & sqlcmd -S '.\SQLEXPRESS' -E -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          $files = Get-ChildItem 'sql' -Filter *.sql -ErrorAction SilentlyContinue | Sort-Object Name
+          if (-not $files) { Note 'no sql\*.sql in the repo'; exit 0 }
+          foreach ($f in $files) {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -i $f.FullName 2>&1
+            $rc = $LASTEXITCODE
+            Note ($f.Name + ' rc=' + $rc)
+            foreach ($l in ($o | Select-Object -First 6)) { Note ('   ' + $l) }
+          }
+      - name: Run the server and send 17802
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File .\runtest\run-17802.ps1
+          exit 0
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serverrun1-logs
+          path: |
+            run/stdout.txt
+            run/stderr.txt
+            run/Config.ini
+          if-no-files-found: ignore
+# trigger 2026-12-26 22:00 (first real run: 17802 against a live process)
