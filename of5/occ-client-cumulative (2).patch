@@ -1,0 +1,2802 @@
+diff -urN orig/Game/ClientShellDLL/Lib_LogicObject/Room/Option.h cli/Game/ClientShellDLL/Lib_LogicObject/Room/Option.h
+--- orig/Game/ClientShellDLL/Lib_LogicObject/Room/Option.h	2007-08-13 17:49:34.000000000 +0300
++++ cli/Game/ClientShellDLL/Lib_LogicObject/Room/Option.h	2026-12-26 12:25:21.947149097 +0300
+@@ -7,6 +7,7 @@
+ public:
+ 	struct E_MODE {			enum ENUM {
+ 		RESPAWN				= 3,
++		OCCUPATION			= 4,
+ 		BOMB				= 5,
+ 		__MAX__
+ 	}; /* ENUM */			}; /* E_MODE */
+diff -urN orig/Game/ClientShellDLL/Lib_Packet/Login.h cli/Game/ClientShellDLL/Lib_Packet/Login.h
+--- orig/Game/ClientShellDLL/Lib_Packet/Login.h	2007-08-14 19:28:56.000000000 +0300
++++ cli/Game/ClientShellDLL/Lib_Packet/Login.h	2026-12-26 11:56:11.008501927 +0300
+@@ -415,4 +415,30 @@
+ 
+ };
+ 
++/* Occupation mode: the player asked for an instant respawn and accepted the
++   charge. No payload: the server knows who asked and what it costs. */
++struct CS_InstantRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nLoginCode + 11, };
++};
++
++/* Answer to CS_InstantRespawn. The new balance is not sent here; the client
++   reads it from the property packet it already gets from the shop. */
++struct SA_InstantRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nLoginCode + 12, };
++
++	struct E_RESULT {		enum ENUM {
++		SUCCESS					= 0,
++		FAIL_NOT_ENOUGH_MONEY,
++		FAIL_NO_USER,
++		FAIL_DB,
++
++	}; /* ENUM */			}; /* E_RESULT */
++
++	unsigned char			m_byResult;
++};
++
+ } /* Login */				} /* Packet */
+diff -urN orig/Game/ClientShellDLL/Lib_Packet/Service/Game.h cli/Game/ClientShellDLL/Lib_Packet/Service/Game.h
+--- orig/Game/ClientShellDLL/Lib_Packet/Service/Game.h	2007-08-13 17:49:36.000000000 +0300
++++ cli/Game/ClientShellDLL/Lib_Packet/Service/Game.h	2026-12-26 12:25:21.947235407 +0300
+@@ -89,6 +89,16 @@
+ 	enum					{ s_nCode = s_nGameCode + 4 };
+ };
+ 
++/* Occupation: the round result the base decided. m_byWinnerTeam is an
++   E_TEAM value: 0 red, 1 blue, 2 draw. Sent by the super peer. */
++struct CN_OccupationResult
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nGameCode + 35 };
++
++	unsigned char			m_byWinnerTeam;
++};
++
+ struct SN_ResultTotal
+ :	public					CPacket
+ {
+diff -urN orig/Game/ClientShellDLL/clientshellshared/GameClientShell.cpp cli/Game/ClientShellDLL/clientshellshared/GameClientShell.cpp
+--- orig/Game/ClientShellDLL/clientshellshared/GameClientShell.cpp	2026-12-21 18:13:40.000000000 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/GameClientShell.cpp	2026-12-26 11:58:42.028147289 +0300
+@@ -2520,12 +2520,60 @@
+ 		case MID_MUSIC:					HandleMsgMusic				(cSubMsg);	break;
+ 		case MID_PLAYER_LOADCLIENT:		HandleMsgPlayerLoadClient	(cSubMsg);	break;
+ 		case MID_GAME_PAUSE:			HandleMsgPauseGame			(cSubMsg);	break;
++		case MID_OCCUPATION_UPDATE:		HandleMsgOccupationUpdate	(cSubMsg);	break;
++		case MID_OCCUPATION_PROMPT:		HandleMsgOccupationPrompt	(cSubMsg);	break;
+ 
+ 		default: 						HandleMsgDefault			(cSubMsg);	break;
+ 	}
+ }
+ 
+ 
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CGameClientShell::HandleMsgOccupationUpdate
++//
++//	PURPOSE:	The server told us what an occupation base is doing.
++//
++// ----------------------------------------------------------------------- //
++
++void CGameClientShell::HandleMsgOccupationUpdate(ILTMessage_Read *pMsg)
++{
++	if( !pMsg || !g_pHUDDoomsday )
++	{
++		return;
++	}
++
++	uint8 const nTeam = pMsg->Readuint8( );
++	uint8 const nOwner = pMsg->Readuint8( );
++	uint8 const nState = pMsg->Readuint8( );
++	uint16 const nRemaining = pMsg->Readuint16( );
++	uint16 const nTotal = pMsg->Readuint16( );
++	uint16 const nChanges = pMsg->Readuint16( );
++
++	g_pHUDDoomsday->SetOccupation( nTeam, nOwner, nState, nRemaining, nTotal, nChanges );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CGameClientShell::HandleMsgOccupationPrompt
++//
++//	PURPOSE:	The server told this player what to do about the base: hold E,
++//				that the team already owns it, or that it just changed hands.
++//
++// ----------------------------------------------------------------------- //
++
++void CGameClientShell::HandleMsgOccupationPrompt(ILTMessage_Read *pMsg)
++{
++	if( !pMsg || !g_pHUDDoomsday )
++	{
++		return;
++	}
++
++	uint8 const nPrompt = pMsg->Readuint8( );
++
++	g_pHUDDoomsday->SetPrompt( nPrompt );
++}
++
+ void CGameClientShell::HandleMsgDeathUpdate(ILTMessage_Read *pMsg)
+ {
+ 	g_pMoveMgr->SetControlFlags( pMsg->Readuint32() );
+diff -urN orig/Game/ClientShellDLL/clientshellshared/GameClientShell.h cli/Game/ClientShellDLL/clientshellshared/GameClientShell.h
+--- orig/Game/ClientShellDLL/clientshellshared/GameClientShell.h	2007-08-13 17:49:32.000000000 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/GameClientShell.h	2026-12-26 11:58:42.028352119 +0300
+@@ -378,6 +378,8 @@
+ 	void	HandleMsgDefault				(ILTMessage_Read*);
+ 	void    HandleMsgProjectile             (uint8, ILTMessage_Read*);
+ 	void    HandleMsgPauseGame				(ILTMessage_Read*);
++	void	HandleMsgOccupationUpdate		(ILTMessage_Read*);
++	void	HandleMsgOccupationPrompt		(ILTMessage_Read*);
+ 	void    HandleMsgSwitchingWorldState	(ILTMessage_Read*);
+ 	void    HandleMsgMultiplayerOptions		(ILTMessage_Read*);
+ 	void	HandleMsgHHWeapon				(ILTMessage_Read*);
+diff -urN orig/Game/ClientShellDLL/clientshellshared/MissionMgr.cpp cli/Game/ClientShellDLL/clientshellshared/MissionMgr.cpp
+--- orig/Game/ClientShellDLL/clientshellshared/MissionMgr.cpp	2007-08-16 16:34:00.000000000 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/MissionMgr.cpp	2026-12-26 12:25:21.947657468 +0300
+@@ -385,6 +385,20 @@
+ 	case EG_TIME_OUT:
+ 		g_Network.CS_TimeOut();
+ 		break;	
++
++	case EG_OCCUPATION_WIN:
++	{
++		// The base decided the round: hand the winner to the room so the
++		// round result is recorded there too.
++		uint8 nTeam = msg.Readuint8();
++		g_Network.CS_OccupationResult( nTeam );
++		break;
++	}
++
++	case EG_OCCUPATION_DRAW:
++		// Nobody touched the point all round: 2 is E_TEAM::DRAW.
++		g_Network.CS_OccupationResult( 2 );
++		break;
+ 	}
+ 
+ 	return true;
+diff -urN orig/Game/ClientShellDLL/clientshellshared/Network.cpp cli/Game/ClientShellDLL/clientshellshared/Network.cpp
+--- orig/Game/ClientShellDLL/clientshellshared/Network.cpp	2007-09-05 01:57:02.000000000 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/Network.cpp	2026-12-26 12:25:21.947530228 +0300
+@@ -292,6 +292,10 @@
+ 		SC_Ranking( pPacket );
+ 		break;
+ 
++	case __P_L::SA_InstantRespawn::s_nCode:
++		SC_InstantRespawn( pPacket );
++		break;
++
+ 	case __P_C::SN_Info::s_nCode:
+ 		SC_ChannelListInfo( pPacket );
+ 		break;
+@@ -772,6 +776,24 @@
+ 	SendPacket( &m_Packets.CS_GetRoomInfo );
+ }
+ 
++/* Occupation mode: ask the server to charge the wallet for an instant
++   respawn. Nothing is deducted here; the server answers with the result. */
++void CNetwork::CS_InstantRespawn()
++{
++	SendPacket( &m_Packets.CS_InstantRespawn );
++}
++
++void CNetwork::SC_InstantRespawn( CPacket* pPacket )
++{
++	__P_L::SA_InstantRespawn * pAnswer = ( __P_L::SA_InstantRespawn * )pPacket;
++	if( pAnswer == LTNULL )
++	{
++		return;
++	}
++
++	g_pPlayerMgr->OnInstantRespawnReply( pAnswer->m_byResult );
++}
++
+ void CNetwork::CS_UserInfo( int nIndex, const char* lpszNick, unsigned int nGrade )
+ {
+ 	g_GameDoc.SetUserInfoNick( lpszNick );
+@@ -964,6 +986,13 @@
+ 	}
+ }
+ 
++void CNetwork::CS_OccupationResult( uint8 nTeam )
++{
++	g_pLTClient->CPrint( "[NETWORK] Send OccupationResult team %d", (int)nTeam );
++	m_Packets.CS_OccupationResult.m_byWinnerTeam = nTeam;
++	SendPacket( &m_Packets.CS_OccupationResult );
++}
++
+ void CNetwork::CS_ExitGameRequest()
+ {
+ 	g_pLTClient->CPrint( "[NETWORK] Send ExitGameRequest" );
+@@ -3792,6 +3821,8 @@
+ 	m_Packets.CS_LoadComplete.SetLength( sizeof(m_Packets.CS_LoadComplete) );
+ 	m_Packets.CS_TimeOut.SetCommand( m_Packets.CS_TimeOut.s_nCode );
+ 	m_Packets.CS_TimeOut.SetLength( sizeof(m_Packets.CS_TimeOut) );
++	m_Packets.CS_OccupationResult.SetCommand( m_Packets.CS_OccupationResult.s_nCode );
++	m_Packets.CS_OccupationResult.SetLength( sizeof(m_Packets.CS_OccupationResult) );
+ 	m_Packets.CS_ExitGame.SetCommand( m_Packets.CS_ExitGame.s_nCode );
+ 	m_Packets.CS_ExitGame.SetLength( sizeof(m_Packets.CS_ExitGame) );
+ 	m_Packets.CS_GameChat.SetCommand( m_Packets.CS_GameChat.s_nCode );
+@@ -3808,6 +3839,8 @@
+ 	m_Packets.CS_UserInfo.SetLength( sizeof(m_Packets.CS_UserInfo) );
+ 	m_Packets.CS_GetRoomInfo.SetCommand( m_Packets.CS_GetRoomInfo.s_nCode );
+ 	m_Packets.CS_GetRoomInfo.SetLength( sizeof(m_Packets.CS_GetRoomInfo) );
++	m_Packets.CS_InstantRespawn.SetCommand( m_Packets.CS_InstantRespawn.s_nCode );
++	m_Packets.CS_InstantRespawn.SetLength( sizeof(m_Packets.CS_InstantRespawn) );
+ 	m_Packets.CS_ChannelQuickJoin.SetCommand( m_Packets.CS_ChannelQuickJoin.s_nCode );
+ 	m_Packets.CS_ChannelQuickJoin.SetLength( sizeof(m_Packets.CS_ChannelQuickJoin) );
+ 	m_Packets.CS_PlantedBomb.SetCommand( m_Packets.CS_PlantedBomb.s_nCode );
+diff -urN orig/Game/ClientShellDLL/clientshellshared/Network.h cli/Game/ClientShellDLL/clientshellshared/Network.h
+--- orig/Game/ClientShellDLL/clientshellshared/Network.h	2007-08-14 17:31:14.000000000 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/Network.h	2026-12-26 12:25:21.947320577 +0300
+@@ -49,6 +49,7 @@
+ 	__P_L::CQ_LoginNetmarble	CS_LoginNetmarble;
+ 	__P_L::CN_Nick				CS_Nick;
+ 	__P_L::CN_Character			CS_Character;
++	__P_L::CS_InstantRespawn	CS_InstantRespawn;
+ 	
+ 	__P_C::CQ_Join				CS_JoinChannel;
+ 	__P_C::CN_Refresh			CS_RefreshChannelList;
+@@ -83,6 +84,7 @@
+ 	__P_G::NN_Suicide			CS_Suicide;	
+ 	__P_G::CN_LoadComplate		CS_LoadComplete;
+ 	__P_G::CN_Timeout			CS_TimeOut;
++	__P_G::CN_OccupationResult	CS_OccupationResult;
+ 	__P_G::CN_Exit				CS_ExitGame;
+ 	__P_G::NN_Chat				CS_GameChat;
+ 	__P_G::CN_Bomb				CS_BombState;
+@@ -213,6 +215,7 @@
+ 	void			CS_StartHostReply( LTBOOL bStarted );
+ 	void			CS_Kill( int32 nKiller, int32 nVictim, bool bHeadShot, uint16 nWeaponID );
+ 	void			CS_TimeOut();
++	void			CS_OccupationResult( uint8 nTeam );
+ 	void			CS_ExitGameRequest();
+ 	void			CS_LoadComplete();
+ 	void			CS_StartNextRound();
+@@ -236,6 +239,7 @@
+ 	void			CS_AwayChannel();
+ 	void			CS_ChannelQuickJoin( int nChannelIndex, int nRoomIndex );
+ 	void			CS_GetRoomInfo();
++	void			CS_InstantRespawn();
+ 	void			CS_Radio( uint16 nPlayerID, uint16 nRadioID, uint16 nTeamID );
+ 	void			CS_SendInvite( const char* lpszNick );
+ 	void			CS_GetLobbyUserList();
+@@ -347,6 +351,7 @@
+ 	void			SC_RefreshUserInfo( CPacket* pPacket );
+ 	
+ 	void			SC_Ranking( CPacket* pPacket );	
++	void			SC_InstantRespawn( CPacket* pPacket );	
+ 	void			SC_ServerTick( CPacket* pPacket );
+ 	void			SC_SpeedHackDetected( CPacket* pPacket );
+ 
+diff -urN orig/Game/ClientShellDLL/clientshellshared/PlayerMgr.cpp cli/Game/ClientShellDLL/clientshellshared/PlayerMgr.cpp
+--- orig/Game/ClientShellDLL/clientshellshared/PlayerMgr.cpp	2026-12-21 18:13:50.000000000 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/PlayerMgr.cpp	2026-12-26 11:58:45.418842481 +0300
+@@ -205,6 +205,9 @@
+ 	m_bInvisibleMode		= LTFALSE;
+ 
+ 	m_fEarliestRespawnTime	= 0.0f;
++	m_bRespawnRequested		= LTFALSE;
++	m_bRespawnNoMoney		= LTFALSE;
++	m_bActivateHeldSent		= false;
+ 	
+ 	m_rRotation.Init();
+ 
+@@ -1216,6 +1219,23 @@
+ void CPlayerMgr::Update()
+ {
+ 
++	// Occupation: tell the server the moment the use key goes down or comes
++	// up. Only the change goes out, so this costs nothing while nothing is
++	// being held.
++	if( IsMultiplayerGame( ))
++	{
++		bool const bHeld = g_pLTClient->IsCommandOn( COMMAND_ID_ACTIVATE ) ? true : false;
++		if( bHeld != m_bActivateHeldSent )
++		{
++			m_bActivateHeldSent = bHeld;
++
++			CAutoMessage cMsg;
++			cMsg.Writeuint8( MID_OCCUPATION_HOLD );
++			cMsg.Writeuint8( bHeld ? 1 : 0 );
++			g_pLTClient->SendToServer( cMsg.Read( ), MESSAGE_GUARANTEED );
++		}
++	}
++
+ 	// Update models (powerups) glowing...
+ 
+ 	UpdateModelGlow();
+@@ -1246,6 +1266,14 @@
+ 	// 하지 않고 시간이 되면 자동으로 respawn 하기위해 수정함.
+ 		if (IsMultiplayerGame() && !IsRevivePlayerGameType() )
+ 		{					
++			// Occupation mode: one press of the use key buys an instant respawn.
++			// The charge happens on the server; this only asks for it.
++			if ( !m_bRespawnRequested && g_pLTClient->IsCommandOn( COMMAND_ID_ACTIVATE ))
++			{
++				m_bRespawnRequested = LTTRUE;
++				g_Network.CS_InstantRespawn();
++			}
++
+             if (g_pLTClient->GetTime() > m_fEarliestRespawnTime)
+ 			{
+ 				// Allow respawn after a certain amount of time. This way the Player 
+@@ -4335,6 +4363,8 @@
+ 				case eGameTypeTeamDeathmatch:
+ 					{
+ 						m_fSendRespawnTime	= 0.0f;
++						m_bRespawnRequested	= LTFALSE;
++						m_bRespawnNoMoney	= LTFALSE;
+ 						m_fEarliestRespawnTime = g_pLTClient->GetTime() + g_vtMultiplayerRespawnWaitTime.GetFloat();
+ 					}
+ 					break;
+@@ -4518,6 +4548,24 @@
+ //
+ // --------------------------------------------------------------------------- //
+ 
++void CPlayerMgr::OnInstantRespawnReply( uint8 nResult )
++{
++	if( nResult == __P_L::SA_InstantRespawn::E_RESULT::SUCCESS )
++	{
++		// The server took the money. Drop the wait so the normal respawn path
++		// runs on the next update instead of doing it a second way.
++		m_fEarliestRespawnTime = 0.0f;
++		return;
++	}
++
++	// No money, no user, database trouble: nothing to do. The player stays in
++	// limbo and the free respawn still happens when the wait runs out.
++	if( nResult == __P_L::SA_InstantRespawn::E_RESULT::FAIL_NOT_ENOUGH_MONEY )
++	{
++		m_bRespawnNoMoney = LTTRUE;
++	}
++}
++
+ void CPlayerMgr::HandleRespawn()
+ {
+ 	if( !IsPlayerDead() || m_fSendRespawnTime > 0.0f )
+diff -urN orig/Game/ClientShellDLL/clientshellshared/PlayerMgr.h cli/Game/ClientShellDLL/clientshellshared/PlayerMgr.h
+--- orig/Game/ClientShellDLL/clientshellshared/PlayerMgr.h	2007-08-13 17:49:34.000000000 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/PlayerMgr.h	2026-12-26 11:58:45.416981289 +0300
+@@ -178,6 +178,11 @@
+     //LTBOOL      IsPlayerDead()      const { return (m_ePlayerState == PS_DEAD || m_ePlayerState == PS_DYING); }
+ 	LTBOOL      IsPlayerDead()      const { return (m_ePlayerState == PS_DEAD || m_ePlayerState == PS_DYING || m_ePlayerState == PS_GHOST || m_ePlayerState == PS_MANDATE_DEAD); }
+ 	float       GetRespawnTime()	const { return  m_fEarliestRespawnTime;}
++	/* Occupation mode: the answer of the paid instant respawn request. */
++	void		OnInstantRespawnReply( uint8 nResult );
++	/* True when the last paid respawn was refused for lack of money. The death
++	   screen reads it to show why nothing happened. */
++	LTBOOL		IsRespawnNoMoney()	const { return m_bRespawnNoMoney; }
+ 	void		SetRespawnTime( float fEarliestRespawnTime ) { m_fEarliestRespawnTime = fEarliestRespawnTime; }
+ 	
+     uint32      GetPlayerFlags()    const { return m_dwPlayerFlags; }
+@@ -386,6 +391,15 @@
+ 
+ 	void	HandleRespawn();
+ 
++	/* Set once the player asked for a paid respawn this death, so one press
++	   is one request. Cleared again when the player dies. */
++	LTBOOL	m_bRespawnRequested;
++
++	// Occupation: the use key state last sent to the server. A capture is
++	// dropped the moment the key comes up, so the change goes out at once.
++	bool	m_bActivateHeldSent;
++	LTBOOL	m_bRespawnNoMoney;
++
+ 	virtual void InitTargetMgr();
+ 
+ 	void	UpdateDamage();
+diff -urN orig/Game/ClientShellDLL/sa/HUDDoomsday.cpp cli/Game/ClientShellDLL/sa/HUDDoomsday.cpp
+--- orig/Game/ClientShellDLL/sa/HUDDoomsday.cpp	2007-08-13 17:49:36.000000000 +0300
++++ cli/Game/ClientShellDLL/sa/HUDDoomsday.cpp	2026-12-26 12:03:30.721890145 +0300
+@@ -1,10 +1,603 @@
++// ----------------------------------------------------------------------- //
++//
++// MODULE  : HUDDoomsday.cpp
++//
++// PURPOSE : Occupation HUD: countdown bar, flag badge, mission banners.
++//           Everything is drawn with flat coloured quads and the existing
++//           D3D text helper, so it needs no texture and no layout entry.
++//
++//           Layout follows the retail game as a proportion of the screen,
++//           converted to the 800x600 units the HUD uses:
++//             bar   58% of the width ->  12:1  ->  464x39 at y 8
++//             badge 112x85 of 1920   ->  47x47 at y 33
++//           Both are ratios, so they keep their shape on any resolution.
++//
++// ----------------------------------------------------------------------- //
++
+ #include "stdafx.h"
+-#include "HUDDoomsDay.h"
++#include "SAHUDMgr.h"
++#include "HanText.h"
++#include "GameDocument.h"
++
++// Bar, in 800x600 HUD units. The width is the retail proportion: the bar
++// covers 58% of the screen width, which is 464 of the 800 HUD units, and it is
++// twelve times wider than it is tall, so it comes out 39 units high. Every
++// number here is a ratio of the screen, so the bar keeps its shape on any
++// resolution.
++static float const c_fBarWidth		= 464.0f;
++// The plates are 1000x58 in the retail frame, so the bar keeps that 17:1
++// shape instead of being stretched to the old 12:1.
++static float const c_fBarHeight		= 36.0f;
++static float const c_fBarY			= 8.0f;
++static float const c_fCapWidth		= 44.0f;
++
++// Badge under the bar.
++static float const c_fBadgeSize		= 47.0f;
++// The badge hangs just under the bar, so it moves with the bar height.
++static float const c_fBadgeY		= 50.0f;
++static float const c_fBadgeEdge		= 2.0f;
++
++// Banners.
++static float const c_fBannerY		= 294.0f;
++
++// How long each banner stays up, and how long a finished capture stays on
++// screen.
++static uint32 const c_nObjectiveMs	= 8000;
++static uint32 const c_nLostMs		= 5000;
++static uint32 const c_nCapturedMs	= 2500;
++static uint32 const c_nLingerMs		= 2000;
++
++// Placeholder text: this client has no Arabic font, and the Korean strings the
++// retail game uses are not in our text files. Change these two lines to change
++// what the banners say.
++static char const * const c_szObjectiveBanner	= "CAPTURE THE POINT";
++static char const * const c_szLostBanner		= "POINT LOST - TAKE IT BACK";
++
++// Retail's own lines, kept word for word.
++static char const * const c_szHoldE			= "Hold E to occupy the target zone";
++static char const * const c_szCannotOccupy	= "Your team cannot occupy again!";
++static char const * const c_szOccupied		= "Target zone occupied successfully!";
++
++// The interface art the retail HUD uses. Install these files under
++// SA_INTERFACE\HUD\TIMER\ on the client; the HUD draws without them.
++static char const * const c_szFlagTex		= "SA_INTERFACE\\HUD\\TIMER\\OCCUPATIONNOTIFY.dtx";
++static char const * const c_szAreaTex		= "SA_INTERFACE\\HUD\\TIMER\\CAPTUREAREA.dtx";
++static char const * const c_szWordTex		= "SA_INTERFACE\\HUD\\TIMER\\CAPTURE.dtx";
++
++// The bar body and the text plate, straight from the retail interface.
++static char const * const c_szBaseRed		= "SA_INTERFACE\\HUD\\SCORE\\OCCUPATIONTOP_BASERED.DTX";
++static char const * const c_szBaseBlue		= "SA_INTERFACE\\HUD\\SCORE\\OCCUPATIONTOP_BASEBLUE.DTX";
++static char const * const c_szActiveRed		= "SA_INTERFACE\\HUD\\SCORE\\OCCUPATIONTOP_ACTIVERED.DTX";
++static char const * const c_szActiveBlue	= "SA_INTERFACE\\HUD\\SCORE\\OCCUPATIONTOP_ACTIVEBLUE.DTX";
++// The text plate sits at the root of sa_interface, not in SCORE: the client
++// asks for this exact path.
++static char const * const c_szTextPlate		= "SA_INTERFACE\\occupationtop_text.dtx";
++
++// The four bar states.
++static char const * const c_szStateN		= "SA_INTERFACE\\HUD\\TIMER\\CAPTURE_N.DTX";
++static char const * const c_szStateO		= "SA_INTERFACE\\HUD\\TIMER\\CAPTURE_O.DTX";
++static char const * const c_szStateD		= "SA_INTERFACE\\HUD\\TIMER\\CAPTURE_D.DTX";
++static char const * const c_szStateS		= "SA_INTERFACE\\HUD\\TIMER\\CAPTURE_S.DTX";
++
++// Where the prompt sits, and how long a one-shot line stays up.
++static float const c_fPromptY		= 430.0f;
++static uint32 const c_nPromptMs		= 3000;
+ 
+ CHUDDoomsday::CHUDDoomsday()
++:	CHUDItem		( ),
++	m_pTimerFont	( LTNULL ),
++	m_pBannerFont	( LTNULL ),
++	m_pPromptFont	( LTNULL ),
++	m_nTeam			( 255 ),
++	m_nOwner		( 255 ),
++	m_nState		( 0 ),
++	m_nRemaining	( 0 ),
++	m_nTotal		( 0 ),
++	m_nChanges		( 0 ),
++	m_nPrompt		( 0 ),
++	m_nPromptTime	( 0 ),
++	m_hFlagTex		( LTNULL ),
++	m_hAreaTex		( LTNULL ),
++	m_hWordTex		( LTNULL ),
++	m_hBaseRed		( LTNULL ),
++	m_hBaseBlue		( LTNULL ),
++	m_hActiveRed	( LTNULL ),
++	m_hActiveBlue	( LTNULL ),
++	m_hTextTex		( LTNULL ),
++	m_hStateN		( LTNULL ),
++	m_hStateO		( LTNULL ),
++	m_hStateD		( LTNULL ),
++	m_hStateS		( LTNULL ),
++	m_nLastUpdate	( 0 ),
++	m_nStartTime	( 0 ),
++	m_bLostBanner	( false ),
++	m_nLostBannerTime( 0 )
+ {
++	// Updated and drawn every frame, like the crosshair and the compass.
++	m_UpdateFlags = kHUDFrame;
+ }
+ 
+ CHUDDoomsday::~CHUDDoomsday()
+ {
+ }
++
++LTBOOL CHUDDoomsday::Init()
++{
++	m_nStartTime = g_pLTClient->GetTime( );
++
++	m_pTimerFont = new CSAD3DText();
++	if( m_pTimerFont )
++	{
++		m_pTimerFont->CreateD3DText( 430, 50, true );
++		m_pTimerFont->SetTransparent( true );
++		m_pTimerFont->SetTextColor( RGB(255,255,255), RGB(0,0,0) );
++	}
++
++	m_pBannerFont = new CSAD3DText();
++	if( m_pBannerFont )
++	{
++		m_pBannerFont->CreateD3DText( 512, 28, true );
++		m_pBannerFont->SetTransparent( true );
++		m_pBannerFont->SetTextColor( RGB(255,210,60), RGB(0,0,0) );
++	}
++
++	// Real interface art, if the client has it installed.
++	m_hBaseRed		= g_pInterfaceResMgr->GetTexture( c_szBaseRed );
++	m_hBaseBlue		= g_pInterfaceResMgr->GetTexture( c_szBaseBlue );
++	m_hActiveRed	= g_pInterfaceResMgr->GetTexture( c_szActiveRed );
++	m_hActiveBlue	= g_pInterfaceResMgr->GetTexture( c_szActiveBlue );
++	m_hTextTex		= g_pInterfaceResMgr->GetTexture( c_szTextPlate );
++	m_hStateN		= g_pInterfaceResMgr->GetTexture( c_szStateN );
++	m_hStateO		= g_pInterfaceResMgr->GetTexture( c_szStateO );
++	m_hStateD		= g_pInterfaceResMgr->GetTexture( c_szStateD );
++	m_hStateS		= g_pInterfaceResMgr->GetTexture( c_szStateS );
++
++	if( m_hBaseRed )	g_pDrawPrim->SetUVWH( &m_PolyBase,   0.0f, 0.0f, 1.0f, 1.0f );
++	if( m_hActiveRed )	g_pDrawPrim->SetUVWH( &m_PolyActive, 0.0f, 0.0f, 1.0f, 1.0f );
++	if( m_hTextTex )	g_pDrawPrim->SetUVWH( &m_PolyText,   0.0f, 0.0f, 1.0f, 1.0f );
++
++	m_hFlagTex = g_pInterfaceResMgr->GetTexture( c_szFlagTex );
++	m_hAreaTex = g_pInterfaceResMgr->GetTexture( c_szAreaTex );
++	m_hWordTex = g_pInterfaceResMgr->GetTexture( c_szWordTex );
++
++	if( m_hFlagTex ) g_pDrawPrim->SetUVWH( &m_PolyFlag, 0.0f, 0.0f, 1.0f, 1.0f );
++	if( m_hAreaTex ) g_pDrawPrim->SetUVWH( &m_PolyArea, 0.0f, 0.0f, 1.0f, 1.0f );
++	if( m_hWordTex ) g_pDrawPrim->SetUVWH( &m_PolyWord, 0.0f, 0.0f, 1.0f, 1.0f );
++
++	m_pPromptFont = new CSAD3DText();
++	if( m_pPromptFont )
++	{
++		m_pPromptFont->CreateD3DText( 512, 20, true );
++		m_pPromptFont->SetTransparent( true );
++		m_pPromptFont->SetTextColor( RGB(235,235,235), RGB(0,0,0) );
++	}
++
++	return LTTRUE;
++}
++
++void CHUDDoomsday::Term()
++{
++	SAFE_DELETE( m_pTimerFont );
++	SAFE_DELETE( m_pBannerFont );
++	SAFE_DELETE( m_pPromptFont );
++}
++
++void CHUDDoomsday::ScreenDimChanged()
++{
++}
++
++void CHUDDoomsday::UpdateLayout()
++{
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CHUDDoomsday::SetOccupation
++//
++//	PURPOSE:	Take the state the server just sent.
++//
++// ----------------------------------------------------------------------- //
++
++void CHUDDoomsday::SetOccupation( uint8 nTeam, uint8 nOwner, uint8 nState, uint16 nRemaining, uint16 nTotal, uint16 nChanges )
++{
++	int const nMyTeam = g_GameDoc.GetTeam( );
++
++	// The local team just lost the point: the warning banner goes up once.
++	if( nOwner == nMyTeam && nTeam != 255 && nTeam != nMyTeam && m_nOwner == nMyTeam )
++	{
++		m_bLostBanner = true;
++		m_nLostBannerTime = g_pLTClient->GetTime( );
++	}
++
++	m_nTeam			= nTeam;
++	m_nOwner		= nOwner;
++	m_nState		= nState;
++	m_nRemaining	= nRemaining;
++	m_nTotal		= nTotal;
++	m_nChanges		= nChanges;
++	m_nLastUpdate	= g_pLTClient->GetTime( );
++}
++
++void CHUDDoomsday::SetPrompt( uint8 nPrompt )
++{
++	m_nPrompt		= nPrompt;
++	m_nPromptTime	= g_pLTClient->GetTime( );
++}
++
++void CHUDDoomsday::Update()
++{
++	if( m_nState == 0 )
++	{
++		return;
++	}
++
++	uint32 const nNow = g_pLTClient->GetTime( );
++	uint32 const nLimit = ( m_nState == 2 ) ? c_nCapturedMs : c_nLingerMs;
++
++	if( nNow - m_nLastUpdate > nLimit )
++	{
++		m_nState = 0;
++	}
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CHUDDoomsday::DrawQuad
++//
++//	PURPOSE:	A flat coloured rectangle. No texture, no layout.
++//
++// ----------------------------------------------------------------------- //
++
++void CHUDDoomsday::DrawQuad( LTPoly_GT4 &Poly, float fX, float fY, float fW, float fH, uint32 nColor )
++{
++	if( fW <= 0.0f || fH <= 0.0f )
++	{
++		return;
++	}
++
++	g_pDrawPrim->SetTexture( LTNULL );
++	g_pDrawPrim->SetRGBA( &Poly, nColor );
++	g_pDrawPrim->SetXYWH( &Poly, fX, fY, fW, fH );
++	g_pDrawPrim->DrawPrim( &Poly, 1 );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CHUDDoomsday::DrawSlantedQuad
++//
++//	PURPOSE:	A flat quad from four corners, for the slanted bar cap and the
++//				slash across the badge.
++//
++// ----------------------------------------------------------------------- //
++
++void CHUDDoomsday::DrawSlantedQuad( LTPoly_GT4 &Poly, float fX0, float fY0, float fX1, float fY1,
++									float fX2, float fY2, float fX3, float fY3, uint32 nColor )
++{
++	g_pDrawPrim->SetTexture( LTNULL );
++	g_pDrawPrim->SetRGBA( &Poly, nColor );
++	g_pDrawPrim->SetXY4( &Poly, fX0, fY0, fX1, fY1, fX2, fY2, fX3, fY3 );
++	g_pDrawPrim->DrawPrim( &Poly, 1 );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CHUDDoomsday::DrawBanner
++//
++//	PURPOSE:	One line of yellow text in the middle of the screen.
++//
++// ----------------------------------------------------------------------- //
++
++void CHUDDoomsday::DrawBanner( char const *pszText, uint32 nElapsedMs )
++{
++	if( !m_pBannerFont || !pszText || !pszText[0] )
++	{
++		return;
++	}
++
++	// Blink the first second so the line catches the eye.
++	if( nElapsedMs < 1000 && (( nElapsedMs / 150 ) % 2 ))
++	{
++		return;
++	}
++
++	float const fXRatio = g_pInterfaceResMgr->GetXRatio( );
++	float const fYRatio = g_pInterfaceResMgr->GetYRatio( );
++
++	m_pBannerFont->SetPosition( ( 400.0f - 256.0f ) * fXRatio, c_fBannerY * fYRatio );
++	m_pBannerFont->SetTextColor( RGB(255,210,60), RGB(0,0,0) );
++	m_pBannerFont->DrawD3DText( pszText, (int)strlen( pszText ), DT_CENTER, D3D_TEXT_OUTLINE );
++	m_pBannerFont->Render( );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CHUDDoomsday::Render
++//
++//	PURPOSE:	Bar, countdown number, flag badge and banners.
++//
++// ----------------------------------------------------------------------- //
++
++void CHUDDoomsday::Render()
++{
++	uint32 const nNow = g_pLTClient->GetTime( );
++
++	float const fXRatio = g_pInterfaceResMgr->GetXRatio( );
++	float const fYRatio = g_pInterfaceResMgr->GetYRatio( );
++
++	float const fBarW = c_fBarWidth * fXRatio;
++	float const fBarH = c_fBarHeight * fYRatio;
++	float const fBarX = ( 400.0f * fXRatio ) - ( fBarW * 0.5f );
++	float const fBarY = c_fBarY * fYRatio;
++
++	int const nMyTeam = g_GameDoc.GetTeam( );
++	bool const bCapturing = ( m_nState == 1 ) && ( m_nTeam == 0 || m_nTeam == 1 );
++
++	// The background carries the owner: red, blue, or plain dark when the
++	// point belongs to nobody.
++	uint32 nBackColor = 0xCC101010;
++	if( m_nOwner == 0 )
++	{
++		nBackColor = 0xCC481010;
++	}
++	else if( m_nOwner == 1 )
++	{
++		nBackColor = 0xCC101C48;
++	}
++
++	// The plate itself. Base is the team that holds the point, Active is the
++	// team taking it, so the bar reads red or blue at a glance. Without the
++	// files the old flat rectangle is drawn.
++	HTEXTURE hBase = LTNULL;
++	if( m_nOwner == 0 && m_hBaseRed )
++	{
++		hBase = m_hBaseRed;
++	}
++	else if( m_nOwner == 1 && m_hBaseBlue )
++	{
++		hBase = m_hBaseBlue;
++	}
++	else if( m_hBaseRed )
++	{
++		hBase = m_hBaseRed;
++	}
++
++	if( hBase )
++	{
++		g_pDrawPrim->SetTexture( hBase );
++		g_pDrawPrim->SetRGBA( &m_PolyBase, 0xFFFFFFFF );
++		g_pDrawPrim->SetXYWH( &m_PolyBase, fBarX, fBarY, fBarW, fBarH );
++		g_pDrawPrim->DrawPrim( &m_PolyBase, 1 );
++	}
++	else
++	{
++		DrawQuad( m_PolyBar, fBarX, fBarY, fBarW, fBarH, nBackColor );
++
++		// Without the plate, the old drawn cap marks the team taking it.
++		if( bCapturing )
++		{
++			uint32 const nCapColor = ( m_nTeam == 0 ) ? 0xFFE02020 : 0xFF2060E0;
++			float const fCapW = c_fCapWidth * fXRatio;
++
++			DrawSlantedQuad( m_PolyCap,
++							 fBarX, fBarY,
++							 fBarX + fCapW, fBarY,
++							 fBarX + ( fCapW * 0.55f ), fBarY + fBarH,
++							 fBarX, fBarY + fBarH,
++							 nCapColor );
++		}
++	}
++
++	// How much of the capture is done: the countdown runs from the full time
++	// down to zero, so the filled part is what has already gone by.
++	if( bCapturing && m_nTotal > 0 )
++	{
++		float fDone = 1.0f - ((float)m_nRemaining / (float)m_nTotal );
++		if( fDone < 0.0f ) fDone = 0.0f;
++		if( fDone > 1.0f ) fDone = 1.0f;
++
++		HTEXTURE hActive = ( m_nTeam == 0 ) ? m_hActiveRed : m_hActiveBlue;
++		if( hActive && fDone > 0.0f )
++		{
++			g_pDrawPrim->SetTexture( hActive );
++			g_pDrawPrim->SetRGBA( &m_PolyActive, 0xFFFFFFFF );
++			g_pDrawPrim->SetXYWH( &m_PolyActive, fBarX, fBarY, fBarW * fDone, fBarH );
++			g_pDrawPrim->DrawPrim( &m_PolyActive, 1 );
++		}
++	}
++
++	// The wording plate sits on the bar, under the digits.
++	if( m_hTextTex )
++	{
++		g_pDrawPrim->SetTexture( m_hTextTex );
++		g_pDrawPrim->SetRGBA( &m_PolyText, 0xFFFFFFFF );
++		g_pDrawPrim->SetXYWH( &m_PolyText, fBarX, fBarY, fBarW, fBarH );
++		g_pDrawPrim->DrawPrim( &m_PolyText, 1 );
++	}
++
++	// The countdown itself, three digits, like the retail bar.
++	if( m_pTimerFont && m_nState != 0 )
++	{
++		char szText[8];
++		sprintf( szText, "%03d", (int)m_nRemaining );
++
++		uint32 const nNumColor = ( m_nTeam == 0 ) ? RGB(255,120,120)
++							   : ( m_nTeam == 1 ) ? RGB(140,180,255)
++							   : RGB(230,230,230);
++
++		// The text plate reads "CAPTURE ... SECONDS REMAINING", so the digits
++		// belong in the gap between the two words, at a third of the bar, not
++		// in the middle. The box is 430 units wide, so it is moved back by half
++		// of that to centre the digits on the gap.
++		float const fNumCenter = fBarX + ( fBarW * 0.33f );
++
++		m_pTimerFont->SetPosition( fNumCenter - ( 215.0f * fXRatio ), fBarY - ( 6.0f * fYRatio ));
++		m_pTimerFont->SetTextColor( nNumColor, RGB(0,0,0) );
++		m_pTimerFont->DrawD3DText( szText, (int)strlen( szText ), DT_CENTER, D3D_TEXT_OUTLINE );
++		m_pTimerFont->Render( );
++	}
++
++	// How many times the base has changed hands this round.
++	if( m_pTimerFont && m_nChanges > 0 && m_nState != 0 )
++	{
++		char szChanges[32];
++		sprintf( szChanges, "Changes: %d", (int)m_nChanges );
++
++		m_pTimerFont->SetPosition( fBarX + fBarW + ( 6.0f * fXRatio ), fBarY );
++		m_pTimerFont->SetTextColor( RGB(215,215,215), RGB(0,0,0) );
++		m_pTimerFont->DrawD3DText( szChanges, (int)strlen( szChanges ), DT_LEFT, D3D_TEXT_OUTLINE );
++		m_pTimerFont->Render( );
++	}
++
++	// The flag badge under the bar. A slash across it means the point is not
++	// the local team's.
++	if( bCapturing || m_nState == 2 )
++	{
++		float const fBadgeSize = c_fBadgeSize * fXRatio;
++		float const fBadgeH = c_fBadgeSize * fYRatio;
++		float const fBadgeX = ( 400.0f * fXRatio ) - ( fBadgeSize * 0.5f );
++		float const fBadgeTop = c_fBadgeY * fYRatio;
++
++		uint32 const nTeamColor = ( m_nTeam == 0 ) ? 0xFFD02020 : 0xFF2060E0;
++		uint32 const nEdgeColor = ( m_nTeam == 0 ) ? 0xFFFF4040 : 0xFF4080FF;
++
++		DrawQuad( m_PolyBadge, fBadgeX, fBadgeTop, fBadgeSize, fBadgeH, 0xCC080808 );
++
++		float const fEdgeW = c_fBadgeEdge * fXRatio;
++		float const fEdgeH = c_fBadgeEdge * fYRatio;
++
++		DrawQuad( m_PolyBadgeEdge, fBadgeX, fBadgeTop, fBadgeSize, fEdgeH, nEdgeColor );
++		DrawQuad( m_PolyBadgeEdge, fBadgeX, fBadgeTop + fBadgeH - fEdgeH, fBadgeSize, fEdgeH, nEdgeColor );
++		DrawQuad( m_PolyBadgeEdge, fBadgeX, fBadgeTop, fEdgeW, fBadgeH, nEdgeColor );
++		DrawQuad( m_PolyBadgeEdge, fBadgeX + fBadgeSize - fEdgeW, fBadgeTop, fEdgeW, fBadgeH, nEdgeColor );
++
++		// The flag itself: the real OCCUPATIONNOTIFY art, tinted to the team
++		// that is taking the point. Without the file, the old flat block.
++		if( m_hFlagTex )
++		{
++			float const fPad = 6.0f;
++			g_pDrawPrim->SetTexture( m_hFlagTex );
++			g_pDrawPrim->SetRGBA( &m_PolyFlag, nTeamColor );
++			g_pDrawPrim->SetXYWH( &m_PolyFlag, fBadgeX + ( fPad * fXRatio ), fBadgeTop + ( fPad * fYRatio ),
++								  fBadgeSize - ( fPad * 2.0f * fXRatio ), fBadgeH - ( fPad * 2.0f * fYRatio ));
++			g_pDrawPrim->DrawPrim( &m_PolyFlag, 1 );
++		}
++		else
++		{
++			DrawQuad( m_PolyBadge, fBadgeX + ( 8.0f * fXRatio ), fBadgeTop + ( 8.0f * fYRatio ),
++					  fBadgeSize - ( 16.0f * fXRatio ), fBadgeH - ( 16.0f * fYRatio ), nTeamColor );
++		}
++
++		// The state icon sits at the left end of the badge row: N nobody holds
++		// the point yet, O our team is taking it, D their team is taking it,
++		// S stopped (kept for a contested base the server may report later).
++		HTEXTURE hState = LTNULL;
++		if( bCapturing )
++		{
++			if( m_nOwner != 0 && m_nOwner != 1 )
++			{
++				hState = m_hStateN;
++			}
++			else if( m_nTeam == nMyTeam )
++			{
++				hState = m_hStateO;
++			}
++			else
++			{
++				hState = m_hStateD;
++			}
++		}
++
++		if( hState )
++		{
++			float const fState = 24.0f;
++			float const fStateX = fBadgeX - ( ( ( fState + 6.0f ) * 2.0f ) * fXRatio );
++			float const fStateY = fBadgeTop + (( fBadgeH - ( fState * fYRatio )) * 0.5f );
++
++			g_pDrawPrim->SetTexture( hState );
++			g_pDrawPrim->SetRGBA( &m_PolyArea, 0xFFFFFFFF );
++			g_pDrawPrim->SetXYWH( &m_PolyArea, fStateX, fStateY, fState * fXRatio, fState * fYRatio );
++			g_pDrawPrim->DrawPrim( &m_PolyArea, 1 );
++		}
++
++		// The capture-area icon sits to the left of the badge.
++		if( m_hAreaTex )
++		{
++			float const fArea = 24.0f;
++			float const fAreaX = fBadgeX - ( ( fArea + 6.0f ) * fXRatio );
++			float const fAreaY = fBadgeTop + (( fBadgeH - ( fArea * fYRatio )) * 0.5f );
++
++			g_pDrawPrim->SetTexture( m_hAreaTex );
++			g_pDrawPrim->SetRGBA( &m_PolyArea, 0xFFFFFFFF );
++			g_pDrawPrim->SetXYWH( &m_PolyArea, fAreaX, fAreaY, fArea * fXRatio, fArea * fYRatio );
++			g_pDrawPrim->DrawPrim( &m_PolyArea, 1 );
++		}
++
++		// One slanted bar across the badge when the point is not the local
++		// team's: bottom left corner to top right corner.
++		if( m_nOwner != nMyTeam || m_nTeam != nMyTeam )
++		{
++			float const fThick = 6.0f * fYRatio;
++			float const fX0 = fBadgeX + fEdgeW;
++			float const fX1 = fBadgeX + fBadgeSize - fEdgeW;
++			float const fY0 = fBadgeTop + fBadgeH - fEdgeH;
++			float const fY1 = fBadgeTop + fEdgeH;
++
++			DrawSlantedQuad( m_PolySlash,
++							 fX0, fY0 - fThick,
++							 fX1, fY1 - fThick,
++							 fX1, fY1 + fThick,
++							 fX0, fY0 + fThick,
++							 0xFF101010 );
++		}
++	}
++
++	// Retail's prompt lines. The hold line is refreshed by the server while the
++	// player stands on the base, so it goes away a second after the player
++	// leaves; the other two stay up for c_nPromptMs.
++	if( m_pPromptFont && m_nPrompt != 0 )
++	{
++		uint32 const nAge = nNow - m_nPromptTime;
++		uint32 const nLife = ( m_nPrompt == 1 ) ? 1000 : c_nPromptMs;
++
++		char const *pszPrompt = LTNULL;
++		switch( m_nPrompt )
++		{
++		case 1: pszPrompt = c_szHoldE;			break;
++		case 2: pszPrompt = c_szCannotOccupy;	break;
++		case 3: pszPrompt = c_szOccupied;		break;
++		}
++
++		if( pszPrompt && nAge <= nLife )
++		{
++			uint32 const nColor = ( m_nPrompt == 2 ) ? RGB(235,90,90) : RGB(235,235,235);
++
++			m_pPromptFont->SetPosition( ( 400.0f - 256.0f ) * fXRatio, c_fPromptY * fYRatio );
++			m_pPromptFont->SetTextColor( nColor, RGB(0,0,0) );
++			m_pPromptFont->DrawD3DText( pszPrompt, (int)strlen( pszPrompt ), DT_CENTER, D3D_TEXT_OUTLINE );
++			m_pPromptFont->Render( );
++		}
++	}
++
++	// Banners: the objective at the start, then the warning when the point is
++	// taken off us.
++	if( m_bLostBanner && ( nNow - m_nLostBannerTime ) < c_nLostMs )
++	{
++		DrawBanner( c_szLostBanner, nNow - m_nLostBannerTime );
++	}
++	else if( m_hWordTex && m_nState == 2 && ( nNow - m_nLastUpdate ) < c_nCapturedMs )
++	{
++		float const fWordW = 128.0f;
++		float const fWordH = 16.0f;
++		float const fWordX = ( 400.0f * fXRatio ) - ( fWordW * 0.5f * fXRatio );
++		float const fWordY = c_fBannerY * fYRatio;
++
++		g_pDrawPrim->SetTexture( m_hWordTex );
++		g_pDrawPrim->SetRGBA( &m_PolyWord, 0xFFFFFFFF );
++		g_pDrawPrim->SetXYWH( &m_PolyWord, fWordX, fWordY, fWordW * fXRatio, fWordH * fYRatio );
++		g_pDrawPrim->DrawPrim( &m_PolyWord, 1 );
++	}
++	else if(( nNow - m_nStartTime ) < c_nObjectiveMs )
++	{
++		DrawBanner( c_szObjectiveBanner, nNow - m_nStartTime );
++	}
++}
+diff -urN orig/Game/ClientShellDLL/sa/HUDDoomsday.h cli/Game/ClientShellDLL/sa/HUDDoomsday.h
+--- orig/Game/ClientShellDLL/sa/HUDDoomsday.h	2007-08-13 17:49:36.000000000 +0300
++++ cli/Game/ClientShellDLL/sa/HUDDoomsday.h	2026-12-26 12:01:54.966055888 +0300
+@@ -1,13 +1,108 @@
++// ----------------------------------------------------------------------- //
++//
++// MODULE  : HUDDoomsday.h
++//
++// PURPOSE : Occupation HUD, modelled on the retail Monkey Garden footage:
++//           a countdown bar at the top of the screen, a flag badge under it,
++//           and the two mission banners. Fed by MID_OCCUPATION_UPDATE from
++//           ChangeFlagC.
++//
++// ----------------------------------------------------------------------- //
++
+ #ifndef __HUD_DOOM_H
+ #define __HUD_DOOM_H
+ 
+ #include "HUDItem.h"
+ 
+-class CHUDDoomsday
++class CSAD3DText;
++
++class CHUDDoomsday : public CHUDItem
+ {
+ public:
+ 	CHUDDoomsday();
+ 	~CHUDDoomsday();
++
++	virtual LTBOOL	Init();
++	virtual void	Term();
++	virtual void	Render();
++	virtual void	Update();
++	virtual void	ScreenDimChanged();
++	virtual void	UpdateLayout();
++
++	// nTeam: the team taking the base, 0 red, 1 blue, 255 nobody.
++	// nOwner: the team holding it right now, same encoding.
++	// nState: 0 nothing, 1 capture running, 2 just captured.
++	// nRemaining / nTotal: seconds left, and the full count for this base.
++	void	SetOccupation( uint8 nTeam, uint8 nOwner, uint8 nState, uint16 nRemaining, uint16 nTotal, uint16 nChanges );
++
++	// What the player standing on a base should be told, in retail's own
++	// words: 0 nothing, 1 hold E, 2 cannot occupy again, 3 occupied.
++	void	SetPrompt( uint8 nPrompt );
++
++private:
++	void	DrawQuad( LTPoly_GT4 &Poly, float fX, float fY, float fW, float fH, uint32 nColor );
++	void	DrawSlantedQuad( LTPoly_GT4 &Poly, float fX0, float fY0, float fX1, float fY1,
++							 float fX2, float fY2, float fX3, float fY3, uint32 nColor );
++	void	DrawBanner( char const *pszText, uint32 nElapsedMs );
++
++	LTPoly_GT4	m_PolyBar;
++	LTPoly_GT4	m_PolyCap;
++	LTPoly_GT4	m_PolyBadge;
++	LTPoly_GT4	m_PolyBadgeEdge;
++	LTPoly_GT4	m_PolySlash;
++
++	// The real interface art: the flag badge, the capture-area icon and the
++	// Capture wordmark. Each is skipped when its file is not installed, so a
++	// missing asset falls back to the drawn shapes instead of a white box.
++	LTPoly_GT4	m_PolyFlag;
++	LTPoly_GT4	m_PolyArea;
++	LTPoly_GT4	m_PolyWord;
++
++	HTEXTURE	m_hFlagTex;
++	HTEXTURE	m_hAreaTex;
++	HTEXTURE	m_hWordTex;
++
++	// The bar itself: a base plate per team, an active plate for the team
++	// taking the point, and the text plate with the occupation wording on it.
++	LTPoly_GT4	m_PolyBase;
++	LTPoly_GT4	m_PolyActive;
++	LTPoly_GT4	m_PolyText;
++
++	HTEXTURE	m_hBaseRed;
++	HTEXTURE	m_hBaseBlue;
++	HTEXTURE	m_hActiveRed;
++	HTEXTURE	m_hActiveBlue;
++	HTEXTURE	m_hTextTex;
++
++	// Bar state art: N normal, O ours, D theirs, S stopped.
++	HTEXTURE	m_hStateN;
++	HTEXTURE	m_hStateO;
++	HTEXTURE	m_hStateD;
++	HTEXTURE	m_hStateS;
++
++	CSAD3DText	*m_pTimerFont;
++	CSAD3DText	*m_pBannerFont;
++	CSAD3DText	*m_pPromptFont;
++
++	uint8		m_nTeam;
++	uint8		m_nOwner;
++	uint8		m_nState;
++
++	uint16		m_nRemaining;
++	uint16		m_nTotal;
++
++	// How many times the base has changed hands this round.
++	uint16		m_nChanges;
++
++	uint8		m_nPrompt;
++	uint32		m_nPromptTime;
++
++	uint32		m_nLastUpdate;
++	uint32		m_nStartTime;
++
++	// Set when the local team loses the point, so the warning banner shows once.
++	bool		m_bLostBanner;
++	uint32		m_nLostBannerTime;
+ };
+ 
+-#endif
+\ No newline at end of file
++#endif
+diff -urN orig/Game/ClientShellDLL/sa/HUDRespawn.cpp cli/Game/ClientShellDLL/sa/HUDRespawn.cpp
+--- orig/Game/ClientShellDLL/sa/HUDRespawn.cpp	2007-08-13 17:49:36.000000000 +0300
++++ cli/Game/ClientShellDLL/sa/HUDRespawn.cpp	2026-12-26 11:56:55.059160654 +0300
+@@ -17,6 +17,7 @@
+ 
+ #include "GameText.h"
+ #include "GameMessage.h"
++#include "PlayerMgr.h"
+ 
+ 
+ extern VarTrack g_vtMultiplayerRespawnWaitTime;
+@@ -96,6 +97,8 @@
+ 	m_fDuration = 0.0f;
+ 	m_bReady = false;
+ 	m_pGodMode = LTNULL;
++	m_pInstant = LTNULL;
++	m_pNoMoney = LTNULL;
+ }
+ 
+ 
+@@ -112,6 +115,31 @@
+ 	g_pDrawPrim->SetUVWH( &m_Poly, 0.0f, 0.0f, 0.6796875, 1.0f );
+ 	g_pDrawPrim->SetRGBA( &m_Poly, 0xFFFFFFFF );
+ 
++	m_pInstant = new CSAD3DText();
++	if( m_pInstant )
++	{
++		float fCost = GetConsoleFloat( "RespawnPayCost", 25.0f );
++
++		char szInstant[128] = {0};
++		sprintf( szInstant, "E = INSTANT RESPAWN (%.0f)", fCost );
++
++		m_pInstant->CreateD3DText( 320, 16, true );
++		m_pInstant->SetTextColor( RGB(255,210,60), RGB(0,0,0) );
++		m_pInstant->SetTransparent( true );
++		m_pInstant->DrawD3DText( szInstant, strlen( szInstant ), DT_CENTER, D3D_TEXT_OUTLINE );
++	}
++
++	m_pNoMoney = new CSAD3DText();
++	if( m_pNoMoney )
++	{
++		const char* pszNoMoney = "NOT ENOUGH MONEY";
++
++		m_pNoMoney->CreateD3DText( 320, 16, true );
++		m_pNoMoney->SetTextColor( RGB(235,60,60), RGB(0,0,0) );
++		m_pNoMoney->SetTransparent( true );
++		m_pNoMoney->DrawD3DText( pszNoMoney, strlen( pszNoMoney ), DT_CENTER, D3D_TEXT_OUTLINE );
++	}
++
+ 	m_pGodMode = new CSAD3DText();
+ 	m_pGodMode->CreateD3DText( 256, 16, true );
+ 	m_pGodMode->SetTextColor( RGB(255,255,255), RGB(0,0,0) );
+@@ -127,6 +155,8 @@
+ void CHUDRespawn::Term()
+ {
+ 	SAFE_DELETE( m_pGodMode );
++	SAFE_DELETE( m_pInstant );
++	SAFE_DELETE( m_pNoMoney );
+ }
+ 
+ void CHUDRespawn::Render()
+@@ -156,6 +186,18 @@
+ 	g_pDrawPrim->DrawPrim( &m_Poly );
+ 
+ 	m_pGodMode->Render();
++
++	/* The paid prompt only makes sense while the free respawn is still
++	   counting down. */
++	if( m_pInstant && fTimeLeft > 0.0f )
++	{
++		m_pInstant->Render();
++	}
++
++	if( m_pNoMoney && fTimeLeft > 0.0f && g_pPlayerMgr->IsRespawnNoMoney() )
++	{
++		m_pNoMoney->Render();
++	}
+ }
+ 
+ void CHUDRespawn::Update()
+diff -urN orig/Game/ClientShellDLL/sa/HUDRespawn.h cli/Game/ClientShellDLL/sa/HUDRespawn.h
+--- orig/Game/ClientShellDLL/sa/HUDRespawn.h	2007-08-13 17:49:36.000000000 +0300
++++ cli/Game/ClientShellDLL/sa/HUDRespawn.h	2026-12-26 11:56:55.059110344 +0300
+@@ -54,6 +54,13 @@
+ 	
+ 	CHUDRespawnBar		m_RespawnBar;	
+ 	CSAD3DText*		m_pGodMode;
++
++	/* Occupation mode: the paid instant respawn prompt, shown while the free
++	   respawn is still counting down. */
++	CSAD3DText*		m_pInstant;
++
++	/* Shown when the server refused the charge. */
++	CSAD3DText*		m_pNoMoney;
+ };
+ 
+ #endif
+\ No newline at end of file
+diff -urN orig/Game/ClientShellDLL/sa/SAHUDMgr.cpp cli/Game/ClientShellDLL/sa/SAHUDMgr.cpp
+--- orig/Game/ClientShellDLL/sa/SAHUDMgr.cpp	2007-08-13 17:49:38.000000000 +0300
++++ cli/Game/ClientShellDLL/sa/SAHUDMgr.cpp	2026-12-26 09:43:49.184706271 +0300
+@@ -31,6 +31,7 @@
+ CHUDGameState*		g_pHUDGameState		= LTNULL;
+ CHUDAmmo*			g_pHUDAmmo			= LTNULL;
+ CHUDMiniMap*		g_pHUDMiniMap		= LTNULL;
++CHUDDoomsday*		g_pHUDDoomsday		= LTNULL;
+ 
+ //CHUDCameraBloodFX*	g_pCameraBloodFX	= LTNULL;
+ //CHUDGogglesFX*		g_pHUDGogglesFX		= LTNULL;
+@@ -102,6 +103,7 @@
+ 	m_itemArray.push_back(&m_HUDGameState);
+ 
+ 	m_itemArray.push_back(&m_HUDMiniMap);
++	m_itemArray.push_back(&m_Doomsday);
+ 		
+ 	g_pCrosshair		= &m_Crosshair;
+ 	g_pCompass			= &m_Compass;
+@@ -117,6 +119,7 @@
+ 	g_pHUDAmmo			= &m_Ammo;
+ 
+ 	g_pHUDMiniMap		= &m_HUDMiniMap;
++	g_pHUDDoomsday		= &m_Doomsday;
+ 
+ //	g_pCameraBloodFX	= &m_CameraBloodFX;	
+ //	g_pHUDGogglesFX		= &m_HUDGogglesFX;
+diff -urN orig/Game/ClientShellDLL/sa/SAHUDMgr.h cli/Game/ClientShellDLL/sa/SAHUDMgr.h
+--- orig/Game/ClientShellDLL/sa/SAHUDMgr.h	2007-08-13 17:49:38.000000000 +0300
++++ cli/Game/ClientShellDLL/sa/SAHUDMgr.h	2026-12-26 09:43:49.184427334 +0300
+@@ -32,6 +32,7 @@
+ #include "HUDGameState.h"
+ #include "HUDSensiCtrl.h"
+ #include "HUDMiniMap.h"
++#include "HUDDoomsday.h"
+ 
+ 
+ //******************************************************************************************
+@@ -66,6 +67,7 @@
+ 	CHUDPlayerState		m_HUDPlayerState;
+ 	CHUDGameState		m_HUDGameState;
+ 	CHUDMiniMap			m_HUDMiniMap;
++	CHUDDoomsday		m_Doomsday;
+ 
+ //	CHUDCameraBloodFX	m_CameraBloodFX;
+ //	CHUDGogglesFX		m_HUDGogglesFX;
+@@ -85,6 +87,7 @@
+ extern CHUDGameState*		g_pHUDGameState;
+ extern CHUDAmmo*			g_pHUDAmmo;
+ extern CHUDMiniMap*			g_pHUDMiniMap;
++extern CHUDDoomsday*		g_pHUDDoomsday;
+ 
+ //extern CHUDCameraBloodFX*	g_pCameraBloodFX;
+ //extern CHUDGogglesFX*		g_pHUDGogglesFX;
+diff -urN orig/Game/ObjectDLL/ObjectShared/ChangeFlag.cpp cli/Game/ObjectDLL/ObjectShared/ChangeFlag.cpp
+--- orig/Game/ObjectDLL/ObjectShared/ChangeFlag.cpp	1970-01-01 03:00:00.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ChangeFlag.cpp	2026-12-26 12:51:43.326780469 +0300
+@@ -0,0 +1,961 @@
++// ----------------------------------------------------------------------- //
++//
++// MODULE  : ChangeFlag.cpp
++//
++// PURPOSE : Occupation base for the garden maps (Monkey Garden / Snow Garden).
++//
++// NOTE    : The class name has to stay ChangeFlagC. ANGKOR.DAT and
++//           ANGKOR_WINTER.DAT store the base object under that class name and
++//           tag it Type = SA_ChangeFlag_Box, so both maps instantiate it with
++//           no edit to the world files.
++//
++// RULES   : A team standing on the base for ChangeFlagSec takes it. Both teams
++//           on the base at once freezes the count. Leaving decays it. When
++//           RequireActivate is set, standing is not enough: a player inside
++//           the radius has to press activate while facing the base, and the
++//           capture drops the moment that player leaves, looks away or dies.
++//
++// ----------------------------------------------------------------------- //
++
++#include "stdafx.h"
++#include "ChangeFlag.h"
++#include "ParsedMsg.h"
++#include "ServerUtilities.h"
++#include "PlayerObj.h"
++#include "ServerSoundMgr.h"
++#include "MsgIDs.h"
++#include "ServerMissionMgr.h"
++
++LINKFROM_MODULE( ChangeFlagC );
++
++// Occupation bases alive in the level. The mission manager reads it so a
++// map without a base keeps the plain match-timer behaviour.
++int ChangeFlagC::s_nBaseCount = 0;
++
++BEGIN_CLASS( ChangeFlagC )
++	// The maps carry this tag; keep it bound so it is not an unknown property.
++	ADD_STRINGPROP_FLAG( Type, "SA_ChangeFlag_Box", PF_HIDDEN )
++	ADD_STRINGPROP_FLAG( Team, "NoTeam", 0 )
++	// The capture timer. 0 means the map keeps the host's setting, which is
++	// the console variable OccupationCaptureSec, so 30, 60 or anything up to
++	// 150 needs no rebuild.
++	ADD_REALPROP_FLAG( ChangeFlagSec, 0.0f, 0 )
++	ADD_REALPROP_FLAG( OccupationMinSec, 30.0f, 0 )
++	// Off by default: the timer now comes from the match clock, so the old
++	// per-change shortening would shrink it twice. A map can still ask for it.
++	ADD_REALPROP_FLAG( OccupationStepSec, 0.0f, 0 )
++	ADD_REALPROP_FLAG( Radius, 250.0f, PF_RADIUS )
++	ADD_STRINGPROP_FLAG( ChangeSndName, "", PF_FILENAME )
++	ADD_REALPROP_FLAG( ChangeSndRadius, 500.0f, 0 )
++	// Carried by the shipped garden maps. Declared so the values bind.
++	ADD_LONGINTPROP_FLAG( RaderIndex, 0, 0 )
++	ADD_LONGINTPROP_FLAG( Zombie_Gate_ID, -1, 0 )
++	ADD_OBJECTPROP_FLAG( OutputWorldObject, "", 0 )
++	ADD_BOOLPROP_FLAG( MainTarget, LTFALSE, 0 )
++	ADD_BOOLPROP_FLAG( Touchdown, LTFALSE, 0 )
++	ADD_BOOLPROP_FLAG( RequireActivate, LTFALSE, 0 )
++END_CLASS_DEFAULT_FLAGS( ChangeFlagC, Prop, NULL, NULL, 0 )
++
++namespace
++{
++	// What the world file asks for. Only used when the file leaves the
++	// filename empty, so the base is never invisible for lack of a model.
++	char const* const c_szChangeFlagModel = "sa_props\\models\\Box.ltc";
++
++	// Seconds between two counting passes.
++	float const c_fUpdateDelta = 0.25f;
++
++	// How far off centre the player may look and still count as facing the
++	// base. 0.5 is about sixty degrees.
++	float const c_fFacingDot = 0.5f;
++
++	// Progress decays at this multiple of real time when nobody holds.
++	float const c_fDecayScale = 2.0f;
++
++	// The capture timer is the host's to set: 30 seconds at the short end,
++	// 150 at the long end, and 150 when nobody says otherwise.
++	float const c_fDefaultCaptureSec = 150.0f;
++
++	float c_fClampSec( float fSec )
++	{
++		if( fSec < 30.0f ) return 30.0f;
++		if( fSec > 150.0f ) return 150.0f;
++		return fSec;
++	}
++
++	// The capture timer is not a fixed number: it is worked out the moment a
++	// capture starts, from what is left of the match. The ladder is 150 / 100
++	// / 60 / 30 and every step is a setting, so nothing here needs a rebuild.
++	//
++	// The exact rule is still being confirmed with Hisham. Both of his
++	// examples - two minutes left giving 100, one and a half minutes giving 60
++	// - come out of "the longest step at or below the time remaining", which
++	// is what this does for now. If the rule turns out to be "time left minus
++	// a margin", only this function changes.
++	float OccupationSecondsForRemaining( float fRemaining,
++										float fMax, float fMid, float fLow, float fMin )
++	{
++		float const afLadder[4] = { fMax, fMid, fLow, fMin };
++
++		for( int i = 0; i < 4; ++i )
++		{
++			if( afLadder[i] <= fRemaining )
++			{
++				return afLadder[i];
++			}
++		}
++
++		return fMin;
++	}
++}
++
++ChangeFlagC::ChangeFlagC( )
++:	Prop					( ),
++	m_fChangeSec			( 150.0f ),
++	m_fStartSec				( 150.0f ),
++	m_fMinSec				( 30.0f ),
++	m_fStepSec				( 0.0f ),
++	m_nChangeCount			( 0 ),
++	m_fRadius				( 250.0f ),
++	m_nTeam					( -1 ),
++	m_fChangeSndRadius		( 500.0f ),
++	m_nRaderIndex			( 0 ),
++	m_nZombieGateId			( -1 ),
++	m_bMainTarget			( false ),
++	m_bTouchdown				( false ),
++	m_bRequireActivate		( false ),
++	m_nProgressTeam			( -1 ),
++	m_fProgress				( 0.0f ),
++	m_hCapturer				( LTNULL ),
++	m_bContested			( false ),
++	m_bCaptureLogged		( false ),
++	m_nLoggedPercent		( 0 ),
++	m_fSendAccum			( 0.0f )
++{
++	++s_nBaseCount;
++}
++
++ChangeFlagC::~ChangeFlagC( )
++{
++	if( s_nBaseCount > 0 )
++	{
++		--s_nBaseCount;
++	}
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::EngineMessageFn
++//
++//	PURPOSE:	Handle engine messages
++//
++// ----------------------------------------------------------------------- //
++
++uint32 ChangeFlagC::EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData )
++{
++	switch( messageID )
++	{
++		case MID_PRECREATE :
++		{
++			if( fData == PRECREATE_WORLDFILE || fData == PRECREATE_STRINGPROP )
++			{
++				ReadProp( (ObjectCreateStruct*)pData );
++
++				uint32 dwRet = Prop::EngineMessageFn( messageID, pData, fData );
++
++				// The base has to be on screen even if the world file asked
++				// for something we did not read.
++				ObjectCreateStruct* pStruct = (ObjectCreateStruct*)pData;
++				if( pStruct && !pStruct->m_Filename[0] )
++				{
++					SAFE_STRCPY( pStruct->m_Filename, c_szChangeFlagModel );
++				}
++				m_dwFlags |= FLAG_VISIBLE;
++
++				return dwRet;
++			}
++		}
++		break;
++
++		case MID_INITIALUPDATE :
++		{
++			uint32 dwRet = Prop::EngineMessageFn( messageID, pData, fData );
++
++			if( fData != INITIALUPDATE_SAVEGAME )
++			{
++				InitialUpdate( );
++			}
++
++			return dwRet;
++		}
++		break;
++
++		case MID_UPDATE :
++		{
++			Update( );
++		}
++		break;
++
++		case MID_SAVEOBJECT :
++		{
++			Save( (ILTMessage_Write*)pData, (uint32)fData );
++		}
++		break;
++
++		case MID_LOADOBJECT :
++		{
++			Load( (ILTMessage_Read*)pData, (uint32)fData );
++		}
++		break;
++
++		default : break;
++	}
++
++	return Prop::EngineMessageFn( messageID, pData, fData );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::ReadProp
++//
++//	PURPOSE:	Read what the world file stores for this base.
++//
++// ----------------------------------------------------------------------- //
++
++bool ChangeFlagC::ReadProp( ObjectCreateStruct *pData )
++{
++	if( !pData ) return false;
++
++	GenericProp genProp;
++
++	if( g_pLTServer->GetPropGeneric( "Team", &genProp ) == LT_OK )
++	{
++		// "TeamN" as the doomsday device writes it, "NoTeam" for neutral.
++		char const szTeam[] = "Team";
++		int const nLen = (int)strlen( szTeam );
++
++		if( !_strnicmp( genProp.m_String, szTeam, nLen ))
++		{
++			m_nTeam = atoi( &genProp.m_String[ nLen ] );
++		}
++		else
++		{
++			m_nTeam = -1;
++		}
++	}
++
++	// The capture timer comes from the host first, so the length of a capture
++	// follows the match and is not fixed in the build.
++	m_fChangeSec = c_fClampSec( GetConsoleFloat( "OccupationCaptureSec", c_fDefaultCaptureSec ));
++
++	// A map that carries its own value wins over the host's setting.
++	if( g_pLTServer->GetPropGeneric( "ChangeFlagSec", &genProp ) == LT_OK )
++	{
++		if( genProp.m_Float >= 1.0f )
++		{
++			m_fChangeSec = c_fClampSec( genProp.m_Float );
++		}
++	}
++
++	if( g_pLTServer->GetPropGeneric( "OccupationMinSec", &genProp ) == LT_OK )
++	{
++		m_fMinSec = genProp.m_Float;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "OccupationStepSec", &genProp ) == LT_OK )
++	{
++		m_fStepSec = genProp.m_Float;
++	}
++
++	// The full timer is whatever the map asked for, so the Skull puts back
++	// the map's own value and not a number written here.
++	m_fStartSec = m_fChangeSec;
++
++	if( g_pLTServer->GetPropGeneric( "Radius", &genProp ) == LT_OK )
++	{
++		m_fRadius = genProp.m_Float;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "ChangeSndName", &genProp ) == LT_OK )
++	{
++		m_sChangeSnd = genProp.m_String;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "ChangeSndRadius", &genProp ) == LT_OK )
++	{
++		m_fChangeSndRadius = genProp.m_Float;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "RaderIndex", &genProp ) == LT_OK )
++	{
++		m_nRaderIndex = genProp.m_Long;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "Zombie_Gate_ID", &genProp ) == LT_OK )
++	{
++		m_nZombieGateId = genProp.m_Long;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "OutputWorldObject", &genProp ) == LT_OK )
++	{
++		m_sOutputObject = genProp.m_String;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "MainTarget", &genProp ) == LT_OK )
++	{
++		m_bMainTarget = genProp.m_Bool ? true : false;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "Touchdown", &genProp ) == LT_OK )
++	{
++		m_bTouchdown = genProp.m_Bool ? true : false;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "RequireActivate", &genProp ) == LT_OK )
++	{
++		m_bRequireActivate = genProp.m_Bool ? true : false;
++	}
++
++	if( g_pLTServer->GetPropGeneric( "Filename", &genProp ) == LT_OK && genProp.m_String[0] )
++	{
++		SAFE_STRCPY( pData->m_Filename, genProp.m_String );
++	}
++
++	return true;
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::InitialUpdate
++//
++//	PURPOSE:	Say what the base found, then start counting.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::InitialUpdate( )
++{
++	char szName[128] = {0};
++	g_pLTServer->GetObjectName( m_hObject, szName, sizeof( szName ));
++
++	LTVector vPos;
++	g_pLTServer->GetObjectPos( m_hObject, &vPos );
++
++	g_pLTServer->CPrint( "ChangeFlag: '%s' at (%.1f %.1f %.1f) team=%d sec=%.1f radius=%.1f activate=%d snd='%s'",
++						 szName, vPos.x, vPos.y, vPos.z, m_nTeam,
++						 m_fChangeSec, m_fRadius, m_bRequireActivate ? 1 : 0,
++						 m_sChangeSnd.c_str( ));
++
++	g_pLTServer->CPrint( "ChangeFlag: radar=%d zombieGate=%d mainTarget=%d touchdown=%d output='%s'",
++						 m_nRaderIndex, m_nZombieGateId, m_bMainTarget ? 1 : 0, m_bTouchdown ? 1 : 0,
++						 m_sOutputObject.c_str( ));
++
++	ApplyTeamColor( );
++
++	g_pLTServer->SetNextUpdate( m_hObject, c_fUpdateDelta );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::ApplyTeamColor
++//
++//	PURPOSE:	Tint the base so the owning team is visible on the model.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::ApplyTeamColor( )
++{
++	// The engine default is (0,0,0,1), which leaves the model as it was
++	// drawn. Neutral keeps that; a captured base is tinted.
++	if( m_nTeam == 0 )
++	{
++		g_pLTServer->SetObjectColor( m_hObject, 1.0f, 0.15f, 0.15f, 1.0f );
++	}
++	else if( m_nTeam == 1 )
++	{
++		g_pLTServer->SetObjectColor( m_hObject, 0.15f, 0.35f, 1.0f, 1.0f );
++	}
++	else
++	{
++		g_pLTServer->SetObjectColor( m_hObject, 0.0f, 0.0f, 0.0f, 1.0f );
++	}
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::ApplyCaptureColor
++//
++//	PURPOSE:	Blend the base from its normal colours towards the colour of
++//				the team taking it, so the box shows how far the capture got.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::ApplyCaptureColor( float fFraction )
++{
++	if( fFraction < 0.0f )
++	{
++		fFraction = 0.0f;
++	}
++	else if( fFraction > 1.0f )
++	{
++		fFraction = 1.0f;
++	}
++
++	// 1,1,1 leaves the model as it was drawn, so the blend starts there and
++	// ends on the same values ApplyTeamColor uses.
++	float fRed = 1.0f;
++	float fGreen = 1.0f;
++	float fBlue = 1.0f;
++
++	if( m_nProgressTeam == 0 )
++	{
++		fGreen -= 0.85f * fFraction;
++		fBlue -= 0.85f * fFraction;
++	}
++	else if( m_nProgressTeam == 1 )
++	{
++		fRed -= 0.85f * fFraction;
++		fGreen -= 0.65f * fFraction;
++	}
++
++	g_pLTServer->SetObjectColor( m_hObject, fRed, fGreen, fBlue, 1.0f );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::SendOccupationState
++//
++//	PURPOSE:	Send the state of this base to every client. The HUD keeps the
++//				last one it got and fades it out on its own.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::SendPrompt( CPlayerObj *pPlayer, int nPrompt )
++{
++	if( !pPlayer || !pPlayer->GetClient( ))
++	{
++		return;
++	}
++
++	CAutoMessage cMsg;
++	cMsg.Writeuint8( MID_OCCUPATION_PROMPT );
++	cMsg.Writeuint8( (uint8)nPrompt );
++	g_pLTServer->SendToClient( cMsg.Read( ), pPlayer->GetClient( ), MESSAGE_GUARANTEED );
++}
++
++void ChangeFlagC::SendOccupationState( int nState )
++{
++	// The client shows a countdown, so what it needs is the time left and the
++	// full count, not a percentage.
++	uint16 nTotal = 0;
++	uint16 nRemaining = 0;
++
++	if( m_fChangeSec > 0.01f )
++	{
++		nTotal = (uint16)( m_fChangeSec + 0.5f );
++
++		float fLeft = m_fChangeSec - m_fProgress;
++		if( fLeft < 0.0f )
++		{
++			fLeft = 0.0f;
++		}
++
++		nRemaining = (uint16)( fLeft + 0.5f );
++		if( nRemaining > nTotal )
++		{
++			nRemaining = nTotal;
++		}
++	}
++
++	int const nTeam = ( nState == 2 ) ? m_nTeam : m_nProgressTeam;
++	uint8 const nSendTeam = ( nTeam == 0 || nTeam == 1 ) ? (uint8)nTeam : (uint8)255;
++
++	// The owner goes out as well, so a client can tell "a base is being taken"
++	// from "my base is being taken".
++	uint8 const nSendOwner = ( m_nTeam == 0 || m_nTeam == 1 ) ? (uint8)m_nTeam : (uint8)255;
++
++	CAutoMessage cMsg;
++	cMsg.Writeuint8( MID_OCCUPATION_UPDATE );
++	cMsg.Writeuint8( nSendTeam );
++	cMsg.Writeuint8( nSendOwner );
++	cMsg.Writeuint8( (uint8)nState );
++	cMsg.Writeuint16( nRemaining );
++	cMsg.Writeuint16( nTotal );
++	cMsg.Writeuint16( (uint16)m_nChangeCount );
++	g_pLTServer->SendToClient( cMsg.Read( ), LTNULL, MESSAGE_GUARANTEED );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::IsPlayerInRange
++//
++//	PURPOSE:	Inside the radius, and optionally looking at the base.
++//
++// ----------------------------------------------------------------------- //
++
++bool ChangeFlagC::IsPlayerInRange( CPlayerObj *pPlayer, bool bCheckFacing ) const
++{
++	if( !pPlayer ) return false;
++
++	LTVector vBasePos;
++	g_pLTServer->GetObjectPos( m_hObject, &vBasePos );
++
++	LTVector vPlayerPos;
++	g_pLTServer->GetObjectPos( pPlayer->m_hObject, &vPlayerPos );
++
++	if( vPlayerPos.Dist( vBasePos ) > m_fRadius )
++		return false;
++
++	if( !bCheckFacing )
++		return true;
++
++	LTVector vToBase = vBasePos - vPlayerPos;
++	if( vToBase.MagSqr( ) < 1.0f )
++		return true;
++
++	vToBase.Normalize( );
++
++	LTRotation rRot;
++	g_pLTServer->GetObjectRotation( pPlayer->m_hObject, &rRot );
++
++	return ( rRot.Forward( ).Dot( vToBase ) >= c_fFacingDot );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::CountPlayers
++//
++//	PURPOSE:	How many living players of each team stand on the base.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::CountPlayers( int &nTeam0, int &nTeam1 )
++{
++	nTeam0 = 0;
++	nTeam1 = 0;
++
++	HOBJECT hObj = g_pLTServer->GetNextObject( LTNULL );
++	while( hObj )
++	{
++		CPlayerObj *pPlayer = dynamic_cast<CPlayerObj*>( g_pLTServer->HandleToObject( hObj ));
++
++		if( pPlayer && !pPlayer->IsDead( ) && IsPlayerInRange( pPlayer, false ))
++		{
++			int const nTeam = (int)pPlayer->GetTeamID( );
++			if( nTeam == 0 )
++			{
++				nTeam0++;
++			}
++			else if( nTeam == 1 )
++			{
++				nTeam1++;
++			}
++		}
++
++		hObj = g_pLTServer->GetNextObject( hObj );
++	}
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::Update
++//
++//	PURPOSE:	Move the capture forward, or let it fall back.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::Update( )
++{
++	g_pLTServer->SetNextUpdate( m_hObject, c_fUpdateDelta );
++
++	int nTeam0 = 0;
++	int nTeam1 = 0;
++	CountPlayers( nTeam0, nTeam1 );
++
++	// What every player standing here should be told. Cheap: one small message
++	// per player per tick, and only while somebody is on the base.
++	if( nTeam0 > 0 || nTeam1 > 0 )
++	{
++		HOBJECT hObj = g_pLTServer->GetNextObject( LTNULL );
++		while( hObj )
++		{
++			CPlayerObj *pPlayer = dynamic_cast<CPlayerObj*>( g_pLTServer->HandleToObject( hObj ));
++			if( pPlayer && !pPlayer->IsDead( ) && IsPlayerInRange( pPlayer, true ))
++			{
++				int const nTeam = (int)pPlayer->GetTeamID( );
++				SendPrompt( pPlayer, ( nTeam == m_nTeam ) ? 2 : 1 );
++			}
++
++			hObj = g_pLTServer->GetNextObject( hObj );
++		}
++	}
++
++	bool const bContested = ( nTeam0 > 0 && nTeam1 > 0 );
++
++	if( bContested != m_bContested )
++	{
++		m_bContested = bContested;
++		if( m_bContested )
++		{
++			g_pLTServer->CPrint( "ChangeFlag: contested, both teams on the base" );
++		}
++	}
++
++	// Which team may move the capture this pass.
++	int nCandidate = -1;
++
++	if( !bContested )
++	{
++		if( nTeam0 > 0 )
++		{
++			nCandidate = 0;
++		}
++		else if( nTeam1 > 0 )
++		{
++			nCandidate = 1;
++		}
++	}
++
++	if( m_bRequireActivate )
++	{
++		CPlayerObj *pCapturer = LTNULL;
++		if( m_hCapturer )
++		{
++			pCapturer = dynamic_cast<CPlayerObj*>( g_pLTServer->HandleToObject( m_hCapturer ));
++		}
++
++		if( !pCapturer || pCapturer->IsDead( ))
++		{
++			if( m_hCapturer )
++			{
++				CancelCapture( "capturer gone" );
++			}
++			nCandidate = -1;
++		}
++		else if( !pCapturer->IsActivateHeld( ))
++		{
++			// The three ways retail cancels an occupation: the key came up,
++			// the player looked away, the player left the radius. The key is
++			// checked here, range and facing just below.
++			CancelCapture( "E key released" );
++			nCandidate = -1;
++		}
++		else if( !IsPlayerInRange( pCapturer, true ))
++		{
++			CancelCapture( "looked away or out of range" );
++			nCandidate = -1;
++		}
++		else
++		{
++			// The capturer holds it; the other team standing here freezes it.
++			nCandidate = (int)pCapturer->GetTeamID( );
++			if( bContested )
++			{
++				nCandidate = -1;
++			}
++		}
++	}
++
++	// Only the two playing teams can take a base, and taking the one you
++	// already own does nothing.
++	if( nCandidate != 0 && nCandidate != 1 )
++	{
++		nCandidate = -1;
++	}
++	else if( nCandidate == m_nTeam )
++	{
++		nCandidate = -1;
++	}
++
++	if( nCandidate < 0 )
++	{
++		if( m_fProgress > 0.0f )
++		{
++			m_fProgress -= c_fUpdateDelta * c_fDecayScale;
++			if( m_fProgress < 0.0f )
++			{
++				m_fProgress = 0.0f;
++			}
++			if( m_fProgress <= 0.0f )
++			{
++				m_nProgressTeam = -1;
++				m_bCaptureLogged = false;
++				m_nLoggedPercent = 0;
++				ApplyTeamColor( );
++				SendOccupationState( 0 );
++			}
++		}
++		return;
++	}
++
++	if( nCandidate != m_nProgressTeam )
++	{
++		// The other team took over the count; start from zero for them.
++		m_nProgressTeam = nCandidate;
++		m_fProgress = 0.0f;
++		m_bCaptureLogged = false;
++		m_nLoggedPercent = 0;
++	}
++
++	if( !m_bCaptureLogged )
++	{
++		m_bCaptureLogged = true;
++		m_fSendAccum = 0.0f;
++
++		// This capture's timer is worked out now, from the time left in the
++		// match. The later a team captures, the less time it gets.
++		{
++			float fLeft = g_pServerMissionMgr ? g_pServerMissionMgr->GetTimeLeft( ) : -1.0f;
++			if( fLeft > 0.0f && fLeft < 100000.0f )
++			{
++				m_fChangeSec = c_fClampSec( OccupationSecondsForRemaining(
++					fLeft,
++					GetConsoleFloat( "OccupationCaptureSec", c_fDefaultCaptureSec ),
++					GetConsoleFloat( "OccupationLadderMidSec", 100.0f ),
++					GetConsoleFloat( "OccupationLadderLowSec", 60.0f ),
++					m_fMinSec ));
++				m_fStartSec = m_fChangeSec;
++				g_pLTServer->CPrint( "[OCCUPATION] %d sec left in the match: capture timer %d",
++									 (int)( fLeft + 0.5f ), (int)( m_fChangeSec + 0.5f ));
++			}
++		}
++		g_pLTServer->CPrint( "[NEW OCCUPATION] Timer started with full %d seconds", (int)( m_fChangeSec + 0.5f ));
++		g_pLTServer->CPrint( "ChangeFlag: team %d is taking the base (%.1f sec)", m_nProgressTeam, m_fChangeSec );
++
++		// The match is no longer a draw: somebody started the occupation
++		// timer this round.
++		if( g_pServerMissionMgr && m_nProgressTeam >= 0 )
++		{
++			g_pServerMissionMgr->OnOccupationTouched( (uint8)m_nProgressTeam );
++		}
++		SendOccupationState( 1 );
++	}
++
++	m_fProgress += c_fUpdateDelta;
++
++	// Progress counter: once per ten percent, write the running capture to
++	// the log and tint the box a little further towards the new team, so the
++	// capture is visible while it runs and not only when it lands.
++	if( m_fChangeSec > 0.01f )
++	{
++		int const nPercent = (int)( ( m_fProgress * 100.0f ) / m_fChangeSec );
++		if( nPercent >= m_nLoggedPercent + 10 )
++		{
++			m_nLoggedPercent = ( nPercent / 10 ) * 10;
++			g_pLTServer->CPrint( "ChangeFlag: team %d capture %d%% (%.1f/%.1f sec)",
++								 m_nProgressTeam, m_nLoggedPercent, m_fProgress, m_fChangeSec );
++			ApplyCaptureColor( m_fProgress / m_fChangeSec );
++		}
++	}
++
++	// The countdown on the client ticks once a second, so send the state at
++	// that rate while a capture is running.
++	m_fSendAccum += c_fUpdateDelta;
++	if( m_fSendAccum >= 1.0f )
++	{
++		m_fSendAccum = 0.0f;
++		SendOccupationState( 1 );
++	}
++
++	if( m_fProgress >= m_fChangeSec )
++	{
++		int const nWinner = m_nProgressTeam;
++
++		ChangeOwner( nWinner );
++
++		// The occupation timer reached zero: the team that was holding the
++		// base takes the round, and the round ends there.
++		if( g_pServerMissionMgr && nWinner >= 0 )
++		{
++			g_pServerMissionMgr->OnOccupationWin( (uint8)nWinner );
++		}
++	}
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::ChangeOwner
++//
++//	PURPOSE:	Hand the base to a team.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::ChangeOwner( int nTeam )
++{
++	if( nTeam == m_nTeam )
++	{
++		return;
++	}
++
++	int const nPrevious = m_nTeam;
++
++	m_nTeam = nTeam;
++	m_fProgress = 0.0f;
++	m_nProgressTeam = -1;
++	m_bCaptureLogged = false;
++	m_hCapturer = LTNULL;
++	m_nLoggedPercent = 0;
++
++	// Retail logs it this way: the team, the timer the capture ended with, and
++	// how many changes the base has seen.
++	g_pLTServer->CPrint( "[OCCUPATION] Team %d occupied with %d seconds timer (Changes: %d)",
++						 m_nTeam, (int)( m_fChangeSec + 0.5f ), m_nChangeCount + 1 );
++	g_pLTServer->CPrint( "[OCCUPATION CHANGE] Change count: %d", m_nChangeCount + 1 );
++
++	++m_nChangeCount;
++
++	// Every change shortens the next capture, down to the floor.
++	if( m_fStepSec > 0.0f && m_fChangeSec > m_fMinSec )
++	{
++		m_fChangeSec -= m_fStepSec;
++		if( m_fChangeSec <= m_fMinSec )
++		{
++			m_fChangeSec = m_fMinSec;
++			g_pLTServer->CPrint( "[OCCUPATION] Timer reached minimum: %d seconds", (int)( m_fMinSec + 0.5f ));
++		}
++	}
++
++	g_pLTServer->CPrint( "ChangeFlag: base changed from team %d to team %d", nPrevious, m_nTeam );
++
++	SendOccupationState( 2 );
++
++	// "Target zone occupied successfully!" for everyone.
++	{
++		CAutoMessage cMsg;
++		cMsg.Writeuint8( MID_OCCUPATION_PROMPT );
++		cMsg.Writeuint8( 3 );
++		g_pLTServer->SendToClient( cMsg.Read( ), LTNULL, MESSAGE_GUARANTEED );
++	}
++
++	ApplyTeamColor( );
++
++	if( !m_sChangeSnd.empty( ))
++	{
++		g_pServerSoundMgr->PlaySoundFromObject( m_hObject, m_sChangeSnd.c_str( ),
++												m_fChangeSndRadius, SOUNDPRIORITY_MISC_MEDIUM,
++												0, SMGR_DEFAULT_VOLUME, 1.0f, m_fChangeSndRadius * 0.25f );
++	}
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::CancelCapture
++//
++//	PURPOSE:	Drop the capture a player was holding.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::CancelCapture( char const* pszWhy )
++{
++	if( m_hCapturer || m_fProgress > 0.0f )
++	{
++		g_pLTServer->CPrint( "ChangeFlag: capture cancelled (%s)", pszWhy ? pszWhy : "" );
++	}
++
++	m_hCapturer = LTNULL;
++	m_fProgress = 0.0f;
++	m_nProgressTeam = -1;
++	m_bCaptureLogged = false;
++	m_nLoggedPercent = 0;
++
++	ApplyTeamColor( );
++	SendOccupationState( 0 );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::OnTrigger
++//
++//	PURPOSE:	A player pressed activate while aiming at the base.
++//
++// ----------------------------------------------------------------------- //
++
++bool ChangeFlagC::OnTrigger( HOBJECT hSender, const CParsedMsg &cMsg )
++{
++	static CParsedMsg::CToken s_cTok_Activate( "ACTIVATE" );
++	static CParsedMsg::CToken s_cTok_Skull( "SKULL" );
++
++	// Retail: "Occupation Mode - Skull Activated! Timer Reset." Whatever sends
++	// this trigger puts the capture timer back to its full value.
++	if( cMsg.GetArg( 0 ) == s_cTok_Skull )
++	{
++		m_fChangeSec = m_fStartSec;
++
++		g_pLTServer->CPrint( "Occupation Mode - Skull Activated! Timer Reset." );
++		SendOccupationState( m_fProgress > 0.0f ? 1 : 0 );
++
++		return true;
++	}
++
++	if( cMsg.GetArg( 0 ) == s_cTok_Activate )
++	{
++		CPlayerObj *pPlayer = dynamic_cast<CPlayerObj*>( g_pLTServer->HandleToObject( hSender ));
++
++		if( pPlayer && !pPlayer->IsDead( ) && IsPlayerInRange( pPlayer, true ))
++		{
++			int const nTeam = (int)pPlayer->GetTeamID( );
++
++			if( nTeam == m_nTeam )
++			{
++				// Retail: "Your team cannot occupy again!"
++				g_pLTServer->CPrint( "Your team cannot occupy again!" );
++			}
++			else if( nTeam == 0 || nTeam == 1 )
++			{
++				m_hCapturer = hSender;
++
++				g_pLTServer->CPrint( "ChangeFlag: ACTIVATE from team %d, capture held", nTeam );
++			}
++		}
++
++		return true;
++	}
++
++	return Prop::OnTrigger( hSender, cMsg );
++}
++
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	ChangeFlagC::Save / ChangeFlagC::Load
++//
++//	PURPOSE:	Persist the state across a save.
++//
++// ----------------------------------------------------------------------- //
++
++void ChangeFlagC::Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags )
++{
++	if( !pMsg ) return;
++
++	SAVE_FLOAT( m_fChangeSec );
++	SAVE_FLOAT( m_fRadius );
++	SAVE_DWORD( (uint32)m_nTeam );
++	SAVE_FLOAT( m_fChangeSndRadius );
++	SAVE_BOOL( m_bRequireActivate );
++	SAVE_DWORD( (uint32)m_nProgressTeam );
++	SAVE_FLOAT( m_fProgress );
++	SAVE_HOBJECT( m_hCapturer );
++	SAVE_DWORD( (uint32)m_nRaderIndex );
++	SAVE_DWORD( (uint32)m_nZombieGateId );
++	SAVE_BOOL( m_bMainTarget );
++	SAVE_BOOL( m_bTouchdown );
++}
++
++void ChangeFlagC::Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags )
++{
++	if( !pMsg ) return;
++
++	LOAD_FLOAT( m_fChangeSec );
++	LOAD_FLOAT( m_fRadius );
++	LOAD_DWORD_CAST( m_nTeam, int );
++	LOAD_FLOAT( m_fChangeSndRadius );
++	LOAD_BOOL( m_bRequireActivate );
++	LOAD_DWORD_CAST( m_nProgressTeam, int );
++	LOAD_FLOAT( m_fProgress );
++	LOAD_HOBJECT( m_hCapturer );
++	LOAD_DWORD_CAST( m_nRaderIndex, int32 );
++	LOAD_DWORD_CAST( m_nZombieGateId, int32 );
++	LOAD_BOOL( m_bMainTarget );
++	LOAD_BOOL( m_bTouchdown );
++
++	m_bContested = false;
++	m_bCaptureLogged = false;
++}
+diff -urN orig/Game/ObjectDLL/ObjectShared/ChangeFlag.h cli/Game/ObjectDLL/ObjectShared/ChangeFlag.h
+--- orig/Game/ObjectDLL/ObjectShared/ChangeFlag.h	1970-01-01 03:00:00.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ChangeFlag.h	2026-12-26 12:24:16.662279219 +0300
+@@ -0,0 +1,140 @@
++// ----------------------------------------------------------------------- //
++//
++// MODULE  : ChangeFlag.h
++//
++// PURPOSE : Occupation base for the garden maps (Monkey Garden / Snow Garden).
++//           Steps 2 and 3: the base counts the players standing on it, moves
++//           ownership after ChangeFlagSec, and takes an ACTIVATE from a player
++//           who is inside the radius and looking at it.
++//
++// ----------------------------------------------------------------------- //
++
++#ifndef __CHANGE_FLAG_H__
++#define __CHANGE_FLAG_H__
++
++#include "Prop.h"
++
++LINKTO_MODULE( ChangeFlagC );
++
++class CPlayerObj;
++
++class ChangeFlagC : public Prop
++{
++	public :
++
++		ChangeFlagC( );
++		virtual ~ChangeFlagC( );
++
++		// How many occupation bases the level has. The Doomsday mission
++		// manager asks this so the occupation round rules only apply to a map
++		// that actually carries a base.
++		static int	GetBaseCount( )			{ return s_nBaseCount; }
++
++		float		GetChangeSec( )			const { return m_fChangeSec; }
++		float		GetCaptureRadius( )		const { return m_fRadius; }
++		int			GetTeam( )				const { return m_nTeam; }
++		const char*	GetChangeSnd( )			const { return m_sChangeSnd.c_str( ); }
++		float		GetChangeSndRadius( )	const { return m_fChangeSndRadius; }
++
++	protected :
++
++		uint32	EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData );
++		bool	OnTrigger( HOBJECT hSender, const CParsedMsg &cMsg );
++
++	private :
++
++		static int	s_nBaseCount;
++
++		bool	ReadProp( ObjectCreateStruct *pData );
++		void	InitialUpdate( );
++		void	Update( );
++
++		// True when the player stands inside the radius, and, if asked, is
++		// also facing the base.
++		bool	IsPlayerInRange( CPlayerObj *pPlayer, bool bCheckFacing ) const;
++
++		// Number of living players of each team standing on the base.
++		void	CountPlayers( int &nTeam0, int &nTeam1 );
++
++		void	ChangeOwner( int nTeam );
++		void	CancelCapture( char const* pszWhy );
++
++		// Tell each player standing on the base what to do: hold the key, or
++		// that the base is already theirs. nPrompt: 0 none, 1 hold E,
++		// 2 cannot occupy again, 3 occupied.
++		void	SendPrompt( CPlayerObj *pPlayer, int nPrompt );
++
++		// Tell every client what the base is doing, so the HUD can show it.
++		// nState: 0 nothing, 1 capture running, 2 captured.
++		void	SendOccupationState( int nState );
++
++		// Tint the base to the team that owns it: neutral keeps the model
++		// colour, team 0 goes red, team 1 goes blue.
++		void	ApplyTeamColor( );
++
++		// While a capture is running, blend the base towards the colour of
++		// the team taking it, so the box itself shows the progress.
++		void	ApplyCaptureColor( float fFraction );
++
++        void	Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags );
++        void	Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags );
++
++		// Seconds a team has to hold the base before it flips. The world file
++		// stores this as ChangeFlagSec, and it is the time for the FIRST
++		// capture. Every completed change shortens it, down to m_fMinSec.
++		float		m_fChangeSec;
++
++		// The full timer, kept so the Skull can put it back.
++		float		m_fStartSec;
++
++		// Floor of the capture timer. A property, not a constant, so it can be
++		// tuned without a rebuild.
++		float		m_fMinSec;
++
++		// Taken off the capture timer after every completed change.
++		float		m_fStepSec;
++
++		// How many times the base has changed hands this round.
++		int			m_nChangeCount;
++
++		// How close a player has to stand to be counted as taking the base.
++		float		m_fRadius;
++
++		// Owning team, -1 when the base starts neutral (NoTeam).
++		int			m_nTeam;
++
++		// Sound played when the base changes hands.
++		std::string	m_sChangeSnd;
++		float		m_fChangeSndRadius;
++		// Properties the shipped maps carry that this step does not act on yet.
++		// Declared so the values bind instead of being dropped, and so the
++		// next steps can use them without touching the world files.
++		std::string	m_sOutputObject;
++		int32		m_nRaderIndex;
++		int32		m_nZombieGateId;
++		bool		m_bMainTarget;
++		bool		m_bTouchdown;
++
++		// When set, standing on the base is not enough: a player has to press
++		// activate on it. Off by default so the first run shows the base
++		// flipping without any input.
++		bool		m_bRequireActivate;
++
++		// Capture in progress: which team is taking it, how far it got, and
++		// the player who started it when activation is required.
++		int			m_nProgressTeam;
++		float		m_fProgress;
++		HOBJECT		m_hCapturer;
++		bool		m_bContested;
++		bool		m_bCaptureLogged;
++
++		// Last multiple of ten percent written to the log, so the counter
++		// prints once per step instead of every update.
++		int			m_nLoggedPercent;
++
++		// Seconds accumulated since the last HUD update. The countdown on the
++		// client ticks once a second, so the state goes out once a second.
++		float		m_fSendAccum;
++};
++
++#endif // __CHANGE_FLAG_H__
+diff -urN orig/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.cpp cli/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.cpp
+--- orig/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.cpp	2007-08-13 17:50:00.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.cpp	2026-12-26 12:48:59.634513369 +0300
+@@ -14,6 +14,7 @@
+ #include "PlayerObj.h"
+ #include "ServerSaveLoadMgr.h"
+ #include "MissionButeMgr.h"
++#include "ChangeFlag.h"
+ 
+ 
+ // --------------------------------------------------------------------------- //
+@@ -23,6 +24,8 @@
+ {
+ 	m_nActivatingTeam = INVALID_TEAM;
+ 	m_bNextRound = false;
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
+ }
+ 
+ CDoomsDayMissionMgr::~CDoomsDayMissionMgr()
+@@ -54,6 +57,8 @@
+ 
+ 	m_nActivatingTeam = INVALID_TEAM;
+ 	m_bNextRound = false;
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
+ 
+ 	return !!CTeamMgr::Instance().GetNumTeams();
+ }
+@@ -71,6 +76,8 @@
+ 
+ 	m_nActivatingTeam = INVALID_TEAM;
+ 	m_bNextRound = false;
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
+ }
+ 
+ // ----------------------------------------------------------------------- //
+@@ -90,6 +97,8 @@
+ 
+ 	SAVE_BYTE( m_nActivatingTeam );
+ 	SAVE_bool( m_bNextRound );
++	SAVE_bool( m_bOccupationTouched );
++	SAVE_BYTE( m_nOccupationTeam );
+ 
+ 	return true;
+ }
+@@ -112,6 +121,8 @@
+ 
+ 	LOAD_BYTE( m_nActivatingTeam );
+ 	LOAD_bool( m_bNextRound );
++	LOAD_bool( m_bOccupationTouched );
++	LOAD_BYTE( m_nOccupationTeam );
+ 
+ 	return true;
+ }
+@@ -177,6 +188,8 @@
+ 	// Clear team info.
+ 	m_nActivatingTeam = INVALID_TEAM;
+ 	m_bNextRound = false;
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
+ 
+ 	return true;
+ }
+@@ -341,4 +354,133 @@
+ 	{
+ 		CTeamMgr::Instance( ).NewRound( );
+ 	}
++
++	// A fresh round has not been touched by anybody yet.
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
++}
++
++// --------------------------------------------------------------------------- //
++//
++//	ROUTINE:	CDoomsDayMissionMgr::OnOccupationTouched
++//
++//	PURPOSE:	A team started the occupation timer this round.
++//
++// --------------------------------------------------------------------------- //
++
++void CDoomsDayMissionMgr::OnOccupationTouched( uint8 nTeam )
++{
++	if( nTeam > 1 )
++		return;
++
++	// The latest team to hold the point is the one that takes the round if
++	// the match runs out before the capture finishes.
++	m_nOccupationTeam = nTeam;
++
++	if( m_bOccupationTouched )
++		return;
++
++	m_bOccupationTouched = true;
++	g_pLTServer->CPrint( "[OCCUPATION] First capture of the round started, team %d", (int)nTeam );
++}
++
++// --------------------------------------------------------------------------- //
++//
++//	ROUTINE:	CDoomsDayMissionMgr::OnOccupationWin
++//
++//	PURPOSE:	The occupation timer reached zero: the team holding the base
++//				takes the round, and the round ends.
++//
++// --------------------------------------------------------------------------- //
++
++bool CDoomsDayMissionMgr::OnOccupationWin( uint8 nTeam )
++{
++	return EndOccupationRound( nTeam );
++}
++
++// --------------------------------------------------------------------------- //
++//
++//	ROUTINE:	CDoomsDayMissionMgr::EndOccupationRound
++//
++//	PURPOSE:	Give the round to a team, end it, and tell the host so the room
++//				records the same result.
++//
++// --------------------------------------------------------------------------- //
++
++bool CDoomsDayMissionMgr::EndOccupationRound( uint8 nTeam )
++{
++	if( nTeam == INVALID_TEAM || nTeam > 1 )
++		return false;
++
++	// One round end per round: the base keeps updating until the level
++	// reloads, so ignore anything that arrives after the decision.
++	if( m_bNextRound || g_pGameServerShell->IsResultState( ))
++		return false;
++
++	m_nActivatingTeam = nTeam;
++	CTeamMgr::Instance( ).WonRound( nTeam );
++	m_bNextRound = true;
++
++	{
++		CAutoMessage cMsg;
++		cMsg.Writeuint8( MID_END_GAME );
++		cMsg.Writeuint8( EG_OCCUPATION_WIN );
++		cMsg.Writeuint8( nTeam );
++		g_pLTServer->SendToClient( cMsg.Read( ), g_pGameServerShell->GetHostPlayerHandle( ), MESSAGE_GUARANTEED );
++	}
++
++	g_pLTServer->CPrint( "[OCCUPATION] Team %d took the round", (int)nTeam );
++	return true;
++}
++
++// --------------------------------------------------------------------------- //
++//
++//	ROUTINE:	CDoomsDayMissionMgr::OnTimeExpired
++//
++//	PURPOSE:	The match timer ran out.
++//
++// --------------------------------------------------------------------------- //
++
++void CDoomsDayMissionMgr::OnTimeExpired( )
++{
++	// LevelStarted leaves the start time at zero until the timer is armed,
++	// so a zero here is not an expired match. Keep the old path for it.
++	if( m_fStartTime <= 0.0f )
++	{
++		CServerMissionMgr::OnTimeExpired( );
++		return;
++	}
++
++	// Maps without an occupation base keep the old behaviour.
++	if( ChangeFlagC::GetBaseCount( ) <= 0 )
++	{
++		CServerMissionMgr::OnTimeExpired( );
++		return;
++	}
++
++	if( m_bNextRound || g_pGameServerShell->IsResultState( ))
++		return;
++
++	// Nobody started the occupation timer all round: a draw. Neither team
++	// takes the round, and the next round starts.
++	if( !m_bOccupationTouched )
++	{
++		g_pLTServer->CPrint( "[OCCUPATION] Match time up, no capture attempt: draw" );
++		m_bNextRound = true;
++
++		// The room records the round as a draw too.
++		{
++			CAutoMessage cMsg;
++			cMsg.Writeuint8( MID_END_GAME );
++			cMsg.Writeuint8( EG_OCCUPATION_DRAW );
++			g_pLTServer->SendToClient( cMsg.Read( ), g_pGameServerShell->GetHostPlayerHandle( ), MESSAGE_GUARANTEED );
++		}
++		return;
++	}
++
++	// Somebody did capture the point during the match, even without finishing
++	// it: the last team that held it takes the round.
++	g_pLTServer->CPrint( "[OCCUPATION] Match time up, team %d held the point: round to them",
++						 (int)m_nOccupationTeam );
++	EndOccupationRound( m_nOccupationTeam );
+ }
+diff -urN orig/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.h cli/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.h
+--- orig/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.h	2007-08-13 17:50:00.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.h	2026-12-26 12:48:55.498224756 +0300
+@@ -63,6 +63,17 @@
+ 		// End game.
+ 		virtual bool	EndGame( uint8 nWhy );
+ 
++		// Occupation round rules: the base reports the first capture of the
++		// round, a finished capture, and the match timer running out.
++		virtual void	OnOccupationTouched( uint8 nTeam );
++		virtual bool	OnOccupationWin( uint8 nTeam );
++		virtual void	OnTimeExpired( );
++
++		// Records the round win for a team, ends the round and tells the host,
++		// so the room records the same result. False when the round is already
++		// decided.
++		bool			EndOccupationRound( uint8 nTeam );
++
+ 		//handle updating multiplayer options while in game
+ 		virtual bool	HandleMultiplayerOptions( HCLIENT hSender, ILTMessage_Read& msg );
+ 
+@@ -74,6 +85,14 @@
+ 
+ 		// Go to next round on next update.
+ 		bool			m_bNextRound;
++
++		// Set once a team has started the occupation timer this round. A
++		// round that ends with this still clear is a draw.
++		bool			m_bOccupationTouched;
++
++		// The last team that started the occupation timer this round. If the
++		// match runs out before a capture finishes, that team takes the round.
++		uint8			m_nOccupationTeam;
+ };
+ 
+ #endif // __DoomsDayMissionMgr_H__
+\ No newline at end of file
+diff -urN orig/Game/ObjectDLL/ObjectShared/GameServerShell.cpp cli/Game/ObjectDLL/ObjectShared/GameServerShell.cpp
+--- orig/Game/ObjectDLL/ObjectShared/GameServerShell.cpp	2024-04-07 19:36:45.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/GameServerShell.cpp	2026-12-26 11:58:27.896223813 +0300
+@@ -31,6 +31,7 @@
+ #include "AI.h"
+ #include "AIGoalAbstract.h"
+ #include "GadgetTarget.h"
++#include "ChangeFlag.h"
+ #include "DecisionObject.h"
+ #include "DebugLineSystem.h"
+ #include "AIVolumeMgr.h"
+@@ -1296,6 +1297,7 @@
+ 		case MID_WEAPON_SOUND_LOOP:			HandleWeaponSoundLoop			(hSender, pMsg);	break;
+ 		case MID_WEAPON_CHANGE:				HandleWeaponChange				(hSender, pMsg);	break;
+ 		case MID_PLAYER_ACTIVATE:			HandlePlayerActivate			(hSender, pMsg);	break;
++		case MID_OCCUPATION_HOLD:			HandleOccupationHold			(hSender, pMsg);	break;
+ 		case MID_PLAYER_CLIENTMSG:			HandlePlayerClientMsg			(hSender, pMsg);	break;
+ 		case MID_FRAG_SELF:					HandleFragSelf					(hSender, pMsg);	break;
+ 		case MID_PLAYER_RESPAWN:			HandlePlayerRespawn				(hSender, pMsg);	break;
+@@ -1490,6 +1492,32 @@
+ //
+ // ----------------------------------------------------------------------- //
+ 
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CGameServerShell::HandleOccupationHold
++//
++//	PURPOSE:	Remember whether the player is holding the use key. The
++//				occupation base reads it, so a capture is dropped the moment
++//				the key comes up, the way retail cancels it.
++//
++// ----------------------------------------------------------------------- //
++
++void CGameServerShell::HandleOccupationHold (HCLIENT hSender, ILTMessage_Read *pMsg)
++{
++	if( !pMsg )
++	{
++		return;
++	}
++
++	uint8 const nHeld = pMsg->Readuint8( );
++
++	CPlayerObj *pPlayer = GET_PLAYER( hSender );
++	if( pPlayer )
++	{
++		pPlayer->SetActivateHeld( nHeld ? true : false );
++	}
++}
++
+ void CGameServerShell::HandlePlayerActivate (HCLIENT hSender, ILTMessage_Read *pMsg)
+ {
+     CPlayerObj* pPlayer = GET_PLAYER(hSender);
+diff -urN orig/Game/ObjectDLL/ObjectShared/GameServerShell.h cli/Game/ObjectDLL/ObjectShared/GameServerShell.h
+--- orig/Game/ObjectDLL/ObjectShared/GameServerShell.h	2024-04-07 19:34:21.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/GameServerShell.h	2026-12-26 11:58:27.895034942 +0300
+@@ -269,6 +269,8 @@
+         void		HandleWeaponSoundLoop			(HCLIENT, ILTMessage_Read*);
+ 		void        HandleWeaponChange				(HCLIENT, ILTMessage_Read*);
+ 		void		HandlePlayerActivate			(HCLIENT, ILTMessage_Read*);
++		// Occupation: the use key went down or came up.
++		void		HandleOccupationHold			(HCLIENT, ILTMessage_Read*);
+ 		void		HandlePlayerClientMsg			(HCLIENT, ILTMessage_Read*);
+ 		void		HandleFragSelf					(HCLIENT, ILTMessage_Read*);
+         void        HandlePlayerRespawn				(HCLIENT, ILTMessage_Read*);
+diff -urN orig/Game/ObjectDLL/ObjectShared/ObjectShared.vcxproj cli/Game/ObjectDLL/ObjectShared/ObjectShared.vcxproj
+--- orig/Game/ObjectDLL/ObjectShared/ObjectShared.vcxproj	2024-04-07 20:36:23.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ObjectShared.vcxproj	2026-12-26 03:47:10.940992104 +0300
+@@ -343,6 +343,7 @@
+     <ClCompile Include="DecisionObject.cpp" />
+     <ClCompile Include="Destructible.cpp" />
+     <ClCompile Include="DestructibleModel.cpp" />
++    <ClCompile Include="ChangeFlag.cpp" />
+     <ClCompile Include="Dialogue.cpp" />
+     <ClCompile Include="DisplayMeter.cpp" />
+     <ClCompile Include="DisplayTimer.cpp" />
+@@ -785,6 +786,7 @@
+     <ClInclude Include="DEditColors.h" />
+     <ClInclude Include="Destructible.h" />
+     <ClInclude Include="DestructibleModel.h" />
++    <ClInclude Include="ChangeFlag.h" />
+     <ClInclude Include="Dialogue.h" />
+     <ClInclude Include="DisplayMeter.h" />
+     <ClInclude Include="DisplayTimer.h" />
+diff -urN orig/Game/ObjectDLL/ObjectShared/PlayerObj.cpp cli/Game/ObjectDLL/ObjectShared/PlayerObj.cpp
+--- orig/Game/ObjectDLL/ObjectShared/PlayerObj.cpp	2024-04-07 19:29:43.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/PlayerObj.cpp	2026-12-26 11:58:19.693943279 +0300
+@@ -818,6 +818,7 @@
+ {
+ 	m_bBlink				= LTFALSE;
+ 	m_bShortRecoil			= LTTRUE;
++	m_bActivateHeld			= false;
+ 
+ 	m_nMotionStatus			= MS_NONE;
+ 	m_nWeaponStatus			= WS_NONE;
+diff -urN orig/Game/ObjectDLL/ObjectShared/PlayerObj.h cli/Game/ObjectDLL/ObjectShared/PlayerObj.h
+--- orig/Game/ObjectDLL/ObjectShared/PlayerObj.h	2007-08-13 17:50:00.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/PlayerObj.h	2026-12-26 11:58:22.664512596 +0300
+@@ -460,6 +460,12 @@
+ 
+         virtual LTBOOL DoActivate(CActivationData* pData);
+ 
++		// Occupation: true while the player holds the use key down. The client
++		// sends the state on every change, so a capture can be dropped the
++		// moment the key comes up, the way retail does it.
++		void			SetActivateHeld( bool bHeld )	{ m_bActivateHeld = bHeld; }
++		bool			IsActivateHeld( )		const	{ return m_bActivateHeld; }
++
+ 	
+ 		// Pickup an object.
+ 		bool PickupObject( HOBJECT hObject );
+@@ -520,6 +526,7 @@
+ 
+         LTBOOL		m_bGodMode;
+         LTBOOL      m_bAllowInput;
++		bool		m_bActivateHeld;
+         LTBOOL      m_bChatting;
+ 	    uint16		m_nClientChangeFlags;
+ 
+diff -urN orig/Game/ObjectDLL/ObjectShared/ServerMissionMgr.cpp cli/Game/ObjectDLL/ObjectShared/ServerMissionMgr.cpp
+--- orig/Game/ObjectDLL/ObjectShared/ServerMissionMgr.cpp	2007-08-13 17:50:02.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ServerMissionMgr.cpp	2026-12-26 12:24:30.321670690 +0300
+@@ -905,6 +905,11 @@
+ //
+ // --------------------------------------------------------------------------- //
+ 
++void CServerMissionMgr::OnTimeExpired( )
++{
++	EndGame( EG_TIME_OUT );
++}
++
+ void CServerMissionMgr::Update( )
+ {
+ 	// Update the playertracker.
+@@ -930,7 +935,7 @@
+ 		// If we ran out of time, then go to the next round.
+ 		if( fTimeLeft <= 0 )
+ 		{
+-			EndGame( EG_TIME_OUT );
++			OnTimeExpired( );
+ 		}
+ 	}
+ }
+diff -urN orig/Game/ObjectDLL/ObjectShared/ServerMissionMgr.h cli/Game/ObjectDLL/ObjectShared/ServerMissionMgr.h
+--- orig/Game/ObjectDLL/ObjectShared/ServerMissionMgr.h	2007-08-13 17:50:02.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ServerMissionMgr.h	2026-12-26 12:48:55.498128386 +0300
+@@ -78,6 +78,16 @@
+ 		//[MURSUM]=================================================================
+ 		virtual bool	RestartLevel();		
+ 		virtual bool	ForceEndGame( uint8 nWinTeamID, uint32 nPlayerID, HOBJECT hDamager = LTNULL ) { return true; }
++
++		// Occupation. The base tells us when a capture starts, and when the
++		// capture timer reached zero. Doomsday's manager owns the round, so the
++		// default ignores both and the other modes are unaffected.
++		virtual void	OnOccupationTouched( uint8 nTeam ) { }
++		virtual bool	OnOccupationWin( uint8 nTeam ) { return false; }
++
++		// Called when the match timer runs out. The default ends the game;
++		// Doomsday's manager turns an untouched occupation round into a draw.
++		virtual void	OnTimeExpired( );
+ 		virtual float	GetTimeLeft();
+ 		virtual bool	ResetTimer();
+ 		
+diff -urN orig/Game/Shared/MsgIDs.h cli/Game/Shared/MsgIDs.h
+--- orig/Game/Shared/MsgIDs.h	2024-04-07 19:14:17.000000000 +0300
++++ cli/Game/Shared/MsgIDs.h	2026-12-26 12:25:21.947621018 +0300
+@@ -194,6 +194,10 @@
+ 	#define EG_NORMAL							0
+ 	#define EG_TIME_OUT							1
+ 	#define	EG_ALL_KILLED						2
++	// The occupation base decided the round. Followed by the winning team.
++	#define	EG_OCCUPATION_WIN				3
++	// The match timer ran out with nobody touching the point: a draw.
++	#define	EG_OCCUPATION_DRAW				4
+ 
+ // Tell server to load a level from scratch.
+ #define MID_START_LEVEL							185
+@@ -220,6 +224,9 @@
+ #define MID_PINGTIMES							214 // Server to client
+ #define MID_SHAKE_SCREEN						215 // Client to server
+ #define MID_CHANGE_WORLDPROPERTIES				216	// Server to client
++#define MID_OCCUPATION_UPDATE					224	// Server to client, occupation base state
++#define MID_OCCUPATION_HOLD					225	// Client to server, use key held or released
++#define MID_OCCUPATION_PROMPT				226	// Server to client, what the player should be told
+ 
+ #define MID_CLIENTFX_CREATE                     230 // Server to client
+ #define MID_SFX_MESSAGE                         231 // Server to client
