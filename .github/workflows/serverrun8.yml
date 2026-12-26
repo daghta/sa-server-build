@@ -48,7 +48,8 @@ jobs:
             if ($rc -ne 0) { $bad++ }
           }
           Note ('SCRIPTS FAILED: ' + $bad + ' of ' + $files.Count)
-          exit 0
+          if ($bad -ne 0) { Note 'RESULT: at least one sql script returned a non-zero rc'; exit 1 }
+          Note 'RESULT: every sql script returned rc=0'
 
       - name: Show the selftest row state
         if: always()
