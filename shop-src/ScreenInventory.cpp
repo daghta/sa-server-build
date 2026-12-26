@@ -394,7 +394,7 @@ LTBOOL CScreenInventory::Build()
 	}
 	m_pFrmShopSltWeapon		= AddFrame("FrmSelectRt", "FrmSelectTx", LTTRUE);
 	m_pFrmShopSltWeapon->Show(LTFALSE);	
-	for( i = 0; i < 5; i++ )
+	for( int i = 0; i < 5; i++ )
 	{
 		for( int j = 0; j <MAX_PRICE_SET ; j++ )
 		{
@@ -419,7 +419,7 @@ LTBOOL CScreenInventory::Build()
 	m_pCheckShopChOrder[2]->SetParam1(2);
 	m_pCheckShopChOrder[2]->SetBasePos( 170, 128 );
 	m_pCheckShopChOrder[2]->Show(LTFALSE);
-	for( i = 0; i < 4; i++ )
+	for( int i = 0; i < 4; i++ )
 	{
 		sprintf( szName, "BtnShopChSlotRt%d", i );
 		m_pBtnShopChSlot[i]	= AddButton( CMD_BTN_SHOP_C_SLOT_0 + i,
@@ -438,7 +438,7 @@ LTBOOL CScreenInventory::Build()
 	}
 	m_pFrmShopSltChar		= AddFrame( "ShopCharSelectRt", "InvenCharSelectTx", LTTRUE );
 	m_pFrmShopSltChar->Show(LTFALSE);
-	for( i = 0; i < 4; i++ )
+	for( int i = 0; i < 4; i++ )
 	{
 		for( int j = 0; j < MAX_PRICE_SET; j++ )
 		{
@@ -450,7 +450,7 @@ LTBOOL CScreenInventory::Build()
 			m_pFontChPrice[i][j]->DrawD3DText("", lstrlen(""));
 		}
 	}
-	for(i = 0; i < 4; i++ )
+	for( int i = 0; i < 4; i++ )
 	{
 		m_pFontShopChName[i]	= new CSAD3DText();
 		m_pFontShopChName[i]->CreateD3DText( 128, 16, false );
@@ -459,7 +459,7 @@ LTBOOL CScreenInventory::Build()
 		m_pFontShopChName[i]->SetTextColor(RGB(255,255,255));
 		m_pFontShopChName[i]->DrawD3DText("", lstrlen(""));
 	}
-	for( i = 0; i < 5; i++ )
+	for( int i = 0; i < 5; i++ )
 	{
 		m_pFontShopWpName[i] = new CSAD3DText();
 		m_pFontShopWpName[i]->CreateD3DText( 128, 16, false );
@@ -485,7 +485,7 @@ LTBOOL CScreenInventory::Build()
 
 	m_pFrameDetail	= AddFrame("FrmDetailRt", "FrmDetailTx", LTTRUE);
 	
-	for( i = 0; i < 9; i++ )
+	for( int i = 0; i < 9; i++ )
 	{
 		sprintf(szName, "BtnWeaponSlotRt%d", i);
 		m_pBtnInvenSlot[i] = AddButton( CMD_BTN_INVEN_WEAPON_0+i,
@@ -502,7 +502,7 @@ LTBOOL CScreenInventory::Build()
 		m_pFrameInvenSlot[i] = AddFrame( szName, "FrmWeaponSlotTx", LTTRUE );
 	}	
 
-	for( i = 0; i < 4; i++ )
+	for( int i = 0; i < 4; i++ )
 	{
 		sprintf(szName, "SelectedWeaponRt%d", i);
 		m_pFrameSelectedWeapon[i] = AddFrame( szName, "FrmWeaponSlotTx", LTTRUE );		
@@ -561,7 +561,7 @@ LTBOOL CScreenInventory::Build()
 	m_pBtnThrow				= AddButton(CMD_BTN_THROW, "BtnThrowRt", "BtnThrowNTx", "BtnThrowSTx", "BtnThrowDTx", "BtnThrowCTx", LTTRUE );	
 
 	LTIntPt FontPt;
-	for(i = 0; i < 9; i++ )
+	for( int i = 0; i < 9; i++ )
 	{
 		FontPt = m_pBtnInvenSlot[i]->GetBasePos();
 		m_pFontWeaponTitle[i] = new CSAD3DText();
@@ -607,7 +607,7 @@ LTBOOL CScreenInventory::Build()
 	m_pTextScroll->Create( 208.0f, 583.0f, 577.0f, 20.0f );
 
 	// Gauge
-	for( i = 0; i < 4; i++ )
+	for( int i = 0; i < 4; i++ )
 	{
 		sprintf(szName, "FrmGaugeRt%d", i);		
 		m_pFrameGaugeBar[i]		= AddFrame( szName, "FrmGaugeBarTx", LTTRUE );
@@ -647,7 +647,7 @@ LTBOOL CScreenInventory::Build()
 	m_pFrmDetailBack		= AddFrame( "CharDetailBack", "CharDetailBackTx", LTTRUE );
 	m_pFrmDetailBack->Show(LTFALSE);
 
-	for( i = 0; i < 6; i++ )
+	for( int i = 0; i < 6; i++ )
 	{
 		sprintf( szName, "BtnCharSlotRt%d", i);
 		m_pBtnCharSlot[i]	= AddButton( CMD_BTN_INVEN_CHAR_0 + i,
@@ -668,7 +668,7 @@ LTBOOL CScreenInventory::Build()
 
 	m_pFrmSelectCharSlot	= AddFrame( "InvenCharSelectRt", "InvenCharSltTx", LTTRUE );
 	m_pFrmSelectCharSlot->Show(LTFALSE);
-	for( i = 0; i < 3; i++ )
+	for( int i = 0; i < 3; i++ )
 	{
 		m_pFrmUsedCharIcon[i]	= AddFrame( "FrmUsedTxRt", "FrmUsedTx", LTTRUE );
 		m_pFrmUsedCharIcon[i]->Show(LTFALSE);
@@ -700,7 +700,7 @@ LTBOOL CScreenInventory::Build()
 	m_pFontCharTitle->SetTextColor(RGB(255,255,255));
 	m_pFontCharTitle->DrawD3DText("", lstrlen(""));
 
-	for( i = 0; i < 6; i++ )
+	for( int i = 0; i < 6; i++ )
 	{
 		m_pFontCharName[i] = new CSAD3DText();
 		m_pFontCharName[i]->CreateD3DText( 128, 16, false );
@@ -882,7 +882,7 @@ void CScreenInventory::Term()
 	SAFE_DELETE(m_pFontWeaponName);
 	SAFE_DELETE(m_pFontWeaponDur);
 
-	for( i = 0; i < 4; i++)
+	for( int i = 0; i < 4; i++)
 		SAFE_DELETE(m_pFontWeaponInfo[i]);
 
 	SAFE_DELETE(m_pFontWeaponClip);
@@ -893,31 +893,31 @@ void CScreenInventory::Term()
 	SAFE_DELETE(m_pFontCharDuration);
 	SAFE_DELETE(m_pFontCharTitle);
 
-	for( i = 0; i < 6; i++ )
+	for( int i = 0; i < 6; i++ )
 	{
 		SAFE_DELETE(m_pFontCharName[i]);
 	}	
 
 	//Shop	
-	for( i = 0; i < 5; i++ )
+	for( int i = 0; i < 5; i++ )
 	{
 		for( int j = 0; j < MAX_PRICE_SET; j++ )
 		{
 			SAFE_DELETE(m_pFontWpPrice[i][j]);
 		}
 	}
-	for( i = 0; i < 4; i++ )
+	for( int i = 0; i < 4; i++ )
 	{
 		for( int j = 0; j < MAX_PRICE_SET; j++ )
 		{
 			SAFE_DELETE(m_pFontChPrice[i][j]);
 		}
 	}
-	for(i = 0; i < 5; i++ )
+	for( int i = 0; i < 5; i++ )
 	{
 		SAFE_DELETE(m_pFontShopWpName[i]);
 	}
-	for(i = 0; i < 4; i++ )
+	for( int i = 0; i < 4; i++ )
 	{
 		SAFE_DELETE(m_pFontShopChName[i]);
 	}
@@ -1028,7 +1028,7 @@ void CScreenInventory::ShopOrInvenInitialize()
 	g_nSelectItem		= -1;
 	g_nSelectItemClass	= 0;
 	g_nCharCurSubTab	= 0;
-	for( i = 0; i < 3; i++ )
+	for( int i = 0; i < 3; i++ )
 	{
 		g_nCharSubStep[i]		= 0;
 		g_nCharCurSubStep[i]	= 0;
@@ -1039,7 +1039,7 @@ void CScreenInventory::ShopOrInvenInitialize()
 	g_nOldShopSelectWeapon	= -1;
 	g_nShopSelectWeapon		= -1;
 	g_nShopCurWpSubTab		= 0;
-	for( i = 0; i < 5; i++ )
+	for( int i = 0; i < 5; i++ )
 	{
 		g_nShopSubStep[i];
 		g_nShopCurSubStep[i];
@@ -1050,7 +1050,7 @@ void CScreenInventory::ShopOrInvenInitialize()
 	g_nShopSelectItem		= -1;
 	g_nShopSelectItemClass	= 0;
 	g_nShopCharCurSubTab	= 0;
-	for( i = 0; i < 3; i++ )
+	for( int i = 0; i < 3; i++ )
 	{
 		g_nShopCharSubStep[i];
 		g_nShopCharCurSubStep[i];
@@ -1114,7 +1114,7 @@ void CScreenInventory::OnFocus(LTBOOL bFocus)
 			g_pILTModelClient->CacheModelDB(g_pModelButeMgr->GetModelFilename(id), dummy);
 		}
 		// Blue Team Model 가져오기
-		for( n = 0; n < g_pModelButeMgr->GetNumTeamBlueModels(); n++ )
+		for( int n = 0; n < g_pModelButeMgr->GetNumTeamBlueModels(); n++ )
 		{
 			ModelId id = g_pModelButeMgr->GetTeamBlueModel(n);
 			HMODELDB dummy = LTNULL;
@@ -1164,7 +1164,7 @@ void CScreenInventory::OnFocus(LTBOOL bFocus)
 		// Shop Weapon
 		g_nShopSelectWeapon = -1;
 		g_nShopCurWpSubTab = 0;
-		for( n = 0; n < 5; n++ )
+		for( int n = 0; n < 5; n++ )
 		{
 			g_nShopCurSubStep[n] = 0;
 		}		
@@ -1174,7 +1174,7 @@ void CScreenInventory::OnFocus(LTBOOL bFocus)
 		m_pCheckMWeapon->SetCheck(LTTRUE);
 		m_pCheckMChar->SetCheck(LTFALSE);
 		m_pCheckMEtc->SetCheck(LTFALSE);
-		for( n = 0; n < 5; n++ )
+		for( int n = 0; n < 5; n++ )
 		{
 			g_nCurSubStep[5] = 0;
 		}
@@ -1190,6 +1190,8 @@ void CScreenInventory::OnFocus(LTBOOL bFocus)
 		// SN_AddItem fills the inventory, so nothing is added here.
 		//
 		this->ShowSubWeapon(0);
+			AddShopCharTab( n, 1, 2, n*10, n*20, n*30, n*40 );
+		}
 		if( m_IsShop )
 		{
 			this->ShowShopWeapon(LTTRUE);
@@ -1210,7 +1212,7 @@ void CScreenInventory::OnFocus(LTBOOL bFocus)
 			g_pILTModelClient->UncacheModelDB(g_pModelButeMgr->GetModelFilename(id));
 		}
 		// Blue Team Model 해제
-		for( n = 0; n < g_pModelButeMgr->GetNumTeamBlueModels(); n++ )
+		for( int n = 0; n < g_pModelButeMgr->GetNumTeamBlueModels(); n++ )
 		{
 			ModelId id = g_pModelButeMgr->GetTeamBlueModel(n);
 			g_pILTModelClient->UncacheModelDB(g_pModelButeMgr->GetModelFilename(id));
@@ -2025,7 +2027,7 @@ void CScreenInventory::UpdateModel(bool bUsedButton)
 		}
 
 		//---------------------------------------------------------------------------
-		char* szTemp;
+		const char* szTemp;
 		//g_pModelButeMgr->GetModelHeadSkinFilename(id, m_nCurHeadSkinId[nType], szTemp);	
 		g_pModelButeMgr->GetModelHeadSkinFilename(id, 0, szTemp);	
 		if( szTemp ) strcpy( createStruct.m_SkinNames[0], szTemp );
@@ -2385,7 +2387,7 @@ void CScreenInventory::SubMenuWeapon(LTBOOL bShow)
 			m_pFrameInvenSlot[i]->Show(bShow);
 			
 		}
-		for( i = 0; i < 4; i++ )
+		for( int i = 0; i < 4; i++ )
 		{
 			m_pFrameInvenUsed[i]->Show(bShow);
 		}		
@@ -2431,7 +2433,7 @@ void CScreenInventory::SubMenuCharacter(LTBOOL bShow)
 			m_pFrmCharSlot[i]->Show(bShow);
 		}
 		m_pFrmSelectCharSlot->Show(bShow);
-		for( i = 0; i < 3; i++ )
+		for( int i = 0; i < 3; i++ )
 		{
 			m_pFrmUsedCharIcon[i]->Show(bShow);
 		}
@@ -2720,7 +2722,7 @@ void CScreenInventory::ShowSubWeapon(uint8 nClass)
 
 	m_pFrameSelect->Show(LTFALSE);
 
-	for( n = 0; n < 4; n++ )
+	for( int n = 0; n < 4; n++ )
 	{
 		m_pFrameInvenUsed[n]->Show(LTFALSE);
 	}	
@@ -3074,7 +3076,7 @@ void CScreenInventory::ShowSubChar(uint8 nClass)
 	m_pFontCharTitle->DrawD3DText( "", lstrlen("") );
 	m_pFrmSelectCharSlot->Show(LTFALSE);
 
-	for( n = 0; n < 3; n++ )
+	for( int n = 0; n < 3; n++ )
 	{
 		m_pFrmUsedCharIcon[n]->Show(LTFALSE);
 	}
@@ -3729,7 +3731,7 @@ void CScreenInventory::ShopSubMenuWeapon(LTBOOL bShow)
 	}
 	else
 	{
-		for( i = 0; i < 5; i++ )
+		for( int i = 0; i < 5; i++ )
 		{
 			m_pBtnShopWpSlot[i]->Show(bShow);
 			m_pFrmShopWpSlot[i]->Show(bShow);
@@ -3753,7 +3755,7 @@ void CScreenInventory::ShopSubMenuCharacter(LTBOOL bShow)
 	}
 	else
 	{
-		for( i = 0; i < 4; i++ )
+		for( int i = 0; i < 4; i++ )
 		{
 			m_pBtnShopChSlot[i]->Show(bShow);
 			m_pFrmShopChSlot[i]->Show(bShow);
@@ -4410,7 +4412,7 @@ void CScreenInventory::ShowShopSubChar(uint8 nClass)
 				{
 					m_pFrmShopChSlot[nSlot]->SetFrame( pCharacter->hNormalTx, LTTRUE );
 
-					for( i=0 ; i<MAX_PRICE_SET ; ++i )
+					for( int i=0 ; i<MAX_PRICE_SET ; ++i )
 					{
 						if( i<=pCharacter->nCount )
 						{
@@ -4466,7 +4468,7 @@ void CScreenInventory::ShowShopSubChar(uint8 nClass)
 				{
 					m_pFrmShopChSlot[nSlot]->SetFrame( pCharacter->hNormalTx, LTTRUE );
 
-					for( i=0 ; i<MAX_PRICE_SET ; ++i )
+					for( int i=0 ; i<MAX_PRICE_SET ; ++i )
 					{
 						if( i<=pCharacter->nCount )
 						{
