@@ -1,0 +1,250 @@
+name: smoketest3
+
+# Third smoke test. smoketest1/2 proved the processes stay alive, but their
+# screenshots only showed the runner console: the game window was never seen.
+# This run finds the client's own window, captures that window with PrintWindow,
+# waits for the server to say it is ready instead of sleeping a fixed time, and
+# prints the client logs.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/smoketest3.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      CLIENT_TAG: bighead-vampire-shop-v1
+      CLIENT_ZIP: bighead-vampire-shop-client.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: What the runner has
+        shell: pwsh
+        run: |
+          $gpu = Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion
+          foreach ($g in $gpu) { Write-Host ("GPU: " + $g.Name + " driver=" + $g.DriverVersion) }
+          Write-Host ("OS: " + (Get-CimInstance Win32_OperatingSystem).Caption)
+          Write-Host ("Free space C: " + [math]::Round((Get-PSDrive C).Free / 1GB, 1) + " GB")
+          Write-Host ("Session: " + (Get-Process -Id $PID).SessionId)
+          ($gpu | ForEach-Object { "GPU: " + $_.Name + " (" + $_.DriverVersion + ")" }) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Fetch the client and the server
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          & gh release download $env:CLIENT_TAG --repo $env:GITHUB_REPOSITORY --pattern $env:CLIENT_ZIP --clobber
+          & gh release download server-bighead-vampire-v1 --repo $env:GITHUB_REPOSITORY --pattern 'bighead-server.zip' --clobber
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          & $sevenZip x $env:CLIENT_ZIP '-oclient' '-y' '-bso0' '-bsp0'
+          & $sevenZip x 'bighead-server.zip' '-oserver' '-y' '-bso0' '-bsp0'
+          Copy-Item 'shop-src\Shop.ini' 'server\Shop.ini' -Force
+          Write-Host '--- server'
+          Get-ChildItem 'server' | ForEach-Object { Write-Host ('  ' + $_.Name + ' ' + $_.Length) }
+
+      - name: Start the server and wait until it says it is ready
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $exe = Get-ChildItem 'server' -Filter 'GameServer*.exe' | Select-Object -First 1
+          if (-not $exe) { $exe = Get-ChildItem 'server' -Filter '*.exe' | Select-Object -First 1 }
+          Write-Host ('server exe: ' + $exe.FullName + ' ' + $exe.Length)
+          $log = Join-Path (Get-Location) 'server-out.txt'
+          $err = Join-Path (Get-Location) 'server-err.txt'
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -RedirectStandardOutput $log -RedirectStandardError $err -PassThru
+          Set-Content -Path 'server-pid.txt' -Value ([string]$p.Id)
+          Write-Host ('server pid=' + $p.Id)
+          $pattern = 'listen|ready|opened|bind|accept|server start|started|port'
+          $ready = $null
+          $waited = 0
+          while ($waited -lt 120) {
+            Start-Sleep -Seconds 5
+            $waited += 5
+            $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+            $text = ''
+            foreach ($f in @($log, $err)) { if (Test-Path $f) { $text = $text + (Get-Content $f -Raw -ErrorAction SilentlyContinue) } }
+            foreach ($lf in (Get-ChildItem $exe.DirectoryName -Filter '*.log' -ErrorAction SilentlyContinue)) { $text = $text + (Get-Content $lf.FullName -Raw -ErrorAction SilentlyContinue) }
+            if ($text) {
+              $hit = ($text -split "`r?`n") | Where-Object { $_ -match $pattern } | Select-Object -First 1
+              if ($hit) { $ready = $hit.Trim(); break }
+            }
+            if (-not $alive) { Write-Host ('SERVER: died after ' + $waited + 's'); break }
+          }
+          if ($ready) {
+            Write-Host ('SERVER READY after ' + $waited + 's: ' + $ready)
+            ("SERVER: ready after " + $waited + "s - " + $ready) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } else {
+            Write-Host ('SERVER: no ready line after ' + $waited + 's')
+            ("SERVER: no ready line after " + $waited + "s") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
+          foreach ($f in @($log, $err)) { if (Test-Path $f) { Write-Host ('--- ' + $f); Get-Content $f -Tail 40 | ForEach-Object { Write-Host $_ } } }
+          $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          if ($alive) { Write-Host 'SERVER: still running' } else { Write-Host ('SERVER: exited, code=' + $p.ExitCode) }
+
+      - name: Start the client, find its window, capture that window
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $cs = @(
+            'using System;',
+            'using System.Text;',
+            'using System.Runtime.InteropServices;',
+            'public class W {',
+            '  public delegate bool EnumProc(IntPtr h, IntPtr l);',
+            '  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);',
+            '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);',
+            '  [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);',
+            '  [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);',
+            '  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);',
+            '  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);',
+            '  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);',
+            '  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }',
+            '}'
+          )
+          Set-Content -Path 'win.cs' -Value $cs -Encoding ASCII
+          Add-Type -Path 'win.cs'
+
+          function Get-WindowsForPid([int]$targetPid) {
+            $list = New-Object System.Collections.ArrayList
+            $cb = [W+EnumProc]{
+              param($h, $l)
+              $wp = 0
+              [void][W]::GetWindowThreadProcessId($h, [ref]$wp)
+              if ($wp -eq $targetPid) {
+                $cn = New-Object System.Text.StringBuilder 256
+                [void][W]::GetClassName($h, $cn, 256)
+                $wt = New-Object System.Text.StringBuilder 256
+                [void][W]::GetWindowText($h, $wt, 256)
+                $r = New-Object W+RECT
+                [void][W]::GetWindowRect($h, [ref]$r)
+                [void]$list.Add([pscustomobject]@{ Handle = $h; Class = $cn.ToString(); Title = $wt.ToString(); Visible = [W]::IsWindowVisible($h); W = ($r.R - $r.L); H = ($r.B - $r.T) })
+              }
+              return $true
+            }
+            [void][W]::EnumWindows($cb, [IntPtr]::Zero)
+            return $list
+          }
+
+          function Save-Window([IntPtr]$hwnd, [string]$file) {
+            $r = New-Object W+RECT
+            [void][W]::GetWindowRect($hwnd, [ref]$r)
+            $w = $r.R - $r.L
+            $h = $r.B - $r.T
+            if ($w -le 0 -or $h -le 0) { Write-Host ('PrintWindow: window has no size (' + $w + 'x' + $h + ')'); return $false }
+            $bmp = New-Object System.Drawing.Bitmap $w, $h
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            $ok = [W]::PrintWindow($hwnd, $hdc, 0)
+            $g.ReleaseHdc($hdc)
+            $bmp.Save((Join-Path (Get-Location) $file))
+            $g.Dispose()
+            $bmp.Dispose()
+            Write-Host ('PrintWindow ' + $file + ' ok=' + $ok + ' ' + $w + 'x' + $h + ' ' + (Get-Item $file).Length + ' bytes')
+            return $ok
+          }
+
+          function Save-Screen([string]$file) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path (Get-Location) $file))
+            $g.Dispose()
+            $bmp.Dispose()
+            Write-Host ('screen ' + $file + ' ' + (Get-Item $file).Length + ' bytes')
+          }
+
+          $exe = Get-ChildItem 'client' -Filter '*.exe' | Select-Object -First 1
+          Write-Host ('client exe: ' + $exe.FullName + ' ' + $exe.Length)
+          $runs = @(
+            @{ Tag = 'plain'; Args = @() },
+            @{ Tag = 'windowed'; Args = @('-windowed') }
+          )
+          foreach ($run in $runs) {
+            $tag = $run.Tag
+            Write-Host ('=== client run ' + $tag)
+            $log = Join-Path (Get-Location) ('client-' + $tag + '-out.txt')
+            $err = Join-Path (Get-Location) ('client-' + $tag + '-err.txt')
+            $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -ArgumentList $run.Args -RedirectStandardOutput $log -RedirectStandardError $err -PassThru
+            Write-Host ('client pid=' + $p.Id)
+            $waited = 0
+            foreach ($step in @(10, 15, 20)) {
+              Start-Sleep -Seconds $step
+              $waited += $step
+              $live = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+              if (-not $live) {
+                Write-Host ('CLIENT: gone after ' + $waited + 's')
+                ("CLIENT (" + $tag + "): exited after " + $waited + "s") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+                break
+              }
+              $live.Refresh()
+              Write-Host ('t=' + $waited + 's main window: handle=' + $live.MainWindowHandle + ' title=[' + $live.MainWindowTitle + ']')
+              $wins = Get-WindowsForPid $p.Id
+              $lines = @()
+              foreach ($w in $wins) {
+                $line = ('window handle=' + $w.Handle + ' class=' + $w.Class + ' visible=' + $w.Visible + ' size=' + $w.W + 'x' + $w.H + ' title=[' + $w.Title + ']')
+                Write-Host ('  ' + $line)
+                $lines += $line
+              }
+              if (-not $wins -or $wins.Count -eq 0) { Write-Host '  no top level window for this pid'; $lines += 'no top level window for this pid' }
+              Set-Content -Path ('windowlist-' + $tag + '-' + $waited + '.txt') -Value $lines -Encoding UTF8
+              $target = $wins | Where-Object { $_.Visible -and $_.W -gt 200 -and $_.H -gt 150 } | Sort-Object { $_.W * $_.H } -Descending | Select-Object -First 1
+              if ($target) {
+                [void](Save-Window $target.Handle ('game-' + $tag + '-' + $waited + '.png'))
+                ("CLIENT (" + $tag + "): window class=" + $target.Class + " size=" + $target.W + "x" + $target.H) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              } else {
+                ("CLIENT (" + $tag + "): no visible window at " + $waited + "s") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              }
+              Save-Screen ('screen-' + $tag + '-' + $waited + '.png')
+            }
+            $live = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+            if ($live) {
+              Write-Host ('CLIENT: still running after ' + $waited + 's')
+              ("CLIENT (" + $tag + "): running after " + $waited + "s") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            } else {
+              Write-Host ('CLIENT: exited, code=' + $p.ExitCode)
+              ("CLIENT (" + $tag + "): exited code " + $p.ExitCode) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            }
+            foreach ($f in @($log, $err)) { if (Test-Path $f) { Write-Host ('--- ' + $f); Get-Content $f -Tail 40 | ForEach-Object { Write-Host $_ } } }
+            foreach ($lf in @('error.log', 'shop.log', 'ErrorLog.txt')) {
+              $full = Join-Path $exe.DirectoryName $lf
+              if (Test-Path $full) {
+                Write-Host ('--- ' + $lf + ' (first 20 lines, ' + (Get-Item $full).Length + ' bytes)')
+                Get-Content $full -TotalCount 20 | ForEach-Object { Write-Host $_ }
+                Copy-Item $full (Join-Path (Get-Location) ('log-' + $tag + '-' + $lf)) -Force
+              } else { Write-Host ('--- ' + $lf + ' not there') }
+            }
+            if ($live) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 3
+          }
+          if (Test-Path 'server-pid.txt') {
+            $sp = [int](Get-Content 'server-pid.txt')
+            $s = Get-Process -Id $sp -ErrorAction SilentlyContinue
+            if ($s) { Write-Host ('SERVER: still running at the end (pid ' + $sp + ')'); ("SERVER: running at the end (pid " + $sp + ")") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; Stop-Process -Id $sp -Force -ErrorAction SilentlyContinue }
+            else { Write-Host 'SERVER: not running at the end' }
+          }
+
+      - name: Upload the screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoketest3-screens
+          path: |
+            game-*.png
+            screen-*.png
+            windowlist-*.txt
+            client-*.txt
+            server-*.txt
+            log-*.log
+          if-no-files-found: warn
