@@ -1,0 +1,43 @@
+name: weapons1
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/weapons1.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Count the weapon sections in the shipped WEAPONS.TXT
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v2/full-v2.zip') -OutFile 'c.zip' -MaximumRedirection 5
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          & $sevenZip e 'c.zip' 'Game\SA_SCRIPTS\WEAPONS.TXT' '-o.w' '-y' '-bso0' '-bsp0'
+          $f = '.w\WEAPONS.TXT'
+          if (-not (Test-Path $f)) { throw 'WEAPONS.TXT is not in the zip' }
+          Note ('WEAPONS.TXT ' + (Get-Item $f).Length)
+          $lines = Get-Content $f
+          $w = @()
+          foreach ($l in $lines) { if ($l -match '^\s*\[Weapon(\d+)\]') { $w += [int]$Matches[1] } }
+          Note ('WeaponN sections: ' + $w.Count + ' min ' + ($w | Measure-Object -Minimum).Minimum + ' max ' + ($w | Measure-Object -Maximum).Maximum)
+          $n26 = $lines | Select-String -Pattern '^\s*\[Weapon26\]'
+          Note ('Weapon26 present: ' + [bool]$n26)
+          if ($n26) {
+            $i = $n26.LineNumber
+            for ($k = $i - 1; $k -lt [Math]::Min($i + 4, $lines.Count); $k++) { Note ('   26> ' + $lines[$k]) }
+          }
+          $inOrder = $false
+          $order = @()
+          foreach ($l in $lines) {
+            if ($l -match '^\s*\[WeaponOrder\]') { $inOrder = $true; continue }
+            if ($inOrder -and $l -match '^\s*\[') { break }
+            if ($inOrder -and $l -match '=') { $order += $l.Trim() }
+          }
+          Note ('WeaponOrder lines: ' + $order.Count)
+          $order | Select-Object -Last 8 | ForEach-Object { Note ('   order: ' + $_) }
