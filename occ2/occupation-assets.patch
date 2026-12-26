@@ -1,0 +1,181 @@
+diff -urN prev/Game/ClientShellDLL/sa/HUDDoomsday.cpp cli/Game/ClientShellDLL/sa/HUDDoomsday.cpp
+--- prev/Game/ClientShellDLL/sa/HUDDoomsday.cpp	2026-12-26 12:00:01.529324470 +0300
++++ cli/Game/ClientShellDLL/sa/HUDDoomsday.cpp	2026-12-26 12:01:25.612924789 +0300
+@@ -6,10 +6,11 @@
+ //           Everything is drawn with flat coloured quads and the existing
+ //           D3D text helper, so it needs no texture and no layout entry.
+ //
+-//           Layout comes from the retail footage, measured on a 1920x1080
+-//           screen and converted to the 800x600 units the HUD uses:
+-//             bar   415x34 at x 740..1155, y 14..48   ->  173x19 at y 8
+-//             badge 112x85 at x 904..1016, y 60..145  ->  47x47 at y 33
++//           Layout follows the retail game as a proportion of the screen,
++//           converted to the 800x600 units the HUD uses:
++//             bar   58% of the width ->  12:1  ->  464x39 at y 8
++//             badge 112x85 of 1920   ->  47x47 at y 33
++//           Both are ratios, so they keep their shape on any resolution.
+ //
+ // ----------------------------------------------------------------------- //
+ 
+@@ -18,15 +19,20 @@
+ #include "HanText.h"
+ #include "GameDocument.h"
+ 
+-// Bar, in 800x600 HUD units.
+-static float const c_fBarWidth		= 173.0f;
+-static float const c_fBarHeight		= 19.0f;
++// Bar, in 800x600 HUD units. The width is the retail proportion: the bar
++// covers 58% of the screen width, which is 464 of the 800 HUD units, and it is
++// twelve times wider than it is tall, so it comes out 39 units high. Every
++// number here is a ratio of the screen, so the bar keeps its shape on any
++// resolution.
++static float const c_fBarWidth		= 464.0f;
++static float const c_fBarHeight		= 39.0f;
+ static float const c_fBarY			= 8.0f;
+-static float const c_fCapWidth		= 26.0f;
++static float const c_fCapWidth		= 69.0f;
+ 
+ // Badge under the bar.
+ static float const c_fBadgeSize		= 47.0f;
+-static float const c_fBadgeY		= 33.0f;
++// The badge hangs just under the bar, so it moves with the bar height.
++static float const c_fBadgeY		= 53.0f;
+ static float const c_fBadgeEdge		= 2.0f;
+ 
+ // Banners.
+@@ -50,6 +56,12 @@
+ static char const * const c_szCannotOccupy	= "Your team cannot occupy again!";
+ static char const * const c_szOccupied		= "Target zone occupied successfully!";
+ 
++// The interface art the retail HUD uses. Install these files under
++// SA_INTERFACE\HUD\TIMER\ on the client; the HUD draws without them.
++static char const * const c_szFlagTex		= "SA_INTERFACE\\HUD\\TIMER\\OCCUPATIONNOTIFY.dtx";
++static char const * const c_szAreaTex		= "SA_INTERFACE\\HUD\\TIMER\\CAPTUREAREA.dtx";
++static char const * const c_szWordTex		= "SA_INTERFACE\\HUD\\TIMER\\CAPTURE.dtx";
++
+ // Where the prompt sits, and how long a one-shot line stays up.
+ static float const c_fPromptY		= 430.0f;
+ static uint32 const c_nPromptMs		= 3000;
+@@ -67,6 +79,9 @@
+ 	m_nChanges		( 0 ),
+ 	m_nPrompt		( 0 ),
+ 	m_nPromptTime	( 0 ),
++	m_hFlagTex		( LTNULL ),
++	m_hAreaTex		( LTNULL ),
++	m_hWordTex		( LTNULL ),
+ 	m_nLastUpdate	( 0 ),
+ 	m_nStartTime	( 0 ),
+ 	m_bLostBanner	( false ),
+@@ -87,7 +102,7 @@
+ 	m_pTimerFont = new CSAD3DText();
+ 	if( m_pTimerFont )
+ 	{
+-		m_pTimerFont->CreateD3DText( 200, 32, true );
++		m_pTimerFont->CreateD3DText( 430, 50, true );
+ 		m_pTimerFont->SetTransparent( true );
+ 		m_pTimerFont->SetTextColor( RGB(255,255,255), RGB(0,0,0) );
+ 	}
+@@ -100,6 +115,15 @@
+ 		m_pBannerFont->SetTextColor( RGB(255,210,60), RGB(0,0,0) );
+ 	}
+ 
++	// Real interface art, if the client has it installed.
++	m_hFlagTex = g_pInterfaceResMgr->GetTexture( c_szFlagTex );
++	m_hAreaTex = g_pInterfaceResMgr->GetTexture( c_szAreaTex );
++	m_hWordTex = g_pInterfaceResMgr->GetTexture( c_szWordTex );
++
++	if( m_hFlagTex ) g_pDrawPrim->SetUVWH( &m_PolyFlag, 0.0f, 0.0f, 1.0f, 1.0f );
++	if( m_hAreaTex ) g_pDrawPrim->SetUVWH( &m_PolyArea, 0.0f, 0.0f, 1.0f, 1.0f );
++	if( m_hWordTex ) g_pDrawPrim->SetUVWH( &m_PolyWord, 0.0f, 0.0f, 1.0f, 1.0f );
++
+ 	m_pPromptFont = new CSAD3DText();
+ 	if( m_pPromptFont )
+ 	{
+@@ -308,7 +332,7 @@
+ 							   : RGB(230,230,230);
+ 
+ 		// Nudge the digits up or down here if they sit off centre in game.
+-		m_pTimerFont->SetPosition( fBarX, fBarY - ( 3.0f * fYRatio ));
++		m_pTimerFont->SetPosition( fBarX, fBarY - ( 6.0f * fYRatio ));
+ 		m_pTimerFont->SetTextColor( nNumColor, RGB(0,0,0) );
+ 		m_pTimerFont->DrawD3DText( szText, (int)strlen( szText ), DT_CENTER, D3D_TEXT_OUTLINE );
+ 		m_pTimerFont->Render( );
+@@ -348,9 +372,35 @@
+ 		DrawQuad( m_PolyBadgeEdge, fBadgeX, fBadgeTop, fEdgeW, fBadgeH, nEdgeColor );
+ 		DrawQuad( m_PolyBadgeEdge, fBadgeX + fBadgeSize - fEdgeW, fBadgeTop, fEdgeW, fBadgeH, nEdgeColor );
+ 
+-		// The flag body: a filled block inside the frame.
+-		DrawQuad( m_PolyBadge, fBadgeX + ( 8.0f * fXRatio ), fBadgeTop + ( 8.0f * fYRatio ),
+-				  fBadgeSize - ( 16.0f * fXRatio ), fBadgeH - ( 16.0f * fYRatio ), nTeamColor );
++		// The flag itself: the real OCCUPATIONNOTIFY art, tinted to the team
++		// that is taking the point. Without the file, the old flat block.
++		if( m_hFlagTex )
++		{
++			float const fPad = 6.0f;
++			g_pDrawPrim->SetTexture( m_hFlagTex );
++			g_pDrawPrim->SetRGBA( &m_PolyFlag, nTeamColor );
++			g_pDrawPrim->SetXYWH( &m_PolyFlag, fBadgeX + ( fPad * fXRatio ), fBadgeTop + ( fPad * fYRatio ),
++								  fBadgeSize - ( fPad * 2.0f * fXRatio ), fBadgeH - ( fPad * 2.0f * fYRatio ));
++			g_pDrawPrim->DrawPrim( &m_PolyFlag, 1 );
++		}
++		else
++		{
++			DrawQuad( m_PolyBadge, fBadgeX + ( 8.0f * fXRatio ), fBadgeTop + ( 8.0f * fYRatio ),
++					  fBadgeSize - ( 16.0f * fXRatio ), fBadgeH - ( 16.0f * fYRatio ), nTeamColor );
++		}
++
++		// The capture-area icon sits to the left of the badge.
++		if( m_hAreaTex )
++		{
++			float const fArea = 24.0f;
++			float const fAreaX = fBadgeX - ( ( fArea + 6.0f ) * fXRatio );
++			float const fAreaY = fBadgeTop + (( fBadgeH - ( fArea * fYRatio )) * 0.5f );
++
++			g_pDrawPrim->SetTexture( m_hAreaTex );
++			g_pDrawPrim->SetRGBA( &m_PolyArea, 0xFFFFFFFF );
++			g_pDrawPrim->SetXYWH( &m_PolyArea, fAreaX, fAreaY, fArea * fXRatio, fArea * fYRatio );
++			g_pDrawPrim->DrawPrim( &m_PolyArea, 1 );
++		}
+ 
+ 		// One slanted bar across the badge when the point is not the local
+ 		// team's: bottom left corner to top right corner.
+@@ -404,6 +454,18 @@
+ 	{
+ 		DrawBanner( c_szLostBanner, nNow - m_nLostBannerTime );
+ 	}
++	else if( m_hWordTex && m_nState == 2 && ( nNow - m_nLastUpdate ) < c_nCapturedMs )
++	{
++		float const fWordW = 128.0f;
++		float const fWordH = 16.0f;
++		float const fWordX = ( 400.0f * fXRatio ) - ( fWordW * 0.5f * fXRatio );
++		float const fWordY = c_fBannerY * fYRatio;
++
++		g_pDrawPrim->SetTexture( m_hWordTex );
++		g_pDrawPrim->SetRGBA( &m_PolyWord, 0xFFFFFFFF );
++		g_pDrawPrim->SetXYWH( &m_PolyWord, fWordX, fWordY, fWordW * fXRatio, fWordH * fYRatio );
++		g_pDrawPrim->DrawPrim( &m_PolyWord, 1 );
++	}
+ 	else if(( nNow - m_nStartTime ) < c_nObjectiveMs )
+ 	{
+ 		DrawBanner( c_szObjectiveBanner, nNow - m_nStartTime );
+diff -urN prev/Game/ClientShellDLL/sa/HUDDoomsday.h cli/Game/ClientShellDLL/sa/HUDDoomsday.h
+--- prev/Game/ClientShellDLL/sa/HUDDoomsday.h	2026-12-26 12:00:01.529401301 +0300
++++ cli/Game/ClientShellDLL/sa/HUDDoomsday.h	2026-12-26 11:59:56.809256294 +0300
+@@ -51,6 +51,17 @@
+ 	LTPoly_GT4	m_PolyBadgeEdge;
+ 	LTPoly_GT4	m_PolySlash;
+ 
++	// The real interface art: the flag badge, the capture-area icon and the
++	// Capture wordmark. Each is skipped when its file is not installed, so a
++	// missing asset falls back to the drawn shapes instead of a white box.
++	LTPoly_GT4	m_PolyFlag;
++	LTPoly_GT4	m_PolyArea;
++	LTPoly_GT4	m_PolyWord;
++
++	HTEXTURE	m_hFlagTex;
++	HTEXTURE	m_hAreaTex;
++	HTEXTURE	m_hWordTex;
++
+ 	CSAD3DText	*m_pTimerFont;
+ 	CSAD3DText	*m_pBannerFont;
+ 	CSAD3DText	*m_pPromptFont;
