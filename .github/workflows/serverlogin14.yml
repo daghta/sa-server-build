@@ -27,3 +27,4 @@ jobs:
           & pwsh -NoProfile -File .\server-run-loginex13.ps1
           exit $LASTEXITCODE
 # trigger 2026-12-26 09:45 (CPSSO stub lib)
+# trigger 2026-12-26 11:21 (record-server)
