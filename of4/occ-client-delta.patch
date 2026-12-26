@@ -1,0 +1,539 @@
+diff -urN v13/Game/ClientShellDLL/Lib_LogicObject/Room/Option.h cli/Game/ClientShellDLL/Lib_LogicObject/Room/Option.h
+--- v13/Game/ClientShellDLL/Lib_LogicObject/Room/Option.h	2007-08-13 17:49:34.000000000 +0300
++++ cli/Game/ClientShellDLL/Lib_LogicObject/Room/Option.h	2026-12-26 12:25:21.947149097 +0300
+@@ -7,6 +7,7 @@
+ public:
+ 	struct E_MODE {			enum ENUM {
+ 		RESPAWN				= 3,
++		OCCUPATION			= 4,
+ 		BOMB				= 5,
+ 		__MAX__
+ 	}; /* ENUM */			}; /* E_MODE */
+diff -urN v13/Game/ClientShellDLL/Lib_Packet/Service/Game.h cli/Game/ClientShellDLL/Lib_Packet/Service/Game.h
+--- v13/Game/ClientShellDLL/Lib_Packet/Service/Game.h	2007-08-13 17:49:36.000000000 +0300
++++ cli/Game/ClientShellDLL/Lib_Packet/Service/Game.h	2026-12-26 12:25:21.947235407 +0300
+@@ -89,6 +89,16 @@
+ 	enum					{ s_nCode = s_nGameCode + 4 };
+ };
+ 
++/* Occupation: the round result the base decided. m_byWinnerTeam is an
++   E_TEAM value: 0 red, 1 blue, 2 draw. Sent by the super peer. */
++struct CN_OccupationResult
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nGameCode + 35 };
++
++	unsigned char			m_byWinnerTeam;
++};
++
+ struct SN_ResultTotal
+ :	public					CPacket
+ {
+diff -urN v13/Game/ClientShellDLL/clientshellshared/MissionMgr.cpp cli/Game/ClientShellDLL/clientshellshared/MissionMgr.cpp
+--- v13/Game/ClientShellDLL/clientshellshared/MissionMgr.cpp	2007-08-16 16:34:00.000000000 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/MissionMgr.cpp	2026-12-26 12:25:21.947657468 +0300
+@@ -385,6 +385,20 @@
+ 	case EG_TIME_OUT:
+ 		g_Network.CS_TimeOut();
+ 		break;	
++
++	case EG_OCCUPATION_WIN:
++	{
++		// The base decided the round: hand the winner to the room so the
++		// round result is recorded there too.
++		uint8 nTeam = msg.Readuint8();
++		g_Network.CS_OccupationResult( nTeam );
++		break;
++	}
++
++	case EG_OCCUPATION_DRAW:
++		// Nobody touched the point all round: 2 is E_TEAM::DRAW.
++		g_Network.CS_OccupationResult( 2 );
++		break;
+ 	}
+ 
+ 	return true;
+diff -urN v13/Game/ClientShellDLL/clientshellshared/Network.cpp cli/Game/ClientShellDLL/clientshellshared/Network.cpp
+--- v13/Game/ClientShellDLL/clientshellshared/Network.cpp	2026-12-26 12:04:27.640251619 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/Network.cpp	2026-12-26 12:25:21.947530228 +0300
+@@ -986,6 +986,13 @@
+ 	}
+ }
+ 
++void CNetwork::CS_OccupationResult( uint8 nTeam )
++{
++	g_pLTClient->CPrint( "[NETWORK] Send OccupationResult team %d", (int)nTeam );
++	m_Packets.CS_OccupationResult.m_byWinnerTeam = nTeam;
++	SendPacket( &m_Packets.CS_OccupationResult );
++}
++
+ void CNetwork::CS_ExitGameRequest()
+ {
+ 	g_pLTClient->CPrint( "[NETWORK] Send ExitGameRequest" );
+@@ -3814,6 +3821,8 @@
+ 	m_Packets.CS_LoadComplete.SetLength( sizeof(m_Packets.CS_LoadComplete) );
+ 	m_Packets.CS_TimeOut.SetCommand( m_Packets.CS_TimeOut.s_nCode );
+ 	m_Packets.CS_TimeOut.SetLength( sizeof(m_Packets.CS_TimeOut) );
++	m_Packets.CS_OccupationResult.SetCommand( m_Packets.CS_OccupationResult.s_nCode );
++	m_Packets.CS_OccupationResult.SetLength( sizeof(m_Packets.CS_OccupationResult) );
+ 	m_Packets.CS_ExitGame.SetCommand( m_Packets.CS_ExitGame.s_nCode );
+ 	m_Packets.CS_ExitGame.SetLength( sizeof(m_Packets.CS_ExitGame) );
+ 	m_Packets.CS_GameChat.SetCommand( m_Packets.CS_GameChat.s_nCode );
+diff -urN v13/Game/ClientShellDLL/clientshellshared/Network.h cli/Game/ClientShellDLL/clientshellshared/Network.h
+--- v13/Game/ClientShellDLL/clientshellshared/Network.h	2026-12-26 12:04:27.640420159 +0300
++++ cli/Game/ClientShellDLL/clientshellshared/Network.h	2026-12-26 12:25:21.947320577 +0300
+@@ -84,6 +84,7 @@
+ 	__P_G::NN_Suicide			CS_Suicide;	
+ 	__P_G::CN_LoadComplate		CS_LoadComplete;
+ 	__P_G::CN_Timeout			CS_TimeOut;
++	__P_G::CN_OccupationResult	CS_OccupationResult;
+ 	__P_G::CN_Exit				CS_ExitGame;
+ 	__P_G::NN_Chat				CS_GameChat;
+ 	__P_G::CN_Bomb				CS_BombState;
+@@ -214,6 +215,7 @@
+ 	void			CS_StartHostReply( LTBOOL bStarted );
+ 	void			CS_Kill( int32 nKiller, int32 nVictim, bool bHeadShot, uint16 nWeaponID );
+ 	void			CS_TimeOut();
++	void			CS_OccupationResult( uint8 nTeam );
+ 	void			CS_ExitGameRequest();
+ 	void			CS_LoadComplete();
+ 	void			CS_StartNextRound();
+diff -urN v13/Game/ObjectDLL/ObjectShared/ChangeFlag.cpp cli/Game/ObjectDLL/ObjectShared/ChangeFlag.cpp
+--- v13/Game/ObjectDLL/ObjectShared/ChangeFlag.cpp	2026-12-26 12:04:27.641328920 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ChangeFlag.cpp	2026-12-26 12:48:59.634603449 +0300
+@@ -24,15 +24,22 @@
+ #include "PlayerObj.h"
+ #include "ServerSoundMgr.h"
+ #include "MsgIDs.h"
++#include "ServerMissionMgr.h"
+ 
+ LINKFROM_MODULE( ChangeFlagC );
+ 
++// Occupation bases alive in the level. The mission manager reads it so a
++// map without a base keeps the plain match-timer behaviour.
++int ChangeFlagC::s_nBaseCount = 0;
++
+ BEGIN_CLASS( ChangeFlagC )
+ 	// The maps carry this tag; keep it bound so it is not an unknown property.
+ 	ADD_STRINGPROP_FLAG( Type, "SA_ChangeFlag_Box", PF_HIDDEN )
+ 	ADD_STRINGPROP_FLAG( Team, "NoTeam", 0 )
+-	// Retail starts the first capture at 149 seconds and floors it at 30.
+-	ADD_REALPROP_FLAG( ChangeFlagSec, 149.0f, 0 )
++	// The capture timer. 0 means the map keeps the host's setting, which is
++	// the console variable OccupationCaptureSec, so 30, 60 or anything up to
++	// 150 needs no rebuild.
++	ADD_REALPROP_FLAG( ChangeFlagSec, 0.0f, 0 )
+ 	ADD_REALPROP_FLAG( OccupationMinSec, 30.0f, 0 )
+ 	ADD_REALPROP_FLAG( OccupationStepSec, 10.0f, 0 )
+ 	ADD_REALPROP_FLAG( Radius, 250.0f, PF_RADIUS )
+@@ -62,12 +69,23 @@
+ 
+ 	// Progress decays at this multiple of real time when nobody holds.
+ 	float const c_fDecayScale = 2.0f;
++
++	// The capture timer is the host's to set: 30 seconds at the short end,
++	// 150 at the long end, and 150 when nobody says otherwise.
++	float const c_fDefaultCaptureSec = 150.0f;
++
++	float c_fClampSec( float fSec )
++	{
++		if( fSec < 30.0f ) return 30.0f;
++		if( fSec > 150.0f ) return 150.0f;
++		return fSec;
++	}
+ }
+ 
+ ChangeFlagC::ChangeFlagC( )
+ :	Prop					( ),
+-	m_fChangeSec			( 149.0f ),
+-	m_fStartSec				( 149.0f ),
++	m_fChangeSec			( 150.0f ),
++	m_fStartSec				( 150.0f ),
+ 	m_fMinSec				( 30.0f ),
+ 	m_fStepSec				( 10.0f ),
+ 	m_nChangeCount			( 0 ),
+@@ -87,10 +105,15 @@
+ 	m_nLoggedPercent		( 0 ),
+ 	m_fSendAccum			( 0.0f )
+ {
++	++s_nBaseCount;
+ }
+ 
+ ChangeFlagC::~ChangeFlagC( )
+ {
++	if( s_nBaseCount > 0 )
++	{
++		--s_nBaseCount;
++	}
+ }
+ 
+ // ----------------------------------------------------------------------- //
+@@ -194,9 +217,17 @@
+ 		}
+ 	}
+ 
++	// The capture timer comes from the host first, so the length of a capture
++	// follows the match and is not fixed in the build.
++	m_fChangeSec = c_fClampSec( GetConsoleFloat( "OccupationCaptureSec", c_fDefaultCaptureSec ));
++
++	// A map that carries its own value wins over the host's setting.
+ 	if( g_pLTServer->GetPropGeneric( "ChangeFlagSec", &genProp ) == LT_OK )
+ 	{
+-		m_fChangeSec = genProp.m_Float;
++		if( genProp.m_Float >= 1.0f )
++		{
++			m_fChangeSec = c_fClampSec( genProp.m_Float );
++		}
+ 	}
+ 
+ 	if( g_pLTServer->GetPropGeneric( "OccupationMinSec", &genProp ) == LT_OK )
+@@ -644,6 +675,13 @@
+ 		m_fSendAccum = 0.0f;
+ 		g_pLTServer->CPrint( "[NEW OCCUPATION] Timer started with full %d seconds", (int)( m_fChangeSec + 0.5f ));
+ 		g_pLTServer->CPrint( "ChangeFlag: team %d is taking the base (%.1f sec)", m_nProgressTeam, m_fChangeSec );
++
++		// The match is no longer a draw: somebody started the occupation
++		// timer this round.
++		if( g_pServerMissionMgr && m_nProgressTeam >= 0 )
++		{
++			g_pServerMissionMgr->OnOccupationTouched( (uint8)m_nProgressTeam );
++		}
+ 		SendOccupationState( 1 );
+ 	}
+ 
+@@ -675,7 +713,16 @@
+ 
+ 	if( m_fProgress >= m_fChangeSec )
+ 	{
+-		ChangeOwner( m_nProgressTeam );
++		int const nWinner = m_nProgressTeam;
++
++		ChangeOwner( nWinner );
++
++		// The occupation timer reached zero: the team that was holding the
++		// base takes the round, and the round ends there.
++		if( g_pServerMissionMgr && nWinner >= 0 )
++		{
++			g_pServerMissionMgr->OnOccupationWin( (uint8)nWinner );
++		}
+ 	}
+ }
+ 
+diff -urN v13/Game/ObjectDLL/ObjectShared/ChangeFlag.h cli/Game/ObjectDLL/ObjectShared/ChangeFlag.h
+--- v13/Game/ObjectDLL/ObjectShared/ChangeFlag.h	2026-12-26 12:04:27.641374090 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ChangeFlag.h	2026-12-26 12:24:16.662279219 +0300
+@@ -25,6 +25,11 @@
+ 		ChangeFlagC( );
+ 		virtual ~ChangeFlagC( );
+ 
++		// How many occupation bases the level has. The Doomsday mission
++		// manager asks this so the occupation round rules only apply to a map
++		// that actually carries a base.
++		static int	GetBaseCount( )			{ return s_nBaseCount; }
++
+ 		float		GetChangeSec( )			const { return m_fChangeSec; }
+ 		float		GetCaptureRadius( )		const { return m_fRadius; }
+ 		int			GetTeam( )				const { return m_nTeam; }
+@@ -38,6 +43,8 @@
+ 
+ 	private :
+ 
++		static int	s_nBaseCount;
++
+ 		bool	ReadProp( ObjectCreateStruct *pData );
+ 		void	InitialUpdate( );
+ 		void	Update( );
+diff -urN v13/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.cpp cli/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.cpp
+--- v13/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.cpp	2007-08-13 17:50:00.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.cpp	2026-12-26 12:48:59.634513369 +0300
+@@ -14,6 +14,7 @@
+ #include "PlayerObj.h"
+ #include "ServerSaveLoadMgr.h"
+ #include "MissionButeMgr.h"
++#include "ChangeFlag.h"
+ 
+ 
+ // --------------------------------------------------------------------------- //
+@@ -23,6 +24,8 @@
+ {
+ 	m_nActivatingTeam = INVALID_TEAM;
+ 	m_bNextRound = false;
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
+ }
+ 
+ CDoomsDayMissionMgr::~CDoomsDayMissionMgr()
+@@ -54,6 +57,8 @@
+ 
+ 	m_nActivatingTeam = INVALID_TEAM;
+ 	m_bNextRound = false;
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
+ 
+ 	return !!CTeamMgr::Instance().GetNumTeams();
+ }
+@@ -71,6 +76,8 @@
+ 
+ 	m_nActivatingTeam = INVALID_TEAM;
+ 	m_bNextRound = false;
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
+ }
+ 
+ // ----------------------------------------------------------------------- //
+@@ -90,6 +97,8 @@
+ 
+ 	SAVE_BYTE( m_nActivatingTeam );
+ 	SAVE_bool( m_bNextRound );
++	SAVE_bool( m_bOccupationTouched );
++	SAVE_BYTE( m_nOccupationTeam );
+ 
+ 	return true;
+ }
+@@ -112,6 +121,8 @@
+ 
+ 	LOAD_BYTE( m_nActivatingTeam );
+ 	LOAD_bool( m_bNextRound );
++	LOAD_bool( m_bOccupationTouched );
++	LOAD_BYTE( m_nOccupationTeam );
+ 
+ 	return true;
+ }
+@@ -177,6 +188,8 @@
+ 	// Clear team info.
+ 	m_nActivatingTeam = INVALID_TEAM;
+ 	m_bNextRound = false;
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
+ 
+ 	return true;
+ }
+@@ -341,4 +354,133 @@
+ 	{
+ 		CTeamMgr::Instance( ).NewRound( );
+ 	}
++
++	// A fresh round has not been touched by anybody yet.
++	m_bOccupationTouched = false;
++	m_nOccupationTeam = INVALID_TEAM;
++}
++
++// --------------------------------------------------------------------------- //
++//
++//	ROUTINE:	CDoomsDayMissionMgr::OnOccupationTouched
++//
++//	PURPOSE:	A team started the occupation timer this round.
++//
++// --------------------------------------------------------------------------- //
++
++void CDoomsDayMissionMgr::OnOccupationTouched( uint8 nTeam )
++{
++	if( nTeam > 1 )
++		return;
++
++	// The latest team to hold the point is the one that takes the round if
++	// the match runs out before the capture finishes.
++	m_nOccupationTeam = nTeam;
++
++	if( m_bOccupationTouched )
++		return;
++
++	m_bOccupationTouched = true;
++	g_pLTServer->CPrint( "[OCCUPATION] First capture of the round started, team %d", (int)nTeam );
++}
++
++// --------------------------------------------------------------------------- //
++//
++//	ROUTINE:	CDoomsDayMissionMgr::OnOccupationWin
++//
++//	PURPOSE:	The occupation timer reached zero: the team holding the base
++//				takes the round, and the round ends.
++//
++// --------------------------------------------------------------------------- //
++
++bool CDoomsDayMissionMgr::OnOccupationWin( uint8 nTeam )
++{
++	return EndOccupationRound( nTeam );
++}
++
++// --------------------------------------------------------------------------- //
++//
++//	ROUTINE:	CDoomsDayMissionMgr::EndOccupationRound
++//
++//	PURPOSE:	Give the round to a team, end it, and tell the host so the room
++//				records the same result.
++//
++// --------------------------------------------------------------------------- //
++
++bool CDoomsDayMissionMgr::EndOccupationRound( uint8 nTeam )
++{
++	if( nTeam == INVALID_TEAM || nTeam > 1 )
++		return false;
++
++	// One round end per round: the base keeps updating until the level
++	// reloads, so ignore anything that arrives after the decision.
++	if( m_bNextRound || g_pGameServerShell->IsResultState( ))
++		return false;
++
++	m_nActivatingTeam = nTeam;
++	CTeamMgr::Instance( ).WonRound( nTeam );
++	m_bNextRound = true;
++
++	{
++		CAutoMessage cMsg;
++		cMsg.Writeuint8( MID_END_GAME );
++		cMsg.Writeuint8( EG_OCCUPATION_WIN );
++		cMsg.Writeuint8( nTeam );
++		g_pLTServer->SendToClient( cMsg.Read( ), g_pGameServerShell->GetHostPlayerHandle( ), MESSAGE_GUARANTEED );
++	}
++
++	g_pLTServer->CPrint( "[OCCUPATION] Team %d took the round", (int)nTeam );
++	return true;
++}
++
++// --------------------------------------------------------------------------- //
++//
++//	ROUTINE:	CDoomsDayMissionMgr::OnTimeExpired
++//
++//	PURPOSE:	The match timer ran out.
++//
++// --------------------------------------------------------------------------- //
++
++void CDoomsDayMissionMgr::OnTimeExpired( )
++{
++	// LevelStarted leaves the start time at zero until the timer is armed,
++	// so a zero here is not an expired match. Keep the old path for it.
++	if( m_fStartTime <= 0.0f )
++	{
++		CServerMissionMgr::OnTimeExpired( );
++		return;
++	}
++
++	// Maps without an occupation base keep the old behaviour.
++	if( ChangeFlagC::GetBaseCount( ) <= 0 )
++	{
++		CServerMissionMgr::OnTimeExpired( );
++		return;
++	}
++
++	if( m_bNextRound || g_pGameServerShell->IsResultState( ))
++		return;
++
++	// Nobody started the occupation timer all round: a draw. Neither team
++	// takes the round, and the next round starts.
++	if( !m_bOccupationTouched )
++	{
++		g_pLTServer->CPrint( "[OCCUPATION] Match time up, no capture attempt: draw" );
++		m_bNextRound = true;
++
++		// The room records the round as a draw too.
++		{
++			CAutoMessage cMsg;
++			cMsg.Writeuint8( MID_END_GAME );
++			cMsg.Writeuint8( EG_OCCUPATION_DRAW );
++			g_pLTServer->SendToClient( cMsg.Read( ), g_pGameServerShell->GetHostPlayerHandle( ), MESSAGE_GUARANTEED );
++		}
++		return;
++	}
++
++	// Somebody did capture the point during the match, even without finishing
++	// it: the last team that held it takes the round.
++	g_pLTServer->CPrint( "[OCCUPATION] Match time up, team %d held the point: round to them",
++						 (int)m_nOccupationTeam );
++	EndOccupationRound( m_nOccupationTeam );
+ }
+diff -urN v13/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.h cli/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.h
+--- v13/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.h	2007-08-13 17:50:00.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/DoomsDayMissionMgr.h	2026-12-26 12:48:55.498224756 +0300
+@@ -63,6 +63,17 @@
+ 		// End game.
+ 		virtual bool	EndGame( uint8 nWhy );
+ 
++		// Occupation round rules: the base reports the first capture of the
++		// round, a finished capture, and the match timer running out.
++		virtual void	OnOccupationTouched( uint8 nTeam );
++		virtual bool	OnOccupationWin( uint8 nTeam );
++		virtual void	OnTimeExpired( );
++
++		// Records the round win for a team, ends the round and tells the host,
++		// so the room records the same result. False when the round is already
++		// decided.
++		bool			EndOccupationRound( uint8 nTeam );
++
+ 		//handle updating multiplayer options while in game
+ 		virtual bool	HandleMultiplayerOptions( HCLIENT hSender, ILTMessage_Read& msg );
+ 
+@@ -74,6 +85,14 @@
+ 
+ 		// Go to next round on next update.
+ 		bool			m_bNextRound;
++
++		// Set once a team has started the occupation timer this round. A
++		// round that ends with this still clear is a draw.
++		bool			m_bOccupationTouched;
++
++		// The last team that started the occupation timer this round. If the
++		// match runs out before a capture finishes, that team takes the round.
++		uint8			m_nOccupationTeam;
+ };
+ 
+ #endif // __DoomsDayMissionMgr_H__
+\ No newline at end of file
+diff -urN v13/Game/ObjectDLL/ObjectShared/ServerMissionMgr.cpp cli/Game/ObjectDLL/ObjectShared/ServerMissionMgr.cpp
+--- v13/Game/ObjectDLL/ObjectShared/ServerMissionMgr.cpp	2007-08-13 17:50:02.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ServerMissionMgr.cpp	2026-12-26 12:24:30.321670690 +0300
+@@ -905,6 +905,11 @@
+ //
+ // --------------------------------------------------------------------------- //
+ 
++void CServerMissionMgr::OnTimeExpired( )
++{
++	EndGame( EG_TIME_OUT );
++}
++
+ void CServerMissionMgr::Update( )
+ {
+ 	// Update the playertracker.
+@@ -930,7 +935,7 @@
+ 		// If we ran out of time, then go to the next round.
+ 		if( fTimeLeft <= 0 )
+ 		{
+-			EndGame( EG_TIME_OUT );
++			OnTimeExpired( );
+ 		}
+ 	}
+ }
+diff -urN v13/Game/ObjectDLL/ObjectShared/ServerMissionMgr.h cli/Game/ObjectDLL/ObjectShared/ServerMissionMgr.h
+--- v13/Game/ObjectDLL/ObjectShared/ServerMissionMgr.h	2007-08-13 17:50:02.000000000 +0300
++++ cli/Game/ObjectDLL/ObjectShared/ServerMissionMgr.h	2026-12-26 12:48:55.498128386 +0300
+@@ -78,6 +78,16 @@
+ 		//[MURSUM]=================================================================
+ 		virtual bool	RestartLevel();		
+ 		virtual bool	ForceEndGame( uint8 nWinTeamID, uint32 nPlayerID, HOBJECT hDamager = LTNULL ) { return true; }
++
++		// Occupation. The base tells us when a capture starts, and when the
++		// capture timer reached zero. Doomsday's manager owns the round, so the
++		// default ignores both and the other modes are unaffected.
++		virtual void	OnOccupationTouched( uint8 nTeam ) { }
++		virtual bool	OnOccupationWin( uint8 nTeam ) { return false; }
++
++		// Called when the match timer runs out. The default ends the game;
++		// Doomsday's manager turns an untouched occupation round into a draw.
++		virtual void	OnTimeExpired( );
+ 		virtual float	GetTimeLeft();
+ 		virtual bool	ResetTimer();
+ 		
+diff -urN v13/Game/Shared/MsgIDs.h cli/Game/Shared/MsgIDs.h
+--- v13/Game/Shared/MsgIDs.h	2026-12-26 12:04:27.642575172 +0300
++++ cli/Game/Shared/MsgIDs.h	2026-12-26 12:25:21.947621018 +0300
+@@ -194,6 +194,10 @@
+ 	#define EG_NORMAL							0
+ 	#define EG_TIME_OUT							1
+ 	#define	EG_ALL_KILLED						2
++	// The occupation base decided the round. Followed by the winning team.
++	#define	EG_OCCUPATION_WIN				3
++	// The match timer ran out with nobody touching the point: a draw.
++	#define	EG_OCCUPATION_DRAW				4
+ 
+ // Tell server to load a level from scratch.
+ #define MID_START_LEVEL							185
