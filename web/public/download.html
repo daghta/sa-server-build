@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudden Attack - download</title>
+<style>
+  body { margin:0; font-family: system-ui, sans-serif; background:#0d1117; color:#e6edf3; }
+  .card { max-width: 520px; margin: 8vh auto; background:#161b22; border:1px solid #30363d; border-radius:10px; padding:24px; }
+  h1 { font-size: 20px; margin:0 0 10px; }
+  p { line-height: 1.6; font-size: 14px; color:#c9d1d9; }
+  a.btn { display:inline-block; margin-top:14px; padding:11px 18px; border-radius:6px; background:#238636; color:#fff; text-decoration:none; }
+  a { color:#58a6ff; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Sudden Attack - the client</h1>
+    <p>Download the client, unpack it, and log in with the account you registered.</p>
+    <a class="btn" id="dl" href="#">Download the client</a>
+    <p style="margin-top:22px;font-size:13px;color:#8b949e">
+      The password travels to the server as a digest, not as plain text, but the game protocol itself is not encrypted.
+      Do not reuse a password you use anywhere else.
+    </p>
+    <p><a href="/register.html">Register</a></p>
+  </div>
+<script>
+document.getElementById('dl').href = window.CLIENT_URL || '#';
+</script>
+</body>
+</html>
