@@ -52,8 +52,10 @@ try {
   Say ('BigHead Provider.h ' + (Get-Item 'srv\GameServer\BigHead\Provider.h').Length)
   Say ('BigHead BigHeadProvider.cpp ' + (Get-Item 'srv\GameServer\BigHead\BigHeadProvider.cpp').Length)
   if (-not (Test-Path 'srv\GameServer\Vampire')) { New-Item -ItemType Directory -Path 'srv\GameServer\Vampire' -Force | Out-Null }
-  if (-not (Test-Path 'srv\GameServer\Vampire\Provider.h')) { Copy-Item 'vampire-Provider.h' 'srv\GameServer\Vampire\Provider.h' -Force } else { Say 'Vampire\Provider.h came from the patch, keeping it' }
-  if (-not (Test-Path 'srv\GameServer\Vampire\Provider.cpp')) { Copy-Item 'vampire-Provider.cpp' 'srv\GameServer\Vampire\Provider.cpp' -Force } else { Say 'Vampire\Provider.cpp came from the patch, keeping it' }
+  if (-not (Test-Path 'v9\vampire-src\Provider.h')) { Expand-Archive -Path 'vampire-v9.zip' -DestinationPath 'v9' -Force }
+  Say 'the Vampire provider comes from vampire-v9.zip, the one vampire-server.patch calls'
+  Copy-Item 'v9\vampire-src\Provider.h' 'srv\GameServer\Vampire\Provider.h' -Force
+  Copy-Item 'v9\vampire-src\Provider.cpp' 'srv\GameServer\Vampire\Provider.cpp' -Force
   Say ('Vampire Provider.h ' + (Get-Item 'srv\GameServer\Vampire\Provider.h').Length)
   Say ('Vampire Provider.cpp ' + (Get-Item 'srv\GameServer\Vampire\Provider.cpp').Length)
   if (Test-Path 'bighead4-CPSSOLib.cpp') { Copy-Item 'bighead4-CPSSOLib.cpp' 'srv\NetmarbleLib\CPSSOLib.cpp' -Force; Say 'CPSSOLib.cpp replaced' }
