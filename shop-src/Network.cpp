@@ -3083,12 +3083,9 @@ void CNetwork::SC_EnterShop( CPacket* pPacket )
 {
 	__P_I::SN_EnterShop* pEnterShop = static_cast< __P_I::SN_EnterShop * >( pPacket );
 
-	// Only the catalogue, not the player: the old single call also cleared the
-	// inventory (RemoveAllWeapon / RemoveAllChar), which would throw away the
-	// default weapons the server handed out at login.
 	g_pScreenInventory->RemoveAllShopWeapon();
 	g_pScreenInventory->RemoveAllShopChar();
-	g_pLTClient->CPrint( "[NETWORK] Recv EnterShop - shop catalogue cleared" );
+	g_pLTClient->CPrint( "[NETWORK] Recv EnterShop - shop list cleared" );
 	if( SCREEN_ID_MAIN == GetCurrentScreen() )
 	{
 		g_pScreenMain->EnterShop();
