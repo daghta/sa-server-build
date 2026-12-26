@@ -3408,6 +3408,15 @@ void CNetwork::ParseItemList( int nType, const char* lpszItemList )
 
 	strcpy( m_szTextBuffer, lpszItemList );
 
+	{
+		FILE * pChunk = fopen( "shop.log", "at" );
+		if( pChunk != NULL )
+		{
+			fprintf( pChunk, "SHOPCHUNK type=%d bytes=%d\r\n", nType, (int)strlen( lpszItemList ) );
+			fclose( pChunk );
+		}
+	}
+
 	lpszClass1	= strtok( m_szTextBuffer, "|" );
 	if( !lpszClass1 ) return;
 
@@ -3463,10 +3472,18 @@ void CNetwork::ParseItemList( int nType, const char* lpszItemList )
 					 nItemIndex, nPeriod,
 					 bDefault, bBuyItem, nPrice, nSortSeq );
 
-		// One line per row: the last one shows how many rows this client has
-		// taken in total, so a chunked shop can be checked from the log.
+		// One line per row in shop.log next to the game, so the row count can
+		// be checked by just running the client, without a debugger.
 		nParsed++;
 		g_pLTClient->CPrint( "[NETWORK] SHOPROW %d %c|%s|%d", nParsed, lpszClass1[0], lpszClass2, nItemIndex );
+		{
+			FILE * pLog = fopen( "shop.log", "at" );
+			if( pLog != NULL )
+			{
+				fprintf( pLog, "SHOPROW %d %c|%s|%d\r\n", nParsed, lpszClass1[0], lpszClass2, nItemIndex );
+				fclose( pLog );
+			}
+		}
 	} while( LTTRUE );
 }
 
