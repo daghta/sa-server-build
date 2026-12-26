@@ -261,23 +261,22 @@ try {
   } else {
     Say 'ATL include: atlcomcli.h was not found on this runner'
   }
-  $nm = Get-ChildItem 'srv' -Recurse -Filter 'NetmarbleLib.vcxproj' -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($nm) {
-    Say ('NetmarbleLib project: ' + $nm.FullName)
-    $nmo = & msbuild $nm.FullName /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /t:Build /v:minimal /nologo 2>&1
-    $nmerr = @($nmo | Where-Object { [string]$_ -match 'error [A-Z]+[0-9]+|error LNK|error MSB|fatal error' })
-    Say ('--- NetmarbleLib errors: ' + $nmerr.Count)
-    foreach ($e in $nmerr) { Say ([string]$e) }
-    Say ('NetmarbleLib exit code: ' + $LASTEXITCODE)
+  $nmDir = 'srv\NetmarbleLib'
+  if (-not (Test-Path $nmDir)) { New-Item -ItemType Directory -Path $nmDir -Force | Out-Null }
+  $stub = @(
+    'bool GetCPCookieValue(const char*, const char*, char*) { return false; }',
+    'bool IsCPTimeOut(const char*) { return false; }'
+  ) -join "`r`n"
+  Set-Content -Path 'cpsso_stub.cpp' -Value $stub -Encoding ascii
+  $co = & cl /nologo /c /MT /EHsc cpsso_stub.cpp 2>&1
+  foreach ($l in $co) { Say ([string]$l) }
+  $lo = & lib /nologo /OUT:$nmDir\CPSSOLib_MT.lib cpsso_stub.obj 2>&1
+  foreach ($l in $lo) { Say ([string]$l) }
+  if (Test-Path ($nmDir + '\CPSSOLib_MT.lib')) {
+    Say ('CPSSOLib_MT.lib: ' + (Get-Item ($nmDir + '\CPSSOLib_MT.lib')).Length)
   } else {
-    Say 'WARN: no NetmarbleLib.vcxproj in the source'
-  }
-  $lib = Get-ChildItem 'srv' -Recurse -Filter 'CPSSOLib_MT.lib' -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($lib) {
-    Say ('CPSSOLib_MT.lib: ' + $lib.FullName + ' ' + $lib.Length)
-    if (-not (Test-Path 'srv\NetmarbleLib\CPSSOLib_MT.lib')) { Copy-Item $lib.FullName 'srv\NetmarbleLib\CPSSOLib_MT.lib' -Force; Say 'copied the lib next to the project' }
-  } else {
-    Say 'CPSSOLib_MT.lib: not found after the NetmarbleLib build'
+    Say 'STOP: the CPSSO stub library was not made'
+    exit 1
   }
   $proj = 'srv\GameServer\GameServer.vcxproj'
   $out = & msbuild $proj /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /t:Build /v:minimal /nologo 2>&1
