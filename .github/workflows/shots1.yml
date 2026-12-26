@@ -1,0 +1,31 @@
+name: shots1
+on:
+  push:
+    paths:
+      - '.github/workflows/shots1.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the smoke test screenshots out of the run artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p shots
+          gh run download 51873802825 -n smoketest-screens -D shots_raw -R "$GITHUB_REPOSITORY" || echo "download failed"
+          echo "--- files in the artifact:"
+          find shots_raw -type f -printf '%p %s\n' | head -40
+          find shots_raw -type f -name '*.png' -exec cp {} shots/ \;
+          echo "--- shots:"
+          ls -l shots || true
+      - name: Commit them
+        run: |
+          git config user.email "build@local"
+          git config user.name "build"
+          git add shots || true
+          git commit -m "shots: the smoke test screenshots" || echo "nothing to commit"
+          git push || echo "push failed"
