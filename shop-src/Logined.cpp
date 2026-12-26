@@ -4,6 +4,7 @@
 #include "./Closing.h"
 #include "./Ready.h"
 #include "./ShopList.h"
+#include "./Lobby.h"
 #include "../Fin.h"
 #include "../../Memento.h"
 #include "../../../Query.h"
@@ -121,6 +122,13 @@ Logined::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 
 	this->setUserResult( i_pMemento, i_pQuery );
 	this->castUserResult( i_pMemento );
+
+	//
+	// The catalogue first, then the default weapons: the client resolves
+	// every SN_AddItem against the shop table it received, so an item sent
+	// before the table would be looked up in an empty catalogue.
+	//
+	LOBBY()->sendDefaultItems( i_pMemento );
 	this->castChannel( i_pMemento );
 
 	this->castRank( i_pMemento );

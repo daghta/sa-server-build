@@ -222,6 +222,64 @@ Lobby::onEnterShop( Memento * i_pMemento )
 }
 
 //
+// The default weapons have to reach the player without a purchase: the client
+// only fills its inventory from SN_AddItem, and SN_AddItem looks the row up in
+// the catalogue it got from SN_Shop, so the table goes first, the items second.
+// One row marked default = Y in Shop.ini is one weapon handed out; the periods
+// of that weapon collapse into a single permanent item.
+//
+void
+Lobby::sendDefaultItems( Memento * i_pMemento )
+{
+	namespace				I = ::Packet::Service::Item;
+
+	ShopList::EnsureLoaded();
+
+	static char				s_szShopTable[ ShopList::s_nMaxTable ];
+	int						nRows = ShopList::Build( s_szShopTable, sizeof( s_szShopTable ) );
+
+	static I::SN_Shop		s_stShop;
+	s_stShop.SetCommand( I::SN_Shop::s_nCode );
+	s_stShop.SetTable( s_szShopTable );
+	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stShop );
+
+	int						aGiven[ ShopList::s_nMaxRows ];
+	int						nGiven = 0;
+
+	for( int i = 0; i < ShopList::GetRowCount(); ++i )
+	{
+		const ShopList::Row * pRow = & ShopList::s_stRows[ i ];
+		if( pRow->bDefault == false ) continue;
+		if( pRow->cClass1 != 'w' ) continue;
+
+		bool				bSeen = false;
+		for( int k = 0; k < nGiven; ++k )
+		{
+			if( aGiven[ k ] == pRow->nItemIndex ) { bSeen = true; break; }
+		}
+		if( bSeen ) continue;
+
+		I::SN_AddItem * pAdd		= ::Packet::Builder::Build< I::SN_AddItem >();
+		pAdd->m_stItem.m_cClass1	= pRow->cClass1;
+		pAdd->m_stItem.m_stClass2[0]= pRow->szClass2[0];
+		pAdd->m_stItem.m_stClass2[1]= pRow->szClass2[1];
+		pAdd->m_stItem.m_byCode		= static_cast< unsigned char >( pRow->nItemIndex );
+
+		// a zero time is what the client shows as unlimited
+		memset( & pAdd->m_stExpireTime, 0, sizeof( pAdd->m_stExpireTime ) );
+
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pAdd );
+
+		if( nGiven < ShopList::s_nMaxRows ) { aGiven[ nGiven++ ] = pRow->nItemIndex; }
+	}
+
+	STRING					strLog;
+	strLog.Printf( "Shop\tdefaults user=%s rows=%d given=%d\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(), nRows, nGiven );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
+//
 // The player pressed exit. The client stays on the shop screen until this
 // arrives, so it goes out even when the shop is empty.
 //

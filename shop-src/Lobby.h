@@ -23,6 +23,10 @@ public:
 
 	virtual void			OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
 
+	// the four default weapons (Shop.ini default = Y) go to the player at login,
+	// after the catalogue, because the client looks the row up in it
+	void					sendDefaultItems( Memento * i_pMemento );
+
 private:
 	typedef					::LogicObject::Player::Type::E_TEAM
 							E_TEAM;
