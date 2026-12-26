@@ -1,0 +1,36 @@
+name: readsrc11
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/readsrc11.yml'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Print Network.h, the login packet and ScreenCommands
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/client-src-v2/clientsrc2.zip') -OutFile 'cs.zip' -MaximumRedirection 5
+          Expand-Archive -Path 'cs.zip' -DestinationPath src -Force
+          $n = Get-ChildItem src -Recurse -Filter 'Network.h' | Where-Object { $_.FullName -match '\\sa\\' } | Select-Object -First 1
+          if ($n) { Note ('===== ' + $n.FullName.Substring(4)); foreach ($l in (Get-Content $n.FullName)) { Note ($l) } }
+          Note '===== who defines CS_LoginNetmarble'
+          foreach ($f in (Get-ChildItem src -Recurse -Include *.h,*.cpp -File)) {
+            $t = Get-Content $f.FullName -Raw -ErrorAction SilentlyContinue
+            if ($t -and $t -match 'struct\s+CS_LoginNetmarble|class\s+CS_LoginNetmarble|CS_LoginNetmarble\s*\n?\s*:') { Note ('DEF ' + $f.FullName.Substring(4)) }
+          }
+          $sc = Get-ChildItem src -Recurse -Filter 'ScreenCommands.h' | Select-Object -First 1
+          if ($sc) { Note ('===== ' + $sc.FullName.Substring(4)); foreach ($l in (Get-Content $sc.FullName)) { Note ($l) } }
+          Note '===== LAYOUT ScreenLogin section'
+          foreach ($f in (Get-ChildItem src -Recurse -Filter 'LAYOUT*.TXT' | Select-Object -First 4)) {
+            Note ('layout file ' + $f.FullName.Substring(4))
+            $t = Get-Content $f.FullName
+            $i = ($t | Select-String -Pattern '^\s*\[ScreenLogin\]' | Select-Object -First 1)
+            if ($i) { $s = $i.LineNumber; for ($k = $s - 1; $k -lt [Math]::Min($s + 40, $t.Count); $k++) { Note ('   ' + $t[$k]) } }
+          }
