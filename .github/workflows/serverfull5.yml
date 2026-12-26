@@ -1,0 +1,81 @@
+name: server-full-v1
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverfull5.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  pack:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Take the new server exe and the data files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          New-Item -ItemType Directory -Force -Path art | Out-Null
+          New-Item -ItemType Directory -Force -Path old | Out-Null
+          & gh run download 51871687608 -D art 2>&1 | ForEach-Object { Note ('new download: ' + [string]$_) }
+          Note ('new download exit code: ' + $LASTEXITCODE)
+          & gh release download server-bighead-vampire-v1 --repo $env:GITHUB_REPOSITORY --pattern 'bighead-server.zip' --clobber 2>&1 | ForEach-Object { Note ('old download: ' + [string]$_) }
+          Note ('old download exit code: ' + $LASTEXITCODE)
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          & $sevenZip x 'bighead-server.zip' '-oold' '-y' '-bso0' '-bsp0' 2>&1 | ForEach-Object { Note ('7z: ' + [string]$_) }
+          foreach ($f in (Get-ChildItem old -Recurse -File)) { Note ('old file: ' + $f.FullName.Substring((Resolve-Path 'old').Path.Length + 1) + ' ' + $f.Length) }
+      - name: Assemble server-full-v1.zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $o = 'pkg\server-full-v1'
+          New-Item -ItemType Directory -Force -Path $o | Out-Null
+          if (Test-Path 'old') { Copy-Item 'old\*' $o -Recurse -Force }
+          $srv = Get-ChildItem art -Recurse -Filter 'GameServer.exe' | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $srv) { Note 'STOP: the new GameServer.exe is not in the artifact'; exit 1 }
+          Copy-Item $srv.FullName (Join-Path $o 'GameServer.exe') -Force
+          Note ('GameServer.exe (new) ' + (Get-Item (Join-Path $o 'GameServer.exe')).Length)
+          $shop = Get-ChildItem art -Recurse -Filter 'Shop.ini' | Select-Object -First 1
+          if ($shop) { Copy-Item $shop.FullName (Join-Path $o 'Shop.ini') -Force; Note ('Shop.ini (new) ' + $shop.Length) }
+          foreach ($need in @('Table.ini', 'GameServerDebug.exe', 'Shop.ini', 'clan3.sql')) {
+            if (Test-Path (Join-Path $o $need)) { Note ('present: ' + $need + ' ' + (Get-Item (Join-Path $o $need)).Length) } else { Note ('MISSING: ' + $need) }
+          }
+          $scriptsDir = Join-Path $o 'SA_SCRIPTS'
+          if (Test-Path $scriptsDir) { Note ('SA_SCRIPTS files: ' + @(Get-ChildItem $scriptsDir -File).Count) } else { Note 'SA_SCRIPTS: not in the old package' }
+          $rd = @(
+            'server-full-v1 - Sudden Attack server build',
+            '',
+            'GameServer.exe   the server that goes with the full-v2 client (shop chunks + the two clear calls)',
+            'GameServerDebug.exe   the same build with the debug console',
+            'Table.ini / Shop.ini / clan3.sql   the tables the server reads',
+            'SA_SCRIPTS\*.TXT   the data files that must match the client',
+            '',
+            'Run GameServer.exe from this folder. The shop list comes from the server:',
+            'the client adds nothing for free, and the row log is written to shop.log.',
+            '',
+            'Not in this package: the occupation / snow mode (not built yet),',
+            'the character (boy/girl) work, and the clan banner art.'
+          )
+          Set-Content -Path (Join-Path $o 'README.txt') -Value $rd -Encoding UTF8
+          if (Test-Path 'pkg\server-full-v1.zip') { Remove-Item 'pkg\server-full-v1.zip' -Force }
+          Compress-Archive -Path (Join-Path $o '*') -DestinationPath 'pkg\server-full-v1.zip' -Force
+          $z = Get-Item 'pkg\server-full-v1.zip'
+          Note ('server-full-v1.zip ' + $z.Length + ' bytes')
+          foreach ($f in (Get-ChildItem $o -Recurse -File)) { Note ('zip member: ' + $f.FullName.Substring((Resolve-Path $o).Path.Length + 1) + ' ' + $f.Length) }
+          if ($z.Length -lt 300000) { Note ('STOP: zip is too small ' + $z.Length); exit 1 }
+      - name: Publish it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          & gh release upload server-full-v1 'pkg\server-full-v1.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ('upload: ' + $_) }
+          Note ('upload exit code: ' + $LASTEXITCODE)
