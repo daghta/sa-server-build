@@ -1,0 +1,122 @@
+name: heap1
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  heap:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Fetch the server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          for ($i = 1; $i -le 4; $i++) {
+            try {
+              $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/full-v6") -Headers $h
+              $a = $rel.assets | Where-Object { $_.name -eq 'full-v6.zip' } | Select-Object -First 1
+              Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'pkg.zip'
+              if ((Get-Item 'pkg.zip').Length -eq $a.size) { break }
+            } catch { Note ('try ' + $i + ': ' + $_.Exception.Message); Start-Sleep -Seconds (5 * $i) }
+          }
+          & 'C:\Program Files\7-Zip\7z.exe' x 'pkg.zip' '-oapp' -y '-bso0' '-bsp0'
+          Note ('server exe ' + (Get-Item 'app\Server\GameServer.exe').Length + ' sha ' + (Get-FileHash 'app\Server\GameServer.exe' -Algorithm SHA256).Hash)
+
+      - name: Page heap and local dumps
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\GameServer.exe'
+          New-Item -Path $ifeo -Force | Out-Null
+          New-ItemProperty -Path $ifeo -Name GlobalFlag -PropertyType String -Value '0x02000000' -Force | Out-Null
+          New-ItemProperty -Path $ifeo -Name PageHeapFlags -PropertyType String -Value '0x3' -Force | Out-Null
+          Note 'full page heap on for GameServer.exe'
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\GameServer.exe'
+          New-Item -Path $k -Force | Out-Null
+          Set-ItemProperty -Path $k -Name DumpFolder -Value 'C:\dumps' -Type ExpandString
+          Set-ItemProperty -Path $k -Name DumpType -Value 2 -Type DWord
+          New-Item -ItemType Directory -Force -Path 'C:\dumps' | Out-Null
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          New-ItemProperty -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 -Force | Out-Null
+          Note 'local dumps on'
+
+      - name: Tools
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          try {
+            Invoke-WebRequest -Uri 'https://download.sysinternals.com/files/Procdump.zip' -OutFile 'pd.zip'
+            & 'C:\Program Files\7-Zip\7z.exe' x 'pd.zip' '-otools' -y '-bso0' '-bsp0'
+            Note ('procdump ' + (Test-Path 'tools\procdump.exe'))
+          } catch { Note ('procdump download failed: ' + $_.Exception.Message) }
+          $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers' -Recurse -Filter 'cdb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($cdb) { Note ('cdb already there: ' + $cdb.FullName); "CDB=$($cdb.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8; exit 0 }
+          Note 'installing the debugging tools'
+          & choco install -y --no-progress windows-sdk-10-version-2004-windows-debuggingtools 2>&1 | Select-Object -Last 5 | ForEach-Object { Note ([string]$_) }
+          $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers' -Recurse -Filter 'cdb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $cdb) {
+            & choco install -y --no-progress windbg 2>&1 | Select-Object -Last 5 | ForEach-Object { Note ([string]$_) }
+            $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits' -Recurse -Filter 'cdb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if ($cdb) { Note ('cdb: ' + $cdb.FullName); "CDB=$($cdb.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 } else { Note 'no cdb available' }
+
+      - name: Runs under page heap
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $wd = Join-Path $PWD 'app\Server'
+          $exe = Join-Path $wd 'GameServer.exe'
+          for ($i = 1; $i -le 20; $i++) {
+            $o = "hp$i.out.txt"; $e = "hp$i.err.txt"
+            $p = Start-Process -FilePath $exe -WorkingDirectory $wd -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+            Start-Sleep -Seconds 15
+            $p.Refresh()
+            if ($p.HasExited) {
+              Note ('run ' + $i + ': EXITED 0x' + ('{0:X8}' -f $p.ExitCode))
+            } else {
+              Note ('run ' + $i + ': alive at 15s')
+              Stop-Process -Id $p.Id -Force
+              Start-Sleep -Seconds 2
+            }
+            $d = Get-ChildItem 'C:\dumps' -Filter '*.dmp' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($d) { Note ('dump: ' + $d.FullName + ' ' + $d.Length); break }
+          }
+          Get-ChildItem 'C:\dumps' -ErrorAction SilentlyContinue | ForEach-Object { Note ('dumpfile ' + $_.Name + ' ' + $_.Length) }
+
+      - name: Faulting module
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-25) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'GameServer' } | Select-Object -First 6 |
+            ForEach-Object { Note (($_.TimeCreated.ToString('HH:mm:ss')) + ' ' + $_.ProviderName + ' :: ' + ($_.Message -replace '\s+', ' ')) }
+
+      - name: Analyze the dump
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $d = Get-ChildItem 'C:\dumps' -Filter '*.dmp' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $d) { Note 'no dump to analyze'; exit 0 }
+          Note ('dump ' + $d.FullName + ' ' + $d.Length)
+          if (-not $env:CDB) { Note 'no cdb, cannot analyze'; exit 0 }
+          $cmd = '!analyze -v; k; ~*k; qd'
+          $out = & $env:CDB -z $d.FullName -c $cmd -y "srv*C:\sym*https://msdl.microsoft.com/download/symbols" 2>&1
+          $out | Out-File -FilePath 'analysis.txt' -Encoding utf8
+          Note ('analysis lines ' + $out.Count)
+          $out | Select-Object -First 220 | ForEach-Object { Note ([string]$_) }
+
+      - name: Publish
+        if: always()
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          & gh release view runtime-proof --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create runtime-proof --repo $env:GITHUB_REPOSITORY --title 'runtime proof' --notes 'runtime attempts' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          if (Test-Path 'analysis.txt') { & gh release upload runtime-proof 'analysis.txt' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ([string]$_) } }
+          Note ('done ' + $LASTEXITCODE)
