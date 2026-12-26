@@ -1,0 +1,173 @@
+name: serverrun9
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverrun9.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  revo:
+    runs-on: windows-2022
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Install SQL Server Express
+        id: sql
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $installed = $false
+          for ($try = 1; $try -le 3; $try++) {
+            Note ('choco attempt ' + $try)
+            & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
+            Note ('choco rc=' + $LASTEXITCODE)
+            $s = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+            if ($s) { $installed = $true; break }
+            Start-Sleep -Seconds 30
+          }
+          Note ('service present: ' + $installed)
+          if (-not $installed) { exit 1 }
+          if ((Get-Service 'MSSQL$SQLEXPRESS').Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 8 }
+          $inst = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue).SQLEXPRESS
+          if ($inst) {
+            $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$inst\MSSQLServer\SuperSocketNetLib\Tcp"
+            Set-ItemProperty -Path $tcp -Name Enabled -Value 1 -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path (Join-Path $tcp 'IPAll') -Name TcpPort -Value '1433' -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path (Join-Path $tcp 'IPAll') -Name TcpDynamicPorts -Value '' -ErrorAction SilentlyContinue
+            Restart-Service 'MSSQL$SQLEXPRESS' -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 8
+          }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT @@VERSION" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          exit 0
+
+      - name: Create the database and the account schema
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          $files = Get-ChildItem 'sql' -Filter *.sql | Sort-Object Name
+          foreach ($f in $files) {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -f 65001 -i $f.FullName 2>&1
+            Note ($f.Name + ' rc=' + $LASTEXITCODE)
+            if ($LASTEXITCODE -ne 0) { foreach ($l in $o) { Note ('  ' + $l) }; Note 'STOP: schema failed'; exit 1 }
+          }
+          $reg = "SET NOCOUNT ON; DECLARE @r INT, @u VARCHAR(20); EXEC dbo.SA_SP_REGISTER @account=N'ci_player', @hash=REPLICATE('a',64), @iterations=1000, @salt='0123456789abcdef', @o_result=@r OUTPUT, @o_user_no=@u OUTPUT; SELECT @u;"
+          $out = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -h -1 -W -l 15 -Q $reg 2>&1
+          foreach ($l in $out) { Note ('register: ' + $l) }
+          $userNo = ($out | Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1)
+          if ($userNo) { $userNo = $userNo.Trim() } else { $userNo = '1001' }
+          Note ('USER_NO=' + $userNo)
+          "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Build the server with the reVo handshake
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File .\sap\server-run-revo1.ps1
+          exit $LASTEXITCODE
+
+      - name: Config.ini and the table files
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $run = 'run'
+          New-Item -ItemType Directory -Force -Path $run | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $run 'log') | Out-Null
+          Copy-Item 'GameServer.exe' (Join-Path $run 'GameServer.exe') -Force
+          foreach ($f in @('Table.ini','Shop.ini')) {
+            $src = Join-Path 'srvcfg' $f
+            if (Test-Path $src) { Copy-Item $src (Join-Path $run $f) -Force }
+          }
+          $conn = 'Provider=SQLOLEDB;Data Source=.\SQLEXPRESS;Initial Catalog=SA2009;Integrated Security=SSPI;'
+          $cfg = @(
+            '[SERVER]',
+            'IP=127.0.0.1',
+            'Port=12000',
+            'GamehiLogin=1',
+            'NetmarbleLogin=1',
+            'RankTick=60',
+            'ChannelCount=1',
+            'ChannelMaxUser00=200',
+            'DB_ConnCount=4',
+            "DB_Conn=$conn",
+            'RECORD_FAIL_PATH=.\log',
+            'CHATTING_PATH=.\log',
+            'channels=1|Channel 1',
+            'revo_enable=1'
+          )
+          Set-Content -Path (Join-Path $run 'Config.ini') -Value $cfg -Encoding ascii
+          Note 'Config.ini written (revo_enable=1, PREAUTH listens on 12002)'
+
+      - name: Start the server, prove it stays up, then run the handshake client
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $run = 'run'
+          $wd = (Resolve-Path $run).Path
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = (Join-Path $wd 'GameServer.exe')
+          $psi.WorkingDirectory = $wd
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.CreateNoWindow = $true
+          $proc = New-Object System.Diagnostics.Process
+          $proc.StartInfo = $psi
+          [void] $proc.Start()
+          Note ('started pid ' + $proc.Id)
+
+          # 30 seconds: the crash used to land at second 4, so this is well past it
+          for ($i = 1; $i -le 30; $i++) {
+            Start-Sleep -Seconds 1
+            if ($proc.HasExited) { Note ('DIED at second ' + $i + ', EXITCODE=' + $proc.ExitCode); break }
+          }
+          Note ('alive after 30s: ' + (-not $proc.HasExited))
+          $n = netstat -ano | Select-String 'LISTENING'
+          Note ('port 12000 listening: ' + [bool]($n | Select-String ':12000\s'))
+          Note ('port 12001 listening: ' + [bool]($n | Select-String ':12001\s'))
+          Note ('port 12002 listening: ' + [bool]($n | Select-String ':12002\s'))
+
+          if (-not $proc.HasExited) {
+            try {
+              & pwsh -NoProfile -File .\runtest\revo-client.ps1 -Port 12000 -UserNo $env:REVO_USER_NO 2>&1 | ForEach-Object { Note ([string]$_) }
+            } catch {
+              Note ('CLIENT THREW: ' + $_.Exception.Message)
+            }
+            Start-Sleep -Seconds 3
+            Note ('alive after the client: ' + (-not $proc.HasExited))
+          }
+          if (-not $proc.HasExited) { $proc.Kill() }
+          else { Note ('EXITCODE=' + $proc.ExitCode) }
+
+          $stdout = $proc.StandardOutput.ReadToEnd()
+          $stderr = $proc.StandardError.ReadToEnd()
+          Note '--- STDOUT (verbatim) ---'
+          if ($stdout) { foreach ($l in ($stdout -split "`r?`n")) { Note ('  |' + $l) } } else { Note '  (empty)' }
+          Note '--- STDERR (verbatim) ---'
+          if ($stderr) { foreach ($l in ($stderr -split "`r?`n")) { Note ('  |' + $l) } } else { Note '  (empty)' }
+          exit 0
+
+      - name: Keep the logs and the exe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serverrun9-out
+          path: |
+            run/Config.ini
+            GameServer.exe
+          if-no-files-found: ignore
+
+# trigger 2026-12-27 02:05 (real GM_LEVEL table, sqlcmd -f 65001 for the Korean names)
