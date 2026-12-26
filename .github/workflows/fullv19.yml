@@ -1,0 +1,292 @@
+name: fullv19
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  pack:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the base zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          function Get-Asset($tag, $name, $out) {
+            $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+            $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/" + $tag) -Headers $h
+            $a = $rel.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+            if (-not $a) { throw ("no asset " + $name + " on " + $tag) }
+            for ($i = 1; $i -le 4; $i++) {
+              try {
+                Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $out -MaximumRedirection 5
+                if ((Get-Item $out).Length -eq $a.size) { return }
+                Write-Host ("size mismatch on try " + $i)
+              } catch { Write-Host ("try " + $i + " failed: " + $_.Exception.Message) }
+              Start-Sleep -Seconds (5 * $i)
+            }
+            throw ("could not download " + $name + " from " + $tag)
+          }
+          Get-Asset 'full-v3' 'full-v3.zip' 'c.zip'
+          Note ('base zip ' + (Get-Item 'c.zip').Length)
+
+      - name: Unpack the base
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & 'C:\Program Files\7-Zip\7z.exe' x 'c.zip' '-oout' -y '-bso0' '-bsp0'
+          if ($LASTEXITCODE -ne 0) { throw "7z x failed: $LASTEXITCODE" }
+          if (-not (Test-Path 'out\Game')) { throw 'the base zip has no Game folder' }
+
+      - name: The new client dll
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $arts = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=clientdll&per_page=20" -Headers $h
+          $a = $arts.artifacts | Where-Object { $_.expired -eq $false } | Sort-Object created_at -Descending | Select-Object -First 1
+          if (-not $a) { throw 'no clientdll artifact' }
+          Note ('using artifact ' + $a.id + ' from ' + $a.created_at)
+          Invoke-WebRequest -Uri $a.archive_download_url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" } -OutFile 'clientdll.zip'
+          Expand-Archive -Path 'clientdll.zip' -DestinationPath 'cdll' -Force
+          $dll = Get-ChildItem 'cdll' -Recurse -Filter 'CShell.dll' | Select-Object -First 1
+          if (-not $dll) { throw 'the artifact has no CShell.dll' }
+          Note ('artifact CShell.dll ' + $dll.Length)
+          if ($dll.Length -lt 2788352) { throw ('the client dll is smaller than 2788352: ' + $dll.Length) }
+          Note ('client dll sha256 ' + (Get-FileHash $dll.FullName -Algorithm SHA256).Hash)
+          Copy-Item $dll.FullName 'out\Game\CShell.dll' -Force
+          Note ('Game\CShell.dll ' + (Get-Item 'out\Game\CShell.dll').Length)
+          $sha = (Get-FileHash 'out\Game\CShell.dll' -Algorithm SHA256).Hash
+          Note ('the client dll sha256 is ' + $sha)
+          "DLL_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $ol = Get-ChildItem 'cdll' -Recurse -Filter 'Object.lto' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $ol) { throw 'the artifact has no Object.lto' }
+          Note ('artifact Object.lto ' + $ol.Length + ' sha ' + (Get-FileHash $ol.FullName -Algorithm SHA256).Hash)
+          Copy-Item $ol.FullName 'out\Game\Object.lto' -Force
+          $os = (Get-FileHash 'out\Game\Object.lto' -Algorithm SHA256).Hash
+          $osz = (Get-Item 'out\Game\Object.lto').Length
+          Note ('Game\Object.lto ' + $osz + ' sha ' + $os)
+          if ($osz -eq 2527298) { throw 'Object.lto is still the original size 2527298' }
+          if ($os -eq '9CA6B653B0654C720706806FEAC37D2D9786BF06F60069DBF9A410619C1EE5BD') { throw 'Object.lto is still the original file' }
+          $ot = [System.IO.File]::ReadAllText('out\Game\Object.lto', [System.Text.Encoding]::GetEncoding(28591))
+          foreach ($str in @('OccupationRewardWeapon','SA_ChangeFlag_Box')) {
+            $has = $ot.Contains($str)
+            Note ('Object.lto has ' + $str + ' = ' + $has)
+            if (-not $has) { throw ('Object.lto is missing the string ' + $str) }
+          }
+          Note ('Object.lto has CN_OccupationResult (a type name, not a string, so this is expected to be False) = ' + $ot.Contains('CN_OccupationResult'))
+          "OBJ_SHA=$os" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: The server exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          function Get-Asset($tag, $name, $out) {
+            $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+            $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/" + $tag) -Headers $h
+            $a = $rel.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+            if (-not $a) { throw ("no asset " + $name + " on " + $tag) }
+            for ($i = 1; $i -le 4; $i++) {
+              try {
+                Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $out -MaximumRedirection 5
+                if ((Get-Item $out).Length -eq $a.size) { return }
+                Write-Host ("size mismatch on try " + $i)
+              } catch { Write-Host ("try " + $i + " failed: " + $_.Exception.Message) }
+              Start-Sleep -Seconds (5 * $i)
+            }
+            throw ("could not download " + $name + " from " + $tag)
+          }
+          Get-Asset 'server-loginex-v1' 'pkg-loginex.zip' 'pkg.zip'
+          Expand-Archive -Path 'pkg.zip' -DestinationPath 'srvpkg' -Force
+          $exe = Get-ChildItem 'srvpkg' -Recurse -Filter '*.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'no exe in the server package' }
+          Note ('server exe ' + $exe.Length)
+          if ($exe.Length -ne 822272) { throw ('the server exe is not 822272: ' + $exe.Length) }
+          New-Item -ItemType Directory -Force -Path 'out\Server' | Out-Null
+          Copy-Item $exe.FullName 'out\Server\GameServer.exe' -Force
+          Note ('Server\GameServer.exe ' + (Get-Item 'out\Server\GameServer.exe').Length)
+          $esha = (Get-FileHash 'out\Server\GameServer.exe' -Algorithm SHA256).Hash
+          Note ('the server exe sha256 is ' + $esha)
+          "EXE_SHA=$esha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: The art
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Expand-Archive -Path 'bighead-hud.zip' -DestinationPath 'bh' -Force
+          if (Test-Path 'bh\assets') { Copy-Item 'bh\assets\*' 'out\Game' -Recurse -Force; Note 'bighead art in' }
+          Expand-Archive -Path 'occ3\hud_occupation_sa_interface.zip' -DestinationPath 'occart' -Force
+          if (Test-Path 'occart\sa_interface') {
+            Copy-Item 'occart\sa_interface\*' 'out\Game\SA_INTERFACE' -Recurse -Force
+            Note ('occupation art files ' + (Get-ChildItem 'occart\sa_interface' -Recurse -File).Count)
+          } else { throw 'the occupation art zip has no sa_interface folder' }
+          Note ('HUD TIMER files ' + (Get-ChildItem 'out\Game\SA_INTERFACE\HUD\TIMER' -File -ErrorAction SilentlyContinue).Count)
+          Note ('HUD SCORE files ' + (Get-ChildItem 'out\Game\SA_INTERFACE\HUD\SCORE' -File -ErrorAction SilentlyContinue).Count)
+          Note ('OCCUPATIONTOP_TEXT ' + (Test-Path 'out\Game\SA_INTERFACE\OCCUPATIONTOP_TEXT.DTX'))
+
+      - name: The weapons file
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $p = 'out\Game\SA_SCRIPTS\WEAPONS.TXT'
+          if (-not (Test-Path $p)) { throw 'the base zip has no SA_SCRIPTS\WEAPONS.TXT' }
+          Note ('weapons in the base ' + (Get-Item $p).Length + ' sha ' + (Get-FileHash $p -Algorithm SHA256).Hash)
+          $enc = [System.Text.Encoding]::GetEncoding(28591)
+          $s = [System.IO.File]::ReadAllText($p, $enc)
+          $o = New-Object System.Collections.Generic.List[string]
+          $seen = $false
+          foreach ($ln in ($s -split "`r`n")) {
+            $k = ($ln -replace "[\t ]", '')
+            if ($k.StartsWith('EndOfClass5=')) {
+              if (-not $seen) { $o.Add("EndOfClass5`t`t= 74"); $seen = $true }
+              continue
+            }
+            if ($k.StartsWith('LastPlayerWeapon=')) {
+              $o.Add("LastPlayerWeapon`t= 74")
+              continue
+            }
+            $o.Add($ln)
+          }
+          [System.IO.File]::WriteAllText($p, [string]::Join("`r`n", $o), $enc)
+          $sha = (Get-FileHash $p -Algorithm SHA256).Hash
+          Note ('weapons now ' + (Get-Item $p).Length + ' sha ' + $sha)
+          if ($sha -ne '4934EF9B4636BDEE3DC6ADD2B58225EF6BC3FA0B1E0A17ABB5FC8099B8796BFC') { throw ('the weapons file is not the fixed one: ' + $sha) }
+          "WEP_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: The revo maps
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          function Get-Asset($tag, $name, $out) {
+            $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+            $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/" + $tag) -Headers $h
+            $a = $rel.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+            if (-not $a) { throw ("no asset " + $name + " on " + $tag) }
+            for ($i = 1; $i -le 4; $i++) {
+              try {
+                Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $out -MaximumRedirection 5
+                if ((Get-Item $out).Length -eq $a.size) { return }
+                Write-Host ("size mismatch on try " + $i)
+              } catch { Write-Host ("try " + $i + " failed: " + $_.Exception.Message) }
+              Start-Sleep -Seconds (5 * $i)
+            }
+            throw ("could not download " + $name + " from " + $tag)
+          }
+          $n = 0
+          foreach ($p in @('maps_transfer_part1-c9bd8f9f.zip','maps_transfer_part2-aa957249.zip','maps_transfer_part3-c04a31ae.zip','maps_transfer_part4-3035cb20.zip','maps_transfer_part5-659c30e4.zip')) {
+            Get-Asset 'maps-v1' $p $p
+            Note ('got ' + $p + ' ' + (Get-Item $p).Length)
+            & 'C:\Program Files\7-Zip\7z.exe' x $p ('-o' + (Join-Path $PWD 'out\Game')) -y '-bso0' '-bsp0'
+            if ($LASTEXITCODE -ne 0) { throw ('7z failed on ' + $p) }
+            $n++
+          }
+          Note ('map parts unpacked: ' + $n)
+          Note ('ANGKOR.DAT ' + (Test-Path 'out\Game\SA_WORLDS\PROJECT\ANGKOR.DAT'))
+          Note ('iceworld.dat ' + (Test-Path 'out\Game\SA_WORLDS\PROJECT\iceworld.dat'))
+          if (-not (Test-Path 'out\Game\SA_WORLDS\PROJECT\ANGKOR.DAT')) { throw 'ANGKOR.DAT did not land' }
+          if (-not (Test-Path 'out\Game\SA_WORLDS\PROJECT\iceworld.dat')) { throw 'iceworld.dat did not land' }
+          Note ('sa_tex ANGKOR files ' + (Get-ChildItem 'out\Game\SA_TEX\ANGKOR' -File -ErrorAction SilentlyContinue).Count)
+          Note ('sa_tex3 angkor_winter files ' + (Get-ChildItem 'out\Game\SA_TEX3\angkor_winter' -File -ErrorAction SilentlyContinue).Count)
+
+      - name: The database scripts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          New-Item -ItemType Directory -Force -Path 'out\SQL' | Out-Null
+          foreach ($f in @('01_schema.sql','02_config.sql','04_seed_2012.sql','06_record_sp.sql','07_weapon_map.sql','05_verify.sql','SP_GS_RESPAWN_PAY_U.sql')) {
+            $p = Join-Path 'sql' $f
+            if (-not (Test-Path $p)) { Note ('MISSING ' + $f); continue }
+            Copy-Item $p (Join-Path 'out\SQL' $f) -Force
+            Note ('SQL ' + $f + ' ' + (Get-Item (Join-Path 'out\SQL' $f)).Length)
+          }
+
+      - name: The readme
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'pack\README-AR.txt')) { throw 'pack\README-AR.txt is missing' }
+          Copy-Item 'pack\README-AR.txt' 'out\README-AR.txt' -Force
+          Write-Host ('README bytes ' + (Get-Item 'out\README-AR.txt').Length)
+
+      - name: The checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $dll = (Get-Item 'out\Game\CShell.dll').Length
+          Note ('CHECK 1 Game\CShell.dll = ' + $dll + ' (want at least 2788352) ' + ($dll -ge 2788352))
+          $w = Get-Content 'out\Game\SA_SCRIPTS\WEAPONS.TXT' -Raw
+          $lp = ($w -match 'LastPlayerWeapon\s*=\s*74')
+          $e74 = ([regex]::Matches($w, 'EndOfClass5\s*=\s*74')).Count
+          $eany = ([regex]::Matches($w, 'EndOfClass5\s*=')).Count
+          $sect = ([regex]::Matches($w, '(?m)^\[Weapon[^\]]*\]')).Count
+          $usp = ($w -match 'Weapon53\s*=\s*"SA_USP45"')
+          Note ('CHECK 2 LastPlayerWeapon 74 = ' + $lp)
+          Note ('CHECK 3 EndOfClass5 once at 74 = ' + (($e74 -eq 1) -and ($eany -eq 1)) + ' (at 74: ' + $e74 + ', any: ' + $eany + ')')
+          Note ('CHECK 5 weapon blocks = ' + $sect + ' (want 75)')
+          Note ('CHECK 6 SA_USP45 is Weapon53 = ' + $usp)
+          $bad = Get-ChildItem 'out' -Recurse -File | Where-Object { $_.Name -match 'token|secret|\.env$|\.pfx$|id_rsa|\.npmrc$|git-credentials' }
+          Note ('CHECK 4 no secret files = ' + ($bad.Count -eq 0))
+          if ($bad.Count -gt 0) { foreach ($b in $bad) { Note ('SECRET? ' + $b.FullName) } }
+          if ($dll -lt 2788352) { throw 'check 1 failed: the dll is smaller than 2788352' }
+          if ($w -notmatch 'LastPlayerWeapon\s*=\s*74') { throw 'check 2 failed' }
+          if (($e74 -ne 1) -or ($eany -ne 1)) { throw ('check 3 failed: EndOfClass5 count ' + $e74 + '/' + $eany) }
+          if ($sect -ne 75) { throw ('check 5 failed: ' + $sect + ' weapon blocks') }
+          if (-not $usp) { throw 'check 6 failed: SA_USP45 is not Weapon53' }
+
+      - name: Pack and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          if (Test-Path 'full-v6.zip') { Remove-Item 'full-v6.zip' -Force }
+          & 'C:\Program Files\7-Zip\7z.exe' a -tzip 'full-v6.zip' '.\\out\\*' '-mx5' '-bso0' '-bsp0'
+          if ($LASTEXITCODE -ne 0) { throw "7z a failed: $LASTEXITCODE" }
+          Note ('full-v6.zip ' + (Get-Item 'full-v6.zip').Length)
+          $ErrorActionPreference = 'Stop'
+          Remove-Item 'verify' -Recurse -Force -ErrorAction SilentlyContinue
+          & 'C:\Program Files\7-Zip\7z.exe' x 'full-v6.zip' 'Game/CShell.dll' 'Server/GameServer.exe' 'Game/SA_SCRIPTS/WEAPONS.TXT' 'Game/Object.lto' '-overify' -y '-bso0' '-bsp0'
+          if ($LASTEXITCODE -ne 0) { throw 'the two files are not in the zip' }
+          $d2 = (Get-FileHash 'verify\Game\CShell.dll' -Algorithm SHA256).Hash
+          $e2 = (Get-FileHash 'verify\Server\GameServer.exe' -Algorithm SHA256).Hash
+          Note ('inside the zip: CShell.dll ' + (Get-Item 'verify\Game\CShell.dll').Length + ' sha ' + $d2)
+          Note ('inside the zip: GameServer.exe ' + (Get-Item 'verify\Server\GameServer.exe').Length + ' sha ' + $e2)
+          $w2 = (Get-FileHash 'verify\Game\SA_SCRIPTS\WEAPONS.TXT' -Algorithm SHA256).Hash
+          Note ('inside the zip: WEAPONS.TXT ' + (Get-Item 'verify\Game\SA_SCRIPTS\WEAPONS.TXT').Length + ' sha ' + $w2)
+          Note ('the weapons file inside the zip is the fixed one: ' + ($w2 -eq $env:WEP_SHA))
+          $o2 = (Get-FileHash 'verify\Game\Object.lto' -Algorithm SHA256).Hash
+          Note ('inside the zip: Object.lto ' + (Get-Item 'verify\Game\Object.lto').Length + ' sha ' + $o2)
+          Note ('the object dll inside the zip matches the build: ' + ($o2 -eq $env:OBJ_SHA))
+          if ($o2 -ne $env:OBJ_SHA) { throw 'the object dll inside the zip is not the one that was built' }
+          if ($w2 -ne $env:WEP_SHA) { throw 'the weapons file inside the zip is not the fixed one' }
+          Note ('the client dll matches the build: ' + ($d2 -eq $env:DLL_SHA))
+          Note ('the server exe matches the build: ' + ($e2 -eq $env:EXE_SHA))
+          if ($d2 -ne $env:DLL_SHA) { throw 'the dll inside the zip is not the one that was built' }
+          if ($e2 -ne $env:EXE_SHA) { throw 'the server exe inside the zip is not the one that was built' }
+          & 'C:\Program Files\7-Zip\7z.exe' l 'full-v6.zip' > ziplist.txt
+          $zl = Get-Content 'ziplist.txt' -Raw
+          Note ('inside the zip: ANGKOR.DAT ' + ($zl -match 'ANGKOR.DAT') + ', iceworld.dat ' + ($zl -match 'iceworld.dat'))
+          Note ('inside the zip: Object.lto listed ' + ($zl -match 'Object\.lto'))
+          if ($zl -notmatch 'Object\.lto') { throw 'Object.lto is not listed in the zip' }
+          if ($zl -notmatch 'ANGKOR.DAT') { throw 'ANGKOR.DAT is not in the zip' }
+          if ($zl -notmatch 'iceworld.dat') { throw 'iceworld.dat is not in the zip' }
+          & gh release view full-v6 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create full-v6 --repo $env:GITHUB_REPOSITORY --title 'full-v6: client, server and the database scripts' --notes 'Client CShell.dll 2,788,352 with the password login and the bighead, vampire and occupation HUDs; server GameServer.exe 822,272 with the record, the paid respawn and the occupation mode; WEAPONS.TXT with LastPlayerWeapon 74; the occupation and bighead art; the database scripts in order.' 2>&1 | ForEach-Object { Note ([string]$_) }
+          }
+          & gh release upload full-v6 'full-v6.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ([string]$_) }
+          Note ('upload exit ' + $LASTEXITCODE)
