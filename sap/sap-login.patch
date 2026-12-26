@@ -1,0 +1,176 @@
+--- /dev/null
++++ b/GameServer/Player/State/Login/SapLogin.h
+@@ -0,0 +1,35 @@
++#pragma once
++
++//
++// The reVo client's login packet.
++//
++// It is not part of the SA packet table: the code 17802 (0x458A) is fixed in
++// the client at 0x1014F460, the packet is 128 bytes, and it carries four
++// strings and no numbers. Nothing in the client ever writes to the two
++// reserved strings; they are kept here only so the offsets stay right.
++//
++//    +0x04  17 bytes  hardware id, NUL terminated
++//    +0x15  21 bytes  reserved, always zero
++//    +0x2B  20 bytes  reserved, always zero
++//    +0x40  64 bytes  machine fingerprint
++//
++// The reply is the normal SA_Login (101), which already has the shape the
++// client reads: +4 result byte, +8 dword unique index.
++//
++
++#include "../../../../Jolyo/NJean/Application/Packet.h"
++
++namespace Packet {			namespace Login {
++
++struct CQ_SapLogin
++:	public					CPacket
++{
++	enum					{ s_nCode = 17802 };
++
++	char					m_strHwid[ 17 ];
++	char					m_strReserved1[ 21 ];
++	char					m_strReserved2[ 20 ];
++	char					m_strMachine[ 64 ];
++};
++
++} /* Login */				} /* Packet */
+--- a/GameServer/Player/State/Login/Init.h
++++ b/GameServer/Player/State/Login/Init.h
+@@ -21,6 +21,7 @@
+ private:
+ 	CBOOL					onGamehiLogin( Memento * i_pMemento, PACKET * i_pPacket );
+ 	CBOOL					onNetmarbleLogin( Memento * i_pMemento, PACKET * i_pPacket );
++	CBOOL					onSapLogin( Memento * i_pMemento, PACKET * i_pPacket );
+ 
+ 	void					onDevLogin( Memento * i_pMemento, PACKET * i_pPacket );
+ 
+--- a/GameServer/Player/State/Login/Init.cpp
++++ b/GameServer/Player/State/Login/Init.cpp
+@@ -10,6 +10,7 @@
+ #include "../../../ICaster.h"
+ #include "../../../../Share/Packet/Builder.h"
+ #include "../../../../Share/Packet/Login.h"
++#include "./SapLogin.h"
+ #include "../../../../Dispatcher/IQuery.h"
+ #include "../../../../Dispatcher/IConsole.h"
+ #include "../../../../Dispatcher/ITime.h"
+@@ -42,6 +43,10 @@
+ 		return this->onGamehiLogin( i_pMemento, i_pPacket );
+ 		break;
+ 
++
++	case L::CQ_SapLogin::s_nCode :
++		return this->onSapLogin( i_pMemento, i_pPacket );
++		break;
+ 	case L::CQ_LoginNetmarble::s_nCode :
+ 		return this->onNetmarbleLogin( i_pMemento, i_pPacket );
+ 		break;
+@@ -50,6 +55,80 @@
+ 		i_pMemento->SetState( CLOSING() );
+ 		return FALSE;
+ 	}
++
++	return TRUE;
++}
++
++CBOOL
++Init::onSapLogin( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				L = ::Packet::Login;
++	typedef					Query::Session
++							SESSION;
++
++	Assert( i_pPacket->GetCommand() == L::CQ_SapLogin::s_nCode );
++
++	L::CQ_SapLogin * pReq	= static_cast< L::CQ_SapLogin * >( i_pPacket );
++
++	CHAR strHwid[ 18 ];
++	int i;
++	for( i = 0; i < 17; i++ )
++	{
++		char c				= pReq->m_strHwid[ i ];
++		if( c == 0 )
++		{
++			break;
++		}
++		if( c < 0x20 || c > 0x7E )
++		{
++			i				= 0;
++			break;
++		}
++		strHwid[ i ]		= c;
++	}
++	strHwid[ i ]			= 0;
++
++	STRING strLog;
++	strLog.Printf( "SAP\tlogin hwid=%s\r\n", strHwid );
++	::Dispatcher::ICONSOLE()->Write( strLog );
++
++	i_pMemento->SetClientIP( Memento::IPADDR( "0.0.0.0" ) );
++
++	INT nResult				= -99;
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( SESSION::E_CODE::REQ_SAP_LOGIN );
++
++		pQuery->GetLog().Printf( "%s\r\n", strHwid );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_SAP_LOGIN" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_hwid" ), STRING( strHwid ), TRUE, 17 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_login_flag" ), 1, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_ipt_ip_addr" ), STRING( i_pMemento->GetIP().GetCSTR() ), TRUE, 15 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_ServerID" ), ISERVER()->GetID(), TRUE, 4 );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_no" ), STRING( "" ), FALSE, 12 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_nick" ), STRING( "" ), FALSE, 40 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_a_model_id" ), nResult, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_a_headskin_id" ), nResult, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_a_bodyskin_id" ), nResult, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_b_model_id" ), nResult, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_b_headskin_id" ), nResult, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_b_bodyskin_id" ), nResult, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_conn_no" ), STRING( "" ), FALSE, 16 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nResult, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		IPlayer::ISESSION()->Close( i_pMemento->GetPlayer() );
++	}
++
++	i_pMemento->SetAge( 20 );
++	i_pMemento->SetRealName( TRUE );
++	i_pMemento->SetState( LOGINING() );
+ 
+ 	return TRUE;
+ }
+--- a/GameServer/Player/State/Login/Logining.cpp
++++ b/GameServer/Player/State/Login/Logining.cpp
+@@ -48,6 +48,7 @@
+ 	typedef					Query::Session
+ 							SESSEION;
+ 	Assert( i_pQuery->GetCode() == SESSEION::E_CODE::REQ_LOGIN ||
++			i_pQuery->GetCode() == SESSEION::E_CODE::REQ_SAP_LOGIN ||
+ 			i_pQuery->GetCode() == SESSEION::E_CODE::REQ_LOGIN_NETMARBLE );
+ 
+ 	if( IPlayer::IBUILDER()->IsLock() == TRUE )
+@@ -73,6 +74,15 @@
+ 	{
+ 		strUser				= IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@i_user_no" ) );
+ 		nResult				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_sp_rtn" ) ); 
++
++		if( i_pQuery->GetCode() == SESSEION::E_CODE::REQ_SAP_LOGIN )
++		{
++			STRING strSapUser = IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@o_user_no" ) );
++			if( strlen( strSapUser.GetCSTR() ) > 0 )
++			{
++				i_pMemento->SetUserNo( String< ::LogicObject::Player::Type::s_nUserNo >( strSapUser.GetCSTR() ) );
++			}
++		}
+ 	}
+ 	catch(_com_error &e)
+ 	{
