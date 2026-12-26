@@ -1,0 +1,96 @@
+name: smoketest1
+
+# Can the runner actually start the server and the client? The runner has no
+# graphics card, so the client is expected to fail; the point is to see exactly
+# where. Every step reports its own result and the job carries on.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/smoketest1.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      CLIENT_TAG: bighead-vampire-shop-v1
+      CLIENT_ZIP: bighead-vampire-shop-client.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: What the runner has
+        shell: pwsh
+        run: |
+          $gpu = Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion
+          $gpu | Format-Table -AutoSize | Out-String | Write-Host
+          foreach ($g in $gpu) { Write-Host ("GPU: " + $g.Name + " driver=" + $g.DriverVersion) }
+          Write-Host ("OS: " + (Get-CimInstance Win32_OperatingSystem).Caption)
+          Write-Host ("Free space C: " + [math]::Round((Get-PSDrive C).Free / 1GB, 1) + " GB")
+          ($gpu | ForEach-Object { "GPU: " + $_.Name + " (" + $_.DriverVersion + ")" }) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Fetch the client and the server
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          & gh release download $env:CLIENT_TAG --repo $env:GITHUB_REPOSITORY --pattern $env:CLIENT_ZIP --clobber
+          & gh release download server-bighead-vampire-v1 --repo $env:GITHUB_REPOSITORY --pattern 'bighead-server.zip' --clobber
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          & $sevenZip x $env:CLIENT_ZIP '-oclient' '-y' '-bso0' '-bsp0'
+          & $sevenZip x 'bighead-server.zip' '-oserver' '-y' '-bso0' '-bsp0'
+          Copy-Item 'shop-src\Shop.ini' 'server\Shop.ini' -Force
+          Write-Host '--- client'
+          Get-ChildItem 'client' | Select-Object -First 20 | ForEach-Object { Write-Host ('  ' + $_.Name) }
+          Write-Host '--- server'
+          Get-ChildItem 'server' | ForEach-Object { Write-Host ('  ' + $_.Name + ' ' + $_.Length) }
+
+      - name: Start the server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $exe = Get-ChildItem 'server' -Filter '*.exe' | Select-Object -First 1
+          Write-Host ('server exe: ' + $exe.FullName)
+          $log = Join-Path $exe.DirectoryName 'stdout.txt'
+          $err = Join-Path $exe.DirectoryName 'stderr.txt'
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -RedirectStandardOutput $log -RedirectStandardError $err -PassThru
+          Write-Host ('pid=' + $p.Id)
+          Start-Sleep -Seconds 30
+          $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          if ($alive) { Write-Host 'SERVER: still running after 30s'; "SERVER: running (pid $($p.Id))" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          else { Write-Host ('SERVER: exited, code=' + $p.ExitCode); "SERVER: exited code $($p.ExitCode)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          foreach ($f in @($log, $err)) { if (Test-Path $f) { Write-Host ('--- ' + $f); Get-Content $f -Tail 60 | ForEach-Object { Write-Host $_ } } }
+          Get-ChildItem $exe.DirectoryName -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('--- ' + $_.Name); Get-Content $_.FullName -Tail 40 | ForEach-Object { Write-Host $_ } }
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+
+      - name: Start the client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $exe = Get-ChildItem 'client' -Filter '*.exe' | Select-Object -First 1
+          Write-Host ('client exe: ' + $exe.FullName)
+          foreach ($argList in @(@(), @('-windowed'))) {
+            $tag = if ($argList.Count -eq 0) { 'plain' } else { ($argList -join ' ') }
+            Write-Host ('=== run ' + $tag)
+            $log = Join-Path (Get-Location) ('client-' + ($tag -replace '[^a-zA-Z]','') + '-out.txt')
+            $err = Join-Path (Get-Location) ('client-' + ($tag -replace '[^a-zA-Z]','') + '-err.txt')
+            try {
+              $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -ArgumentList $argList -RedirectStandardOutput $log -RedirectStandardError $err -PassThru
+              Write-Host ('pid=' + $p.Id)
+              Start-Sleep -Seconds 30
+              $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+              if ($alive) { Write-Host 'CLIENT: still running after 30s'; "CLIENT ($tag): running" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; Stop-Process -Id $p.Id -Force }
+              else { Write-Host ('CLIENT: exited, code=' + $p.ExitCode); "CLIENT ($tag): exited code $($p.ExitCode)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+            } catch {
+              Write-Host ('CLIENT: could not start: ' + $_.Exception.Message)
+              "CLIENT ($tag): could not start: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            }
+            foreach ($f in @($log, $err)) { if (Test-Path $f) { Write-Host ('--- ' + $f); Get-Content $f -Tail 40 | ForEach-Object { Write-Host $_ } } }
+            Get-ChildItem $exe.DirectoryName -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('--- ' + $_.Name); Get-Content $_.FullName -Tail 30 | ForEach-Object { Write-Host $_ } }
+          }
