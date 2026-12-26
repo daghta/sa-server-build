@@ -1,0 +1,36 @@
+name: servershop4
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/servershop4.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build the server with the shop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          & pwsh -NoProfile -File .\server-run-shop4.ps1
+          exit $LASTEXITCODE
+      - name: Keep the exe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-shop4
+          path: dist/*
+          if-no-files-found: ignore
+# trigger 2026-12-26 16:38 (server shop, merged v3: ICOnsole include)
