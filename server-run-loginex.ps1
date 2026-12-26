@@ -20,7 +20,15 @@ try {
   Push-Location 'srv'
   & git init -q . 2>&1 | Out-Null
   foreach ($p in @('bighead4.patch', 'vampire-server.patch', 'record-server.patch')) {
-    & git apply -p1 --verbose ('..\' + $p) 2>&1 | ForEach-Object { Say $_ }
+    & git apply -p1 --verbose --ignore-whitespace ('..\' + $p) 2>&1 | ForEach-Object { Say $_ }
+    if ($LASTEXITCODE -ne 0) {
+      Say ('retry with less context: ' + $p)
+      & git apply -p1 --verbose --ignore-whitespace -C1 ('..\' + $p) 2>&1 | ForEach-Object { Say $_ }
+    }
+    if ($LASTEXITCODE -ne 0) {
+      Say ('retry with a 3 way merge: ' + $p)
+      & git apply -p1 --3way --ignore-whitespace ('..\' + $p) 2>&1 | ForEach-Object { Say $_ }
+    }
     if ($LASTEXITCODE -ne 0) { throw ($p + ' does not apply') }
     Say ('OK: ' + $p)
   }
