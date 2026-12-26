@@ -1,0 +1,72 @@
+name: heap4
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ab:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Fetch the server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          for ($i = 1; $i -le 4; $i++) {
+            try {
+              $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/full-v6") -Headers $h
+              $a = $rel.assets | Where-Object { $_.name -eq 'full-v6.zip' } | Select-Object -First 1
+              Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'pkg.zip'
+              if ((Get-Item 'pkg.zip').Length -eq $a.size) { break }
+            } catch { Note ('try ' + $i + ': ' + $_.Exception.Message); Start-Sleep -Seconds (5 * $i) }
+          }
+          & 'C:\Program Files\7-Zip\7z.exe' x 'pkg.zip' '-oapp' -y '-bso0' '-bsp0'
+          Note ('server exe ' + (Get-Item 'app\Server\GameServer.exe').Length)
+          Note ('config in the package: ' + (Test-Path 'app\Server\Config.ini'))
+
+      - name: Clear the debug flags
+        shell: pwsh
+        run: |
+          $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\GameServer.exe'
+          Remove-ItemProperty -Path $ifeo -Name GlobalFlag -ErrorAction SilentlyContinue
+          Remove-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SilentProcessExit\GameServer.exe' -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host 'flags cleared'
+
+      - name: With Config.ini, three runs
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $wd = Join-Path $PWD 'app\Server'
+          $exe = Join-Path $wd 'GameServer.exe'
+          for ($i = 1; $i -le 3; $i++) {
+            $p = Start-Process -FilePath $exe -WorkingDirectory $wd -PassThru -RedirectStandardOutput "w$i.out.txt" -RedirectStandardError "w$i.err.txt"
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($sw.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Seconds 2; $p.Refresh(); if ($p.HasExited) { break } }
+            $sw.Stop()
+            if ($p.HasExited) { Note ('with config run ' + $i + ': EXITED after ' + [math]::Round($sw.Elapsed.TotalSeconds,1) + 's 0x' + ('{0:X8}' -f $p.ExitCode)) }
+            else { Note ('with config run ' + $i + ': alive at 60s'); Stop-Process -Id $p.Id -Force }
+            if (Test-Path "w$i.out.txt") { Get-Content "w$i.out.txt" -Tail 6 | ForEach-Object { Note ('  out: ' + [string]$_) } }
+            Start-Sleep -Seconds 3
+          }
+
+      - name: Without Config.ini, three runs
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $wd = Join-Path $PWD 'app\Server'
+          Move-Item (Join-Path $wd 'Config.ini') (Join-Path $wd 'Config.ini.off') -Force
+          $exe = Join-Path $wd 'GameServer.exe'
+          for ($i = 1; $i -le 3; $i++) {
+            $p = Start-Process -FilePath $exe -WorkingDirectory $wd -PassThru -RedirectStandardOutput "n$i.out.txt" -RedirectStandardError "n$i.err.txt"
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($sw.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Seconds 2; $p.Refresh(); if ($p.HasExited) { break } }
+            $sw.Stop()
+            if ($p.HasExited) { Note ('no config run ' + $i + ': EXITED after ' + [math]::Round($sw.Elapsed.TotalSeconds,1) + 's 0x' + ('{0:X8}' -f $p.ExitCode)) }
+            else { Note ('no config run ' + $i + ': alive at 60s'); Stop-Process -Id $p.Id -Force }
+            if (Test-Path "n$i.out.txt") { Get-Content "n$i.out.txt" -Tail 6 | ForEach-Object { Note ('  out: ' + [string]$_) } }
+            Start-Sleep -Seconds 3
+          }
