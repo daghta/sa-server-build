@@ -1,0 +1,533 @@
+diff --git a/GameServer/GameServer.vcxproj b/GameServer/GameServer.vcxproj
+index ca6b4ee..7711793 100644
+--- a/GameServer/GameServer.vcxproj
++++ b/GameServer/GameServer.vcxproj
+@@ -173,6 +173,7 @@
+     <ClInclude Include="IRoom.h" />
+     <ClInclude Include="IServer.h" />
+     <ClInclude Include="Vampire\Provider.h" />
++    <ClInclude Include="Record\Provider.h" />
+     <ClInclude Include="ITable.h" />
+     <ClInclude Include="Log\Facade.h" />
+     <ClInclude Include="Log\Factory.h" />
+@@ -409,6 +410,11 @@
+       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+     </ClCompile>
++    <ClCompile Include="Record\Provider.cpp">
++      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
++      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
++      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
++    </ClCompile>
+     <ClCompile Include="Room\Result\Provider.cpp">
+       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+diff --git a/GameServer/Player/Provider.cpp b/GameServer/Player/Provider.cpp
+index 29687d3..67d2b4b 100644
+--- a/GameServer/Player/Provider.cpp
++++ b/GameServer/Player/Provider.cpp
+@@ -28,6 +28,7 @@
+ #include "../../Share/Packet/Service/Player.h"
+ 
+ #include "../Query.h"
++#include "../Record/Provider.h"
+ #include "../../Dispatcher/IQuery.h"
+ #include "../../Dispatcher/IConsole.h"
+ #include "../../Dispatcher/ITime.h"
+@@ -263,6 +264,18 @@ Provider::RecordResult( E_TEAM::ENUM i_eWinner )
+ 		return;
+ 	}
+ 
++	// record: what this player earned in the round goes to the database here,
++	// on the same path the round result already takes.  The medal and the title
++	// are recomputed inside the stored procedure, not here.
++	{
++		IPlayer * pSelf		= m_pMemento->GetPlayer();
++		if( pSelf != NULL )
++		{
++			::GameServer::Record::Provider::Instance().FlushPlayer(
++					m_pMemento->GetRoom(), (CINT)pSelf->GetIndex() );
++		}
++	}
++
+ 	INT nWin				= 0;
+ 	INT nLose				= 0;
+ 	INT nDraw				= 0;
+diff --git a/GameServer/Player/State/Play/CommonProcess/OnInit.cpp b/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
+index 4f43a32..cb86527 100644
+--- a/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
++++ b/GameServer/Player/State/Play/CommonProcess/OnInit.cpp
+@@ -7,6 +7,7 @@
+ #include "../../../../IRoom.h"
+ #include "../../../../Player/IResult.h"
+ #include "../../../../Vampire/Provider.h"
++#include "../../../../Record/Provider.h"
+ 
+ namespace GameServer {		namespace Player {			namespace State {
+ namespace Play {			namespace CommonProcess {
+@@ -27,6 +28,10 @@ OnInit::Execute( Memento * i_pMemento )
+ 
+ 	// vampire: a new round clears the roles and restarts the host countdown
+ 	::GameServer::Vampire::Provider::Instance().ResetRoom( i_pMemento->GetRoom() );
++
++	// record: a new round starts the counters at zero.  Nothing is written to
++	// the database for a player who has not moved.
++	::GameServer::Record::Provider::Instance().ResetRoom( i_pMemento->GetRoom() );
+ }
+ 
+ 
+diff --git a/GameServer/Player/State/Play/CommonProcess/OnKill.cpp b/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
+index eb85ad3..9b8354b 100644
+--- a/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
++++ b/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
+@@ -6,6 +6,7 @@
+ #include "../../../../IRoom.h"
+ #include "../../../../ICaster.h"
+ #include "../../../../Vampire/Provider.h"
++#include "../../../../Record/Provider.h"
+ #include "../../../../Room/IResult.h"
+ #include "../../../../Room/IProcess.h"
+ #include "../../../../Player/IResult.h"
+@@ -67,6 +68,23 @@ OnKill::Execute( Memento * i_pMemento, PACKET * i_pPacket )
+ 					pKill->m_bHeadShot, (CINT)pKill->m_nModelID );
+ 		}
+ 	}
++
++	// record: the counters.  This runs last, so a kill that bighead refused
++	// (it returns before the switch) never reaches here and is never counted.
++	// The weapon id is NN_Kill::m_nModelID, which the client fills from
++	// nWeaponID - it is a weapon id, not a character model.
++	{
++		typedef				::Packet::Service::Game::NN_Kill
++							NN_KILL;
++		NN_KILL * pKill		= static_cast< NN_KILL * >( i_pPacket );
++		IRoom * pRoom		= i_pMemento->GetRoom();
++		if( i_pMemento->GetPlayer() == pRoom->GetSuperPeer() )
++		{
++			::GameServer::Record::Provider::Instance().OnKill(
++					pRoom, pKill->m_nKiller, pKill->m_nVictim,
++					pKill->m_bHeadShot, (CINT)pKill->m_nModelID );
++		}
++	}
+ }
+ 
+ inline void
+diff --git a/GameServer/Record/Provider.cpp b/GameServer/Record/Provider.cpp
+new file mode 100644
+index 0000000..6588641
+--- /dev/null
++++ b/GameServer/Record/Provider.cpp
+@@ -0,0 +1,310 @@
++#include "StdAfx.h"
++
++#include "./Provider.h"
++
++#include "../IRoom.h"
++#include "../IPlayer.h"
++#include "../IServer.h"
++#include "../Query.h"
++#include "../Player/Memento.h"
++
++#include "../../Dispatcher/IConsole.h"
++#include "../../Dispatcher/IQuery.h"
++
++namespace GameServer {		namespace Record {
++
++Provider &
++Provider::Instance()
++{
++	static Provider s_Instance;
++	return s_Instance;
++}
++
++Provider::Provider()
++{
++	m_bInited					= FALSE;
++
++	m_stConfig.bEnable			= TRUE;
++	m_stConfig.bFlushOnRoundEnd	= TRUE;
++
++	strcpy( m_stConfig.strRoomKey, "" );
++	strcpy( m_stConfig.strSpName, "SP_GS_GM_ACH_PROGRESS_U" );
++
++	memset( m_aEntry, 0, sizeof( m_aEntry ) );
++}
++
++CINT
++Provider::ReadInt( const char * i_strKey, CINT i_nDefault )
++{
++	// Table.ini, [RECORD] section.  Same reader the rest of the server uses.
++	CSTRING & strValue		= ::Dispatcher::ICONSOLE()->ReadTable( STRING( "RECORD" ), STRING( i_strKey ) );
++	const char * pValue		= strValue.GetCSTR();
++	if( pValue == NULL || pValue[ 0 ] == 0 )
++	{
++		return i_nDefault;
++	}
++	return atoi( pValue );
++}
++
++void
++Provider::ReadStr( const char * i_strKey, const char * i_strDefault, char * o_strOut, CINT i_nOutSize )
++{
++	CSTRING & strValue		= ::Dispatcher::ICONSOLE()->ReadTable( STRING( "RECORD" ), STRING( i_strKey ) );
++	const char * pValue		= strValue.GetCSTR();
++	if( pValue == NULL || pValue[ 0 ] == 0 )
++	{
++		pValue				= i_strDefault;
++	}
++	if( pValue == NULL || o_strOut == NULL || i_nOutSize <= 0 )
++	{
++		return;
++	}
++	strncpy( o_strOut, pValue, i_nOutSize - 1 );
++	o_strOut[ i_nOutSize - 1 ]	= 0;
++}
++
++void
++Provider::Init()
++{
++	if( m_bInited != FALSE )
++	{
++		return;
++	}
++	m_bInited					= TRUE;
++
++	m_stConfig.bEnable			= ( ReadInt( "ENABLE",				m_stConfig.bEnable ? 1 : 0 ) != 0 ) ? TRUE : FALSE;
++	m_stConfig.bFlushOnRoundEnd	= ( ReadInt( "FLUSH_ON_ROUND_END",	m_stConfig.bFlushOnRoundEnd ? 1 : 0 ) != 0 ) ? TRUE : FALSE;
++
++	char strKey[ MAX_KEY ];
++	strcpy( strKey, m_stConfig.strRoomKey );
++	ReadStr( "ROOM_KEY", strKey, m_stConfig.strRoomKey, MAX_KEY );
++
++	char strSp[ MAX_SP ];
++	strcpy( strSp, m_stConfig.strSpName );
++	ReadStr( "SP_NAME", strSp, m_stConfig.strSpName, MAX_SP );
++}
++
++CINT
++Provider::RoomSlot( IRoom * i_pRoom ) const
++{
++	if( i_pRoom == NULL )
++	{
++		return -1;
++	}
++	const CINT nSlot		= i_pRoom->GetIndex();
++	if( nSlot < 0 || nSlot >= MAX_ROOM )
++	{
++		return -1;
++	}
++	return nSlot;
++}
++
++CBOOL
++Provider::IsActive( IRoom * i_pRoom ) const
++{
++	if( m_stConfig.bEnable == FALSE || i_pRoom == NULL )
++	{
++		return FALSE;
++	}
++
++	// bighead and vampire are modes, so they gate on the room name.  The record
++	// is not a mode: a kill in any room is a kill.  ROOM_KEY is empty by
++	// default, which means every room counts; set it in Table.ini to limit the
++	// record to rooms whose name carries that keyword.
++	if( m_stConfig.strRoomKey[ 0 ] == 0 )
++	{
++		return TRUE;
++	}
++
++	IRoom::CNAME & strName	= i_pRoom->GetName();
++	const char * pName		= strName.GetCSTR();
++	if( pName == NULL || pName[ 0 ] == 0 )
++	{
++		return FALSE;
++	}
++
++	const char * pFound		= strstr( pName, m_stConfig.strRoomKey );
++	if( pFound == NULL )
++	{
++		return FALSE;
++	}
++
++	return TRUE;
++}
++
++Provider::ENTRY *
++Provider::Find( IRoom * i_pRoom, CINT i_nPlayer, CBOOL i_bCreate )
++{
++	const CINT nRoom		= RoomSlot( i_pRoom );
++	if( nRoom < 0 || i_nPlayer < 0 || i_nPlayer >= MAX_PLAYER )
++	{
++		return NULL;
++	}
++
++	ENTRY * pEntry			= & m_aEntry[ nRoom ][ i_nPlayer ];
++	if( pEntry->bUsed == FALSE && i_bCreate != FALSE )
++	{
++		pEntry->bUsed		= TRUE;
++		memset( pEntry->ausKill, 0, sizeof( pEntry->ausKill ) );
++	}
++	return pEntry;
++}
++
++void
++Provider::ResetRoom( IRoom * i_pRoom )
++{
++	const CINT nRoom		= RoomSlot( i_pRoom );
++	if( nRoom < 0 )
++	{
++		return;
++	}
++	memset( & m_aEntry[ nRoom ][ 0 ], 0, sizeof( m_aEntry[ nRoom ] ) );
++}
++
++void
++Provider::ReleasePlayer( IRoom * i_pRoom, CINT i_nPlayer )
++{
++	ENTRY * pEntry			= Find( i_pRoom, i_nPlayer, FALSE );
++	if( pEntry != NULL )
++	{
++		memset( pEntry, 0, sizeof( ENTRY ) );
++	}
++}
++
++void
++Provider::OnKill( IRoom * i_pRoom, CINT i_nKiller, CINT i_nVictim, CBOOL i_bHeadShot, CINT i_nWeapon )
++{
++	(void)i_nVictim;
++	(void)i_bHeadShot;
++
++	if( IsActive( i_pRoom ) == FALSE )
++	{
++		return;
++	}
++
++	if( i_nWeapon < 0 || i_nWeapon >= MAX_WEAPON )
++	{
++		STRING strLog;
++		strLog.Printf( "Record : kill not counted, weapon id %d is out of range\n", (int)i_nWeapon );
++		::Dispatcher::ICONSOLE()->Output( strLog );
++		return;
++	}
++
++	ENTRY * pEntry			= Find( i_pRoom, i_nKiller, TRUE );
++	if( pEntry == NULL )
++	{
++		return;
++	}
++
++	// the weapon id is what the SP maps to an ach_item; nothing is decided here
++	if( pEntry->ausKill[ i_nWeapon ] < 0xFFFF )
++	{
++		pEntry->ausKill[ i_nWeapon ] ++;
++	}
++}
++
++void
++Provider::FlushPlayer( IRoom * i_pRoom, CINT i_nPlayer )
++{
++	if( IsActive( i_pRoom ) == FALSE )
++	{
++		return;
++	}
++
++	ENTRY * pEntry			= Find( i_pRoom, i_nPlayer, FALSE );
++	if( pEntry == NULL )
++	{
++		return;
++	}
++
++	for( CINT i = 0; i < MAX_WEAPON; i++ )
++	{
++		if( pEntry->ausKill[ i ] == 0 )
++		{
++			continue;
++		}
++		const CINT nDelta	= (CINT)pEntry->ausKill[ i ];
++		pEntry->ausKill[ i ]= 0;
++		Send( i_pRoom, i_nPlayer, i, nDelta );
++	}
++}
++
++void
++Provider::FlushRoom( IRoom * i_pRoom )
++{
++	const CINT nRoom		= RoomSlot( i_pRoom );
++	if( nRoom < 0 )
++	{
++		return;
++	}
++	for( CINT i = 0; i < MAX_PLAYER; i++ )
++	{
++		if( m_aEntry[ nRoom ][ i ].bUsed == FALSE )
++		{
++			continue;
++		}
++		FlushPlayer( i_pRoom, i );
++	}
++}
++
++void
++Provider::Send( IRoom * i_pRoom, CINT i_nPlayer, CINT i_nWeapon, CINT i_nDelta )
++{
++	typedef					::Dispatcher::IQuery
++							IQUERY;
++	typedef					Query::Result
++							RESULT;
++
++	IPlayer * pPlayer		= i_pRoom->FindPlayer( i_nPlayer );
++	if( pPlayer == NULL )
++	{
++		return;
++	}
++	MEMENTO * pMemento		= pPlayer->GetMemento();
++	if( pMemento == NULL )
++	{
++		return;
++	}
++
++	try
++	{
++		INT nInt			= -99;
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_RECORD );
++
++		pQuery->GetLog().Printf( "%s\t%s\tR(%d)\tW(%d)\t%d\r\n",
++					pMemento->GetUserNo().GetCSTR(),
++					ISERVER()->GetID().GetCSTR(),
++					i_pRoom->GetIndex(),
++					(int)i_nWeapon,
++					(int)i_nDelta );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( m_stConfig.strSpName ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( pMemento->GetUserNo().GetCSTR() ), TRUE, 12 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_weapon_id" ), i_nWeapon, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_delta" ), i_nDelta, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_player_count" ), i_pRoom->GetPlayerCount(), TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_server_id" ), ISERVER()->GetID(), TRUE, 4 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_room_no" ), i_pRoom->GetIndex(), TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery );
++	}
++	catch(_com_error &e)
++	{
++		::_bstr_t clsSource( e.Source() );
++		::_bstr_t clsDetail( e.Description() );
++
++		STRING strSource;
++		STRING strDetail;
++		strSource.Printf( "Dev\t[REQ_ERR] Source: %s\r\n", static_cast<CHAR *>( clsSource ) );
++		strDetail.Printf( "Dev\t[REQ_ERR] Detail: %s\r\n", static_cast<CHAR *>( clsDetail ) );
++
++		::Dispatcher::ICONSOLE()->Write( strSource );
++		::Dispatcher::ICONSOLE()->Write( strDetail );
++	}
++	catch( ... )
++	{
++	}
++}
++
++} /* Record */				} /* GameServer */
+diff --git a/GameServer/Record/Provider.h b/GameServer/Record/Provider.h
+new file mode 100644
+index 0000000..e577978
+--- /dev/null
++++ b/GameServer/Record/Provider.h
+@@ -0,0 +1,97 @@
++#pragma once
++
++#include "../../System.h"
++
++namespace GameServer {
++class IRoom;
++
++namespace Record {
++
++// ---------------------------------------------------------------------------
++// record (공적) - the counters, the medal and the rank title.
++//
++// The server counts what it can actually see and forwards the deltas to the
++// database.  Every threshold, medal tier, rank title and colour lives in SQL
++// Server (ach_level / ach_item / medal_tier / rank_title / ach_setting), so the
++// owner changes a number with an UPDATE and no rebuild.  This file holds no
++// game number: the only values here are array sizes and the names of the
++// Table.ini keys.
++//
++// What the server can see, from the source and not from a guess:
++//   * a kill, and the weapon id the client puts in NN_Kill::m_nModelID.
++//     The field name is misleading: the client fills it from nWeaponID
++//     (clientshellshared/Network.cpp: CS_Kill( ... , nWeaponID ) then
++//     m_Packets.CS_Kill.m_nModelID = nWeaponID), so it is a weapon id, not a
++//     character model.
++//   * the room's player count, which the SP needs for the minimum-player rule.
++// What it cannot see: participation, orders, quests and the mode events.  Those
++// counters are written by whoever owns that event; this module never invents
++// them and never opens a row for a player who has not moved.
++//
++// The medal and the title are NOT computed here.  The stored procedure
++// recomputes them from the views on every change, so one rule lives in one
++// place.  This module sends: user number, weapon id, delta, player count,
++// server id, room number.
++//
++// Note on the types: the members are plain INT / unsigned short / BOOL, not the
++// CINT / CULONG / CBOOL aliases, because those aliases are const and cannot be
++// assigned.  The aliases stay on parameters and return values, like the rest of
++// the server.
++// ---------------------------------------------------------------------------
++
++class Provider
++{
++public:
++	enum {	MAX_ROOM	= 16,
++			MAX_PLAYER	= 32,
++			MAX_WEAPON	= 256,
++			MAX_KEY		= 32,
++			MAX_SP		= 64 };
++
++public:
++	static Provider &		Instance();
++
++	void					Init();
++
++	void					ResetRoom( IRoom * i_pRoom );
++	void					ReleasePlayer( IRoom * i_pRoom, CINT i_nPlayer );
++
++	// called once, after bighead and vampire accepted the kill, so a kill they
++	// dropped is never counted
++	void					OnKill( IRoom * i_pRoom, CINT i_nKiller, CINT i_nVictim, CBOOL i_bHeadShot, CINT i_nWeapon );
++
++	// writes this player's counters to the database and clears them
++	void					FlushPlayer( IRoom * i_pRoom, CINT i_nPlayer );
++	void					FlushRoom( IRoom * i_pRoom );
++
++	CBOOL					IsActive( IRoom * i_pRoom ) const;
++
++private:
++							Provider();
++
++	struct ENTRY
++	{
++		unsigned short		ausKill[ MAX_WEAPON ];
++		BOOL				bUsed;
++	};
++
++	struct CONFIG
++	{
++		BOOL				bEnable;
++		BOOL				bFlushOnRoundEnd;
++		char				strRoomKey[ MAX_KEY ];
++		char				strSpName[ MAX_SP ];
++	};
++
++	ENTRY *					Find( IRoom * i_pRoom, CINT i_nPlayer, CBOOL i_bCreate );
++	CINT					RoomSlot( IRoom * i_pRoom ) const;
++	CINT					ReadInt( const char * i_strKey, CINT i_nDefault );
++	void					ReadStr( const char * i_strKey, const char * i_strDefault, char * o_strOut, CINT i_nOutSize );
++	void					Send( IRoom * i_pRoom, CINT i_nPlayer, CINT i_nWeapon, CINT i_nDelta );
++
++	BOOL					m_bInited;
++	CONFIG					m_stConfig;
++	ENTRY					m_aEntry[ MAX_ROOM ][ MAX_PLAYER ];
++};
++
++} /* Record */			} /* GameServer */
