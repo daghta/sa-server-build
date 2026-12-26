@@ -1185,12 +1185,11 @@ void CScreenInventory::OnFocus(LTBOOL bFocus)
 		g_pInterfaceMgr->CloseMessageBox(LTTRUE);
 		//
 		// The debug block that used to live here added every weapon in
-		// WEAPONS.TXT to the inventory and eight character tabs, for free.
-		// Both lists come from the server now: SN_Shop fills the shop and
-		// SN_AddItem fills the inventory, so nothing is added here.
+		// WEAPONS.TXT to the inventory, plus eight character tabs, for free.
+		// Both lists come from the server now:
+		// SN_Shop fills the shop, and SN_AddItem fills the inventory.
 		//
 		this->ShowSubWeapon(0);
-		}
 		if( m_IsShop )
 		{
 			this->ShowShopWeapon(LTTRUE);
