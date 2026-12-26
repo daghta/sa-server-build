@@ -261,6 +261,24 @@ try {
   } else {
     Say 'ATL include: atlcomcli.h was not found on this runner'
   }
+  $nm = Get-ChildItem 'srv' -Recurse -Filter 'NetmarbleLib.vcxproj' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($nm) {
+    Say ('NetmarbleLib project: ' + $nm.FullName)
+    $nmo = & msbuild $nm.FullName /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /t:Build /v:minimal /nologo 2>&1
+    $nmerr = @($nmo | Where-Object { [string]$_ -match 'error [A-Z]+[0-9]+|error LNK|error MSB|fatal error' })
+    Say ('--- NetmarbleLib errors: ' + $nmerr.Count)
+    foreach ($e in $nmerr) { Say ([string]$e) }
+    Say ('NetmarbleLib exit code: ' + $LASTEXITCODE)
+  } else {
+    Say 'WARN: no NetmarbleLib.vcxproj in the source'
+  }
+  $lib = Get-ChildItem 'srv' -Recurse -Filter 'CPSSOLib_MT.lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($lib) {
+    Say ('CPSSOLib_MT.lib: ' + $lib.FullName + ' ' + $lib.Length)
+    if (-not (Test-Path 'srv\NetmarbleLib\CPSSOLib_MT.lib')) { Copy-Item $lib.FullName 'srv\NetmarbleLib\CPSSOLib_MT.lib' -Force; Say 'copied the lib next to the project' }
+  } else {
+    Say 'CPSSOLib_MT.lib: not found after the NetmarbleLib build'
+  }
   $proj = 'srv\GameServer\GameServer.vcxproj'
   $out = & msbuild $proj /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /t:Build /v:minimal /nologo 2>&1
   $errLines = @($out | Where-Object { [string]$_ -match 'error [A-Z]+[0-9]+|error LNK|error MSB|fatal error' })
