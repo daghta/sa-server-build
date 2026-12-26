@@ -1,0 +1,30 @@
+name: fixnet1
+on:
+  push:
+    paths:
+      - '.github/workflows/fixnet1.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the right shop Network.cpp in place and start the build
+        run: |
+          ls -l shop-src/
+          cp shop-src/Network-shop-final.cpp shop-src/Network.cpp
+          echo "--- checks on shop-src/Network.cpp"
+          grep -c "shop list cleared" shop-src/Network.cpp || true
+          grep -c "SHOPROW" shop-src/Network.cpp || true
+          grep -c "RemoveAllShopWeapon()" shop-src/Network.cpp || true
+          grep -c "RemoveAllShopChar()" shop-src/Network.cpp || true
+          grep -c "RemoveAllShop()" shop-src/Network.cpp || true
+          wc -c shop-src/Network.cpp
+          cp build-v44.ps1 build-v45.ps1
+          git config user.email "build@local"
+          git config user.name "build"
+          git add shop-src/Network.cpp build-v45.ps1
+          git commit -m "shop-src: the shop Network.cpp with the row log and the two clear calls" || echo "nothing to commit"
+          git push || echo "push failed"
