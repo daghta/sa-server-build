@@ -1,0 +1,50 @@
+name: applyfix5
+
+# SC_EnterShop cleared the shop with RemoveAllShop(), which also empties the
+# player's inventory (it calls RemoveAllWeapon and RemoveAllChar), so the
+# default weapons the server hands out at login were thrown away the first time
+# the player opened the shop. This puts in the file that clears only the shop
+# catalogue.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/applyfix5.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the file in place and check it
+        run: |
+          set -e
+          test -f shop-src/Network-fix.cpp
+          cp -f shop-src/Network-fix.cpp shop-src/Network.cpp
+          rm -f shop-src/Network-fix.cpp
+          a=$(grep -c 'RemoveAllShop()' shop-src/Network.cpp || true)
+          b=$(grep -c 'RemoveAllShopWeapon()' shop-src/Network.cpp || true)
+          c=$(grep -c 'RemoveAllShopChar()' shop-src/Network.cpp || true)
+          echo "RemoveAllShop=$a shopWeapon=$b shopChar=$c"
+          test "$a" = "0"
+          test "$b" = "1"
+          test "$c" = "1"
+          grep -qF 'SHOPROW' shop-src/Network.cpp
+          grep -qF 'shop.log' shop-src/Network.cpp
+          grep -qF 'shop catalogue cleared' shop-src/Network.cpp
+          ls -l shop-src/Network.cpp
+          echo "OK: the shop no longer clears the inventory"
+
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "instinct-build"
+          git config user.email "instinct-build@users.noreply.github.com"
+          git add -A
+          git commit -m "Shop: opening the shop clears only the catalogue, not the player's inventory"
+          git push
