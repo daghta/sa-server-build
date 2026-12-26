@@ -1,0 +1,33 @@
+name: readsrc1
+on:
+  push:
+    paths:
+      - '.github/workflows/readsrc1.yml'
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the server login sources out of source-v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -x
+          gh release download source-v1 --repo "$GITHUB_REPOSITORY" --pattern 'server-src.zip' --clobber
+          ls -l server-src.zip
+          mkdir -p srvraw
+          unzip -o -q server-src.zip -d srvraw
+          find srvraw -iname '*login*' -printf '%p %s\n'
+          mkdir -p srvsrc
+          find srvraw -iname '*login*' -type f -exec cp {} srvsrc/ \;
+          find srvraw -iname '*packet*' -o -iname '*protocol*' | head -20
+          ls -l srvsrc
+      - name: Commit them
+        run: |
+          git config user.email "build@local"
+          git config user.name "build"
+          git add srvsrc || true
+          git commit -m "srvsrc: the server login sources for reading" || echo "nothing to commit"
+          git push || echo "push failed"
