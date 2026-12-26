@@ -1,0 +1,77 @@
+name: srv3
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ab:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Fetch the two servers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          function Get-Asset($tag, $name, $out) {
+            $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+            for ($i = 1; $i -le 4; $i++) {
+              try {
+                $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/" + $tag) -Headers $h
+                $a = $rel.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+                if (-not $a) { throw ('no ' + $name + ' on ' + $tag) }
+                Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $out
+                if ((Get-Item $out).Length -eq $a.size) { return }
+              } catch { Note ('try ' + $i + ' ' + $name + ': ' + $_.Exception.Message); Start-Sleep -Seconds (5 * $i) }
+            }
+            throw ('could not fetch ' + $name)
+          }
+          Get-Asset 'server-full-v1' 'server-full-v1.zip' 'old.zip'
+          Get-Asset 'full-v6' 'full-v6.zip' 'new.zip'
+          & 'C:\Program Files\7-Zip\7z.exe' x 'old.zip' '-oold' -y '-bso0' '-bsp0'
+          & 'C:\Program Files\7-Zip\7z.exe' x 'new.zip' '-onew' -y '-bso0' '-bsp0'
+          Note ('old exe ' + (Get-Item 'old\GameServer.exe').Length + ' sha ' + (Get-FileHash 'old\GameServer.exe' -Algorithm SHA256).Hash)
+          Note ('new exe ' + (Get-Item 'new\Server\GameServer.exe').Length + ' sha ' + (Get-FileHash 'new\Server\GameServer.exe' -Algorithm SHA256).Hash)
+
+      - name: Ten runs each
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          function Run-One($exe, $wd, $label, $n) {
+            $out = "o_$label$n.txt"; $err = "e_$label$n.txt"
+            $p = Start-Process -FilePath $exe -WorkingDirectory $wd -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            Start-Sleep -Seconds 15
+            $p.Refresh()
+            if ($p.HasExited) {
+              $c = $p.ExitCode
+              return ('EXITED 0x' + ('{0:X8}' -f $c))
+            }
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep -Seconds 2
+            return 'alive'
+          }
+          $oldExe = Join-Path $PWD 'old\GameServer.exe'
+          $newExe = Join-Path $PWD 'new\Server\GameServer.exe'
+          $oldWd = Join-Path $PWD 'old'
+          $newWd = Join-Path $PWD 'new\Server'
+          Note 'table: run | old | new'
+          for ($i = 1; $i -le 10; $i++) {
+            $a = Run-One $oldExe $oldWd 'old' $i
+            $b = Run-One $newExe $newWd 'new' $i
+            Note ($i.ToString() + ' | ' + $a + ' | ' + $b)
+          }
+
+      - name: Publish the table
+        if: always()
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $t = (Get-Content $env:GITHUB_STEP_SUMMARY -Raw)
+          Set-Content -Path 'srv-ab.txt' -Value $t -Encoding utf8
+          & gh release view runtime-proof --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create runtime-proof --repo $env:GITHUB_REPOSITORY --title 'runtime proof' --notes 'runtime attempts' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          & gh release upload runtime-proof 'srv-ab.txt' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ([string]$_) }
+          Note ('done ' + $LASTEXITCODE)
