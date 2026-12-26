@@ -1,0 +1,46 @@
+name: readsrc5
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/readsrc5.yml'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and grep the client source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/client-src-v2" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -like 'clientsrc*.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+          if (-not $a) { Note 'STOP: no client source asset'; exit 1 }
+          Note ('asset ' + $a.name + ' ' + $a.size)
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'cs.zip'
+          Expand-Archive -Path 'cs.zip' -DestinationPath src -Force
+          $sa = 'src\Game\ClientShellDLL\sa'
+          Note ('sa dir: ' + (Test-Path $sa))
+          foreach ($f in (Get-ChildItem $sa -Filter 'Screen*.cpp' | Select-Object -First 60)) { Note ('file: ' + $f.Name + ' ' + $f.Length) }
+          Note '--- CLTGUIEditCtrl users'
+          foreach ($f in (Get-ChildItem src -Recurse -Include *.cpp,*.h -File)) {
+            $t = Get-Content $f.FullName -Raw -ErrorAction SilentlyContinue
+            if ($t -and $t.Contains('CLTGUIEditCtrl')) {
+              Note ('USES ' + $f.FullName.Substring(4) + ' ' + $f.Length)
+              foreach ($m in [regex]::Matches($t, '.{0,90}CLTGUIEditCtrl.{0,120}')) { Note ('   ' + ($m.Value -replace '\s+', ' ')) }
+            }
+          }
+          Note '--- ScreenBase helpers'
+          $sb = Get-ChildItem src -Recurse -Filter 'ScreenBase.h' | Select-Object -First 1
+          if ($sb) { foreach ($l in (Get-Content $sb.FullName)) { if ($l -match 'Add|Ctrl|virtual') { Note ('sb: ' + $l.Trim()) } } }
+          Note '--- sha256 / crypto already in the client'
+          foreach ($f in (Get-ChildItem src -Recurse -Include *.cpp,*.h -File)) {
+            $t = Get-Content $f.FullName -Raw -ErrorAction SilentlyContinue
+            if ($t -and ($t -match 'BCryptDeriveKeyPBKDF2|BCryptHash|SHA256|sha256')) { Note ('crypto in ' + $f.FullName.Substring(4)) }
+          }
