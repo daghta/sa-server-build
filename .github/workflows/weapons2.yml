@@ -1,0 +1,29 @@
+name: weapons2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/weapons2.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Weapon 24 to 30, and where UMP45 sits
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v2/full-v2.zip') -OutFile 'c.zip' -MaximumRedirection 5
+          & 'C:\Program Files\7-Zip\7z.exe' e 'c.zip' 'Game\SA_SCRIPTS\WEAPONS.TXT' '-o.w' '-y' '-bso0' '-bsp0'
+          $lines = Get-Content '.w\WEAPONS.TXT'
+          $cur = ''
+          foreach ($l in $lines) {
+            if ($l -match '^\s*\[(.+)\]\s*$') { $cur = $Matches[1]; continue }
+            if ($l -match '^\s*Name\s*=\s*"([^"]*)"') {
+              $n = $Matches[1]
+              if ($cur -match '^Weapon(2[4-9]|30)$' -or $n -match 'UMP45|PILE|VAMPIRE|SILVER') { Note ($cur + ' = ' + $n) }
+            }
+          }
