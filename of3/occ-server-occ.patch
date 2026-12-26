@@ -1,0 +1,616 @@
+diff -urN srv_orig/GameServer/GameServer.cpp srv/GameServer/GameServer.cpp
+--- srv_orig/GameServer/GameServer.cpp	2024-04-08 00:29:58.000000000 +0300
++++ srv/GameServer/GameServer.cpp	2026-12-26 12:25:29.461557708 +0300
+@@ -130,6 +130,8 @@
+ 							IFORMULA;
+ 
+ 	loadFormula( E_MODE::RESPAWN, STRING( "DEATH_MATCH" ) );
++	// Occupation scores like a respawn room: kills, deaths, no bomb.
++	loadFormula( E_MODE::OCCUPATION, STRING( "DEATH_MATCH" ) );
+ 	loadFormula( E_MODE::BOMB, STRING( "BOMB" ) );
+ 
+ 	CINT nExp				= atoi( ::Dispatcher::ICONSOLE()->ReadTable( STRING( "PENALTY" ), STRING( "EXP" ) ) );
+@@ -186,6 +188,7 @@
+ 							E_MODE;
+ 
+ 	loadSpectator( E_MODE::RESPAWN, STRING( "DEATH_MATCH" ) );
++	loadSpectator( E_MODE::OCCUPATION, STRING( "DEATH_MATCH" ) );
+ 	loadSpectator( E_MODE::BOMB, STRING( "BOMB" ) );
+ }
+ 
+diff -urN srv_orig/GameServer/NoneResponser/OnRespawnPay.cpp srv/GameServer/NoneResponser/OnRespawnPay.cpp
+--- srv_orig/GameServer/NoneResponser/OnRespawnPay.cpp	1970-01-01 03:00:00.000000000 +0300
++++ srv/GameServer/NoneResponser/OnRespawnPay.cpp	2026-12-26 11:55:18.600353996 +0300
+@@ -0,0 +1,106 @@
++#include "StdAfx.h"
++
++#include "./OnRespawnPay.h"
++
++#include "../IPlayer.h"
++#include "../ICaster.h"
++#include "../Query.h"
++#include "../Player/Memento.h"
++
++#include "../../Share/Packet/Login.h"
++#include "../../Share/Packet/Builder.h"
++
++#include "../../Dispatcher/ITime.h"
++#include "../../Dispatcher/IConsole.h"
++
++namespace GameServer {		namespace NoneResponser {
++
++OnRespawnPay::OnRespawnPay()
++{
++}
++
++OnRespawnPay::~OnRespawnPay()
++{
++}
++
++void
++OnRespawnPay::OnResponse( IQUERY * i_pQuery )
++{
++	typedef					Query::Result
++							RESULT;
++	Assert( i_pQuery->GetCode() == RESULT::E_CODE::REQ_RESPAWN_PAY );
++
++	INT nResult				= -99;
++	typedef					String< ::LogicObject::Player::Type::s_nUserNo >
++							USERNO;
++	USERNO					strUserNo;
++
++	try
++	{
++		strUserNo			= USERNO( IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@i_user_no" ) ).GetCSTR() );
++		nResult				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_result" ) );
++	}
++	catch( _com_error &e )
++	{
++		::_bstr_t clsSource( e.Source() );
++		::_bstr_t clsDetail( e.Description() );
++
++		STRING strSource;
++		STRING strDetail;
++		strSource.Printf( "Dev\t[RESP_ERR] Source: %s\r\n", static_cast<CHAR *>( clsSource ) );
++		strDetail.Printf( "Dev\t[RESP_ERR] Detail: %s\r\n", static_cast<CHAR *>( clsDetail ) );
++
++		::Dispatcher::ICONSOLE()->Write( strSource );
++		::Dispatcher::ICONSOLE()->Write( strDetail );
++
++		nResult				= -99;
++	}
++	catch( ... )
++	{
++		nResult				= -99;
++	}
++
++	if( i_pQuery->GetResult() == IQUERY::E_RESULT::FAIL )
++	{
++		nResult				= -99;
++	}
++
++	IPlayer * pPlayer		= IPlayer::ICONTAINER()->FindUserNo( strUserNo );
++	if( pPlayer == NULL )
++	{
++		return;
++	}
++
++	typedef					::Packet::Login::SA_InstantRespawn
++							SA_RESPAWN;
++	SA_RESPAWN * pNoti		= ::Packet::Builder::Build<SA_RESPAWN>();
++
++	switch( nResult )
++	{
++	case 0 :
++		pNoti->m_byResult	= SA_RESPAWN::E_RESULT::SUCCESS;
++
++		/* Only a charge that really happened locks the rest of the round. */
++		if( pPlayer->GetMemento() != NULL )
++		{
++			pPlayer->GetMemento()->SetPaidRespawn( TRUE );
++		}
++		break;
++
++	case -1 :
++		pNoti->m_byResult	= SA_RESPAWN::E_RESULT::FAIL_NOT_ENOUGH_MONEY;
++		break;
++
++	case -2 :
++		pNoti->m_byResult	= SA_RESPAWN::E_RESULT::FAIL_NO_USER;
++		break;
++
++	default :
++		pNoti->m_byResult	= SA_RESPAWN::E_RESULT::FAIL_DB;
++		break;
++	}
++
++	ICASTER()->Cast( pPlayer, pNoti );
++}
++
++} /* NoneResponser */		} /* GameServer */
+diff -urN srv_orig/GameServer/NoneResponser/OnRespawnPay.h srv/GameServer/NoneResponser/OnRespawnPay.h
+--- srv_orig/GameServer/NoneResponser/OnRespawnPay.h	1970-01-01 03:00:00.000000000 +0300
++++ srv/GameServer/NoneResponser/OnRespawnPay.h	2026-12-26 11:55:18.600264456 +0300
+@@ -0,0 +1,23 @@
++#pragma once
++
++#include "../INoneResponser.h"
++
++namespace GameServer {		namespace NoneResponser {
++
++/* Answer of SP_GS_RESPAWN_PAY_U: tell the player whether the charge went
++   through, and mark the round as paid when it did. */
++class OnRespawnPay
++{
++public:
++	typedef					::Dispatcher::IQuery
++							IQUERY;
++
++public:
++							OnRespawnPay();
++	virtual					~OnRespawnPay();
++
++	static void				OnResponse( IQUERY * i_pQuery );
++
++};
++
++} /* NoneResponser */		} /* GameServer */
+diff -urN srv_orig/GameServer/NoneResponser/Provider.cpp srv/GameServer/NoneResponser/Provider.cpp
+--- srv_orig/GameServer/NoneResponser/Provider.cpp	2005-07-23 12:56:14.000000000 +0300
++++ srv/GameServer/NoneResponser/Provider.cpp	2026-12-26 11:54:38.588192029 +0300
+@@ -8,6 +8,7 @@
+ #include "./OnServerConnections.h"
+ #include "./OnLevel.h"
+ #include "./OnResult.h"
++#include "./OnRespawnPay.h"
+ #include "./OnGame.h"
+ #include "./OnLogout.h"
+ #include "./OnRank.h"
+@@ -49,6 +50,10 @@
+ 		OnResult::OnResponse( i_pQuery );
+ 		return;
+ 
++	case Query::Result::E_CODE::REQ_RESPAWN_PAY :
++		OnRespawnPay::OnResponse( i_pQuery );
++		return;
++
+ 	case Query::Result::E_CODE::REQ_GAME :
+ 		OnGame::OnResponse( i_pQuery );
+ 		return;
+diff -urN srv_orig/GameServer/Player/Memento.cpp srv/GameServer/Player/Memento.cpp
+--- srv_orig/GameServer/Player/Memento.cpp	2007-08-08 13:48:26.000000000 +0300
++++ srv/GameServer/Player/Memento.cpp	2026-12-26 11:54:33.975307266 +0300
+@@ -51,6 +51,7 @@
+ 	m_bSuperPeer			= TRUE;
+ 	m_bDead					= FALSE;
+ 	m_bSpectator			= FALSE;
++	m_bPaidRespawn			= FALSE;
+ 	m_bNewCharacter			= FALSE;
+ 	m_stStock.m_byGrade		= 0;
+ 
+@@ -516,4 +517,16 @@
+ 	return m_byNetLoss;
+ }
+ 
++void
++Memento::SetPaidRespawn( CBOOL i_bPaid )
++{
++	m_bPaidRespawn			= i_bPaid;
++}
++
++CBOOL
++Memento::IsPaidRespawn() const
++{
++	return m_bPaidRespawn;
++}
++
+ } /* Player */				} /* GameServer */
+\ No newline at end of file
+diff -urN srv_orig/GameServer/Player/Memento.h srv/GameServer/Player/Memento.h
+--- srv_orig/GameServer/Player/Memento.h	2007-08-08 13:48:28.000000000 +0300
++++ srv/GameServer/Player/Memento.h	2026-12-26 11:54:30.974994884 +0300
+@@ -117,6 +117,12 @@
+ 	void					SetNetLoss( CBYTE i_byLoss );
+ 	CBYTE					GetNetLoss();
+ 
++	/* True once this player has paid for an instant respawn in this round, so
++	   a second press or a duplicated packet cannot charge twice. Reset at the
++	   start of every round in Provider::InitPlay(). */
++	void					SetPaidRespawn( CBOOL i_bPaid );
++	CBOOL					IsPaidRespawn() const;
++
+ 
+ private:
+ 	IState *				m_pState;
+@@ -144,6 +150,7 @@
+ 	BOOL					m_bReplayReady;
+ 	BOOL					m_bDead;
+ 	BOOL					m_bSpectator;
++	BOOL					m_bPaidRespawn;
+ 
+ 	BYTE					m_byAge;
+ 	BOOL					m_bRealName;
+diff -urN srv_orig/GameServer/Player/Provider.cpp srv/GameServer/Player/Provider.cpp
+--- srv_orig/GameServer/Player/Provider.cpp	2007-08-20 13:44:28.000000000 +0300
++++ srv/GameServer/Player/Provider.cpp	2026-12-26 11:54:33.975505117 +0300
+@@ -622,6 +622,7 @@
+ 	m_pMemento->SetReplayReady( FALSE );
+ 	m_pMemento->SetReady( FALSE );
+ 	m_pMemento->SetDead( FALSE );
++	m_pMemento->SetPaidRespawn( FALSE );
+ 
+ 	m_pMemento->SetNetLoss( 0 );
+ 
+diff -urN srv_orig/GameServer/Player/State/Buff/BuffRoom.cpp srv/GameServer/Player/State/Buff/BuffRoom.cpp
+--- srv_orig/GameServer/Player/State/Buff/BuffRoom.cpp	2007-08-10 15:21:36.000000000 +0300
++++ srv/GameServer/Player/State/Buff/BuffRoom.cpp	2026-12-26 12:25:29.461688988 +0300
+@@ -300,6 +300,7 @@
+ 	switch( i_pMemento->GetRoom()->GetOption().GetMode() )
+ 	{
+ 	case E_MODE::RESPAWN :
++	case E_MODE::OCCUPATION :
+ 		i_pMemento->SetState( Play::RESPAWNROOM() );
+ 		break;
+ 	
+diff -urN srv_orig/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeOption.cpp srv/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeOption.cpp
+--- srv_orig/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeOption.cpp	2005-05-19 16:55:14.000000000 +0300
++++ srv/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeOption.cpp	2026-12-26 12:25:29.461716228 +0300
+@@ -101,6 +101,7 @@
+ 	switch( i_eMode )
+ 	{
+ 	case E_MODE::RESPAWN :
++	case E_MODE::OCCUPATION :
+ 	case E_MODE::BOMB :
+ 		return TRUE;
+ 
+diff -urN srv_orig/GameServer/Player/State/Buff/BuffRoomProcess/OnReady.cpp srv/GameServer/Player/State/Buff/BuffRoomProcess/OnReady.cpp
+--- srv_orig/GameServer/Player/State/Buff/BuffRoomProcess/OnReady.cpp	2007-08-08 17:20:18.000000000 +0300
++++ srv/GameServer/Player/State/Buff/BuffRoomProcess/OnReady.cpp	2026-12-26 12:25:29.461789438 +0300
+@@ -127,7 +127,8 @@
+ 	//	}
+ 	//	pPlayer				= i_pMemento->GetRoom()->GetNextPlayer();
+ 	//}
+-	if( i_pMemento->GetRoom()->GetOption().GetMode() == IRoom::COPTION::E_MODE::RESPAWN )
++	if( i_pMemento->GetRoom()->GetOption().GetMode() == IRoom::COPTION::E_MODE::RESPAWN
++	 || i_pMemento->GetRoom()->GetOption().GetMode() == IRoom::COPTION::E_MODE::OCCUPATION )
+ 	{
+ 		G::SN_RespawnInfo *
+ 		pInfo				= ::Packet::Builder::Build<G::SN_RespawnInfo>();
+diff -urN srv_orig/GameServer/Player/State/Buff/PlayReady.cpp srv/GameServer/Player/State/Buff/PlayReady.cpp
+--- srv_orig/GameServer/Player/State/Buff/PlayReady.cpp	2007-06-29 13:09:46.000000000 +0300
++++ srv/GameServer/Player/State/Buff/PlayReady.cpp	2026-12-26 12:25:29.461768118 +0300
+@@ -214,6 +214,7 @@
+ 	switch( i_pMemento->GetRoom()->GetOption().GetMode() )
+ 	{
+ 	case E_MODE::RESPAWN :
++	case E_MODE::OCCUPATION :
+ 		i_pMemento->SetState( Play::RESPAWNROOM() );
+ 		break;
+ 	
+diff -urN srv_orig/GameServer/Player/State/Login/Lobby.cpp srv/GameServer/Player/State/Login/Lobby.cpp
+--- srv_orig/GameServer/Player/State/Login/Lobby.cpp	2005-07-20 13:21:22.000000000 +0300
++++ srv/GameServer/Player/State/Login/Lobby.cpp	2026-12-26 12:25:29.461818448 +0300
+@@ -239,6 +239,7 @@
+ 	switch( pReq->m_stOption.GetMode() )
+ 	{
+ 	case E_MODE::RESPAWN :
++	case E_MODE::OCCUPATION :
+ 	case E_MODE::BOMB :
+ 		break;
+ 
+diff -urN srv_orig/GameServer/Player/State/Play/CommonProcess/OnAllKilled.cpp srv/GameServer/Player/State/Play/CommonProcess/OnAllKilled.cpp
+--- srv_orig/GameServer/Player/State/Play/CommonProcess/OnAllKilled.cpp	2005-07-08 21:51:42.000000000 +0300
++++ srv/GameServer/Player/State/Play/CommonProcess/OnAllKilled.cpp	2026-12-26 12:25:29.461904118 +0300
+@@ -29,7 +29,8 @@
+ 	}
+ 
+ 	IRoom * pRoom			= i_pMemento->GetRoom();
+-	if( pRoom->GetOption().GetMode() == E_MODE::RESPAWN )
++	if( pRoom->GetOption().GetMode() == E_MODE::RESPAWN
++	 || pRoom->GetOption().GetMode() == E_MODE::OCCUPATION )
+ 	{
+ 		return;
+ 	}
+diff -urN srv_orig/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.cpp srv/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.cpp
+--- srv_orig/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.cpp	1970-01-01 03:00:00.000000000 +0300
++++ srv/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.cpp	2026-12-26 11:55:18.600243306 +0300
+@@ -0,0 +1,61 @@
++#include "StdAfx.h"
++
++#include "./OnInstantRespawn.h"
++
++#include "../../../../Query.h"
++#include "../../../../Room/IResult.h"
++
++#include "../../../../../Dispatcher/IQuery.h"
++#include "../../../../../Dispatcher/IConsole.h"
++
++namespace GameServer {		namespace Player {			namespace State {
++namespace Play {			namespace CommonProcess {
++
++void
++OnInstantRespawn::Execute( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	/* One paid respawn per round. A double click, or the same packet arriving
++	   twice, must not become a second purchase. */
++	if( i_pMemento->IsPaidRespawn() == TRUE )
++	{
++		return;
++	}
++
++	typedef					::Dispatcher::IQuery
++							IQUERY;
++	typedef					Query::Result
++							RESULT;
++
++	/* Cost comes from the console table so it can be changed without a build.
++	   The default is the retail value Hisham gave us. */
++	INT nCost				= atoi( ::Dispatcher::ICONSOLE()->ReadTable( STRING( "RESPAWN_PAY" ), STRING( "MONEY" ) ) );
++	if( nCost <= 0 )
++	{
++		nCost				= 25;
++	}
++
++	try
++	{
++		INT nInt			= -99;
++		__int64 nInt64		= 0;
++
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_RESPAWN_PAY );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_RESPAWN_PAY_U" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 12 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_cost" ), nCost, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_room_no" ), (INT)i_pMemento->GetRoom()->GetIndex(), TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_round" ), (INT)i_pMemento->GetRoom()->GetResult()->GetRound(), TRUE );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result" ), nInt, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_money" ), nInt64, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery );
++	}
++	catch( ... )
++	{
++	}
++}
++
++} /* CommonProcess */		} /* Play */
++} /* State */				} /* Player */				} /* GameServer */
+diff -urN srv_orig/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.h srv/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.h
+--- srv_orig/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.h	1970-01-01 03:00:00.000000000 +0300
++++ srv/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.h	2026-12-26 11:55:18.600145206 +0300
+@@ -0,0 +1,26 @@
++#pragma once
++
++#include "../../../Memento.h"
++
++namespace Application {		namespace Packets {
++struct CPacket;
++} /* Packets */				} /* Application */
++
++namespace GameServer {		namespace Player {			namespace State {
++namespace Play {			namespace CommonProcess {
++
++/* Occupation mode: the player pressed the key for an instant respawn. The
++   charge happens in the database, never on the client. */
++class OnInstantRespawn
++{
++public:
++	typedef					::Application::Packets::CPacket
++							PACKET;
++
++public:
++	static void				Execute( Memento * i_pMemento, PACKET * i_pPacket );
++
++};
++
++} /* CommonProcess */		} /* Play */
++} /* State */				} /* Player */				} /* GameServer */
+diff -urN srv_orig/GameServer/Player/State/Play/CommonProcess/OnKill.cpp srv/GameServer/Player/State/Play/CommonProcess/OnKill.cpp
+--- srv_orig/GameServer/Player/State/Play/CommonProcess/OnKill.cpp	2005-07-27 13:15:44.000000000 +0300
++++ srv/GameServer/Player/State/Play/CommonProcess/OnKill.cpp	2026-12-26 12:25:29.461848888 +0300
+@@ -25,6 +25,7 @@
+ 	switch( i_pMemento->GetRoom()->GetOption().GetMode() )
+ 	{
+ 	case E_MODE::RESPAWN :
++	case E_MODE::OCCUPATION :
+ 		OnKill::onRespawn( i_pMemento, i_pPacket );
+ 		break;
+ 
+diff -urN srv_orig/GameServer/Player/State/Play/CommonProcess/OnSuicide.cpp srv/GameServer/Player/State/Play/CommonProcess/OnSuicide.cpp
+--- srv_orig/GameServer/Player/State/Play/CommonProcess/OnSuicide.cpp	2005-07-20 18:58:42.000000000 +0300
++++ srv/GameServer/Player/State/Play/CommonProcess/OnSuicide.cpp	2026-12-26 12:25:29.461872528 +0300
+@@ -24,6 +24,7 @@
+ 	switch( i_pMemento->GetRoom()->GetOption().GetMode() )
+ 	{
+ 	case E_MODE::RESPAWN :
++	case E_MODE::OCCUPATION :
+ 		OnSuicide::onRespawn( i_pMemento, i_pPacket );
+ 		break;
+ 
+diff -urN srv_orig/GameServer/Player/State/Play/RespawnRoom.cpp srv/GameServer/Player/State/Play/RespawnRoom.cpp
+--- srv_orig/GameServer/Player/State/Play/RespawnRoom.cpp	2005-07-22 21:50:52.000000000 +0300
++++ srv/GameServer/Player/State/Play/RespawnRoom.cpp	2026-12-26 12:25:29.461939638 +0300
+@@ -9,6 +9,7 @@
+ #include "./CommonProcess/OnLoadComplate.h"
+ #include "./CommonProcess/OnRelay.h"
+ #include "./CommonProcess/OnNetLoss.h"
++#include "./CommonProcess/OnInstantRespawn.h"
+ #include "../CommonProcess/OnWhisper.h"
+ #include "../CommonProcess/OnFind.h"
+ #include "../Buff/BuffRoom.h"
+@@ -27,6 +28,7 @@
+ #include "../../../../Share/Packet/Service/Play.h"
+ #include "../../../../Share/Packet/Service/Player.h"
+ #include "../../../../Share/Packet/Service/Room.h"
++#include "../../../../Share/Packet/Login.h"
+ 
+ #include "../../../../Dispatcher/IConsole.h"
+ #include "../../../../Dispatcher/ITime.h"
+@@ -50,6 +52,7 @@
+ 	namespace				G = ::Packet::Service::Game;
+ 	namespace				P = ::Packet::Service::Player;
+ 	namespace				R = ::Packet::Service::Room;
++	namespace				L = ::Packet::Login;
+ 
+ 	switch( i_pPacket->GetCommand() )
+ 	{
+@@ -118,10 +121,18 @@
+ 		CommonProcess::OnRelay::Execute( i_pMemento, i_pPacket );
+ 		break;
+ 
++	case G::CN_OccupationResult::s_nCode :
++		this->onOccupationResult( i_pMemento, i_pPacket );
++		break;
++
+ 	case G::CN_NetLoss::s_nCode :
+ 		CommonProcess::OnNetLoss::Execute( i_pMemento, i_pPacket );
+ 		break;
+ 
++	case L::CS_InstantRespawn::s_nCode :
++		CommonProcess::OnInstantRespawn::Execute( i_pMemento, i_pPacket );
++		break;
++
+ 	default :
+ 		break;
+ 	}
+@@ -217,6 +228,28 @@
+ }
+ 
+ inline void
++RespawnRoom::onOccupationResult( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	typedef					::LogicObject::Player::Type::E_TEAM
++							E_TEAM;
++
++	// The base runs on the super peer, so only its word counts.
++	if( i_pMemento->GetPlayer() != i_pMemento->GetRoom()->GetSuperPeer() )
++	{
++		return;
++	}
++
++	::Packet::Service::Game::CN_OccupationResult * pResult
++		= static_cast< ::Packet::Service::Game::CN_OccupationResult * >( i_pPacket );
++
++	IRoom * pRoom			= i_pMemento->GetRoom();
++
++	pRoom->GetResult()->SetWinRound( static_cast< E_TEAM::ENUM >( pResult->m_byWinnerTeam ));
++
++	Room::IPROCESS()->FinishRound( pRoom );
++}
++
++inline void
+ RespawnRoom::onChangeHost( Memento * i_pMemento )
+ {
+ 	//typedef					::Packet::Service::Game::SN_Pause
+diff -urN srv_orig/GameServer/Player/State/Play/RespawnRoom.h srv/GameServer/Player/State/Play/RespawnRoom.h
+--- srv_orig/GameServer/Player/State/Play/RespawnRoom.h	2005-07-09 12:02:42.000000000 +0300
++++ srv/GameServer/Player/State/Play/RespawnRoom.h	2026-12-26 12:25:29.461959118 +0300
+@@ -26,6 +26,7 @@
+ 	void					onEnd( Memento * i_pMemento );
+ 	void					onChangeHost( Memento * i_pMemento );
+ 	void					onTimeout( Memento * i_pMemento );
++	void					onOccupationResult( Memento * i_pMemento, PACKET * i_pPacket );
+ 
+ };
+ static inline				RespawnRoom *
+diff -urN srv_orig/GameServer/Query.h srv/GameServer/Query.h
+--- srv_orig/GameServer/Query.h	2005-07-23 12:54:02.000000000 +0300
++++ srv/GameServer/Query.h	2026-12-26 11:54:30.974940084 +0300
+@@ -22,6 +22,7 @@
+ 		REQ_READ			= 200,
+ 		REQ_RECORD,
+ 		REQ_GAME,
++		REQ_RESPAWN_PAY,
+ 
+ 	}; /* ENUM */			}; /* E_CODE */
+ };
+diff -urN srv_orig/GameServer/Room/Process/Provider.cpp srv/GameServer/Room/Process/Provider.cpp
+--- srv_orig/GameServer/Room/Process/Provider.cpp	2005-07-29 12:47:08.000000000 +0300
++++ srv/GameServer/Room/Process/Provider.cpp	2026-12-26 12:25:29.461659108 +0300
+@@ -504,7 +504,8 @@
+ 		pNoti->m_byType		= G::SN_RoundResult::E_TYPE::TIMEOUT;
+ 	}
+ 
+-	if( i_pRoom->GetOption().GetMode() == ::LogicObject::Room::Option::E_MODE::RESPAWN )
++	if( i_pRoom->GetOption().GetMode() == ::LogicObject::Room::Option::E_MODE::RESPAWN
++	 || i_pRoom->GetOption().GetMode() == ::LogicObject::Room::Option::E_MODE::OCCUPATION )
+ 	{
+ 		while( i_pRoom->GetOption().GetRoundLimit() != i_pRoom->GetResult()->GetRound() )
+ 		{
+diff -urN srv_orig/GameServer/Room/Provider.cpp srv/GameServer/Room/Provider.cpp
+--- srv_orig/GameServer/Room/Provider.cpp	2005-07-23 00:49:48.000000000 +0300
++++ srv/GameServer/Room/Provider.cpp	2026-12-26 12:25:29.461612788 +0300
+@@ -381,6 +381,7 @@
+ 	switch( m_stOption.GetMode() )
+ 	{
+ 	case E_MODE::RESPAWN :
++	case E_MODE::OCCUPATION :
+ 		this->checkRespawnWinner();
+ 		break;
+ 
+diff -urN srv_orig/Share/LogicObject/Room/Option.h srv/Share/LogicObject/Room/Option.h
+--- srv_orig/Share/LogicObject/Room/Option.h	2007-08-03 13:23:56.000000000 +0300
++++ srv/Share/LogicObject/Room/Option.h	2026-12-26 12:25:29.461319377 +0300
+@@ -7,6 +7,7 @@
+ public:
+ 	struct E_MODE {			enum ENUM {
+ 		RESPAWN				= 3,
++		OCCUPATION			= 4,
+ 		BOMB				= 5,
+ 		__MAX__
+ 	}; /* ENUM */			}; /* E_MODE */
+diff -urN srv_orig/Share/Packet/Login.h srv/Share/Packet/Login.h
+--- srv_orig/Share/Packet/Login.h	2007-08-15 11:26:32.000000000 +0300
++++ srv/Share/Packet/Login.h	2026-12-26 11:54:30.974856324 +0300
+@@ -366,4 +366,30 @@
+ 
+ };
+ 
++/* Occupation mode: the player asked for an instant respawn and accepted the
++   charge. No payload: the server knows who asked and what it costs. */
++struct CS_InstantRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nLoginCode + 11, };
++};
++
++/* Answer to CS_InstantRespawn. The new balance is not sent here; the client
++   reads it from the property packet it already gets from the shop. */
++struct SA_InstantRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nLoginCode + 12, };
++
++	struct E_RESULT {		enum ENUM {
++		SUCCESS					= 0,
++		FAIL_NOT_ENOUGH_MONEY,
++		FAIL_NO_USER,
++		FAIL_DB,
++
++	}; /* ENUM */			}; /* E_RESULT */
++
++	unsigned char			m_byResult;
++};
++
+ } /* Login */				} /* Packet */
+diff -urN srv_orig/Share/Packet/Service/Game.h srv/Share/Packet/Service/Game.h
+--- srv_orig/Share/Packet/Service/Game.h	2005-07-11 18:58:50.000000000 +0300
++++ srv/Share/Packet/Service/Game.h	2026-12-26 12:25:29.461496428 +0300
+@@ -92,6 +92,16 @@
+ 	enum					{ s_nCode = s_nGameCode + 4 };
+ };
+ 
++/* Occupation: the round result the base decided. m_byWinnerTeam is an
++   E_TEAM value: 0 red, 1 blue, 2 draw. Sent by the super peer. */
++struct CN_OccupationResult
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nGameCode + 35 };
++
++	unsigned char			m_byWinnerTeam;
++};
++
+ struct SN_ResultTotal
+ :	public					CPacket
+ {
