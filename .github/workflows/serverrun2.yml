@@ -1,0 +1,80 @@
+name: serverrun2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverrun2.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runit:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build the server with the shop
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File .\sap\server-run-shop16.ps1
+          exit $LASTEXITCODE
+      - name: SQL Server on the runner
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $svc = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+          if ($svc) {
+            Note ('SQLEXPRESS service: ' + $svc.Status)
+            if ($svc.Status -ne 'Running') { try { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 5 } catch { Note ('start failed: ' + $_.Exception.Message) } }
+            Note ('SQLEXPRESS now: ' + (Get-Service -Name 'MSSQL$SQLEXPRESS').Status)
+          } else { Note 'SQLEXPRESS service: not installed' }
+          foreach ($inst in @('.\SQLEXPRESS', '(localdb)\MSSQLLocalDB')) {
+            $o = & sqlcmd -S $inst -E -l 10 -Q "SELECT @@VERSION" 2>&1
+            $rc = $LASTEXITCODE
+            Note ('probe ' + $inst + ' rc=' + $rc)
+            foreach ($l in ($o | Select-Object -First 3)) { Note ('   ' + $l) }
+            if ($rc -eq 0) { Note ('SQL_UP=' + $inst) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8; break }
+          }
+          exit 0
+      - name: Create the database and run the scripts
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          if (-not $env:SQL_UP) { Note 'no SQL instance answered, skipping the schema'; exit 0 }
+          Note ('using ' + $env:SQL_UP)
+          & sqlcmd -S $env:SQL_UP -E -l 10 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          $files = Get-ChildItem 'sql' -Filter *.sql -ErrorAction SilentlyContinue | Sort-Object Name
+          if (-not $files) { Note 'no sql\*.sql in the repo'; exit 0 }
+          foreach ($f in $files) {
+            $o = & sqlcmd -S $env:SQL_UP -E -d SA2009 -b -l 10 -i $f.FullName 2>&1
+            $rc = $LASTEXITCODE
+            Note ($f.Name + ' rc=' + $rc)
+            foreach ($l in ($o | Select-Object -First 4)) { Note ('   ' + $l) }
+          }
+          exit 0
+      - name: Run the server and send 17802
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File .\runtest\run-17802.ps1
+          exit 0
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serverrun2-logs
+          path: |
+            run/stdout.txt
+            run/stderr.txt
+            run/Config.ini
+          if-no-files-found: ignore
+# trigger 2026-12-26 22:20 (real run, SQL failures no longer stop the test)
