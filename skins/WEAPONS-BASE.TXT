@@ -1,0 +1,4704 @@
+/************************************************************************
+**
+** This file contains the following weapon related definitions:
+**[
+**  WeaponOrder,
+**  Ammo,
+**  Weapon,
+**	Mod,
+**	Gear,
+**  WeaponAnis
+**
+** NOTES:  
+**
+**  1) All definition properties (i.e., [Weapon0]) ARE case sensitive.
+**	   If you are adding a new definition, it is best to start with a 
+**     copy of an existing (working) definition.
+**	2) Name properties are NOT case sensitive (i.e., Name = "Joe" is the 
+**     same as Name = "JOE")
+**  3) All time is specified in seconds (unless otherwise noted)
+**  4) The Float type is the same as Real (i.e., 1.0 or 1.5)
+**  5) The valid range of all RGB color properties is between
+**     0 and 255 (e.g., (0, 255, 0) would be green).
+*/
+
+/************************************************************************
+**
+** WEAPONORDER
+**
+** WeaponOrder is used to specify the order of all the weapons/gadgets
+** used by TO2.  This order is used to determine which weapon to 
+** select when next/previous weapon is selected.  
+**
+** Also, this order maps the weapon command bindings (i.e., AddAction
+** Weapon_1 -> Weapon_XXX in the autoexec.cfg file) to the corresponding
+** weapon/gadget in TO2. (e.g., Weapon0 = the weapon selected when the
+** Weapon_1 action is selected).
+**
+** In addition, the Automatic weapon selection uses this order to determine
+** the next weapon to switch to when the current weapon runs out of ammo.
+** When the current weapon runs out of ammo, the next available weapon 
+** with a higher order number (e.g., Weapon1 > Weapon0) will be selected.
+**
+** FirstPlayerWeapon (Integer)
+**
+**		Indicates the first weapon the player can use (e.g.,
+**		FirstPlayerWeapon = 0 -> Weapon0 is the first weapon the player can use)
+**
+** LastPlayerWeapon (Integer)
+**
+**		Indicates the last weapon the player can use (e.g.,
+**		LastPlayerWeapon = 29 -> Weapon29 is the last available weapon 
+**		the player can use)
+**
+**	Weapon0-XX (String)
+**
+**		Name of the weapon (this corresponds directly to the Name field
+**		in the Weapon description records described below.)
+**
+**  AutoSwitchWeapon0-XX (String)
+**
+**  The following specify the player-weapon auto-switch order.
+**
+**  Auto-switching works by trying to switch to the the next available weapon 
+**  starting with AutoSwitchWeapon0 and moving down the list if AutoSwitchWeapon0
+**  is unavailable.  It is VERY important that the last weapon in the list is ALWAYS
+**	available.
+*/
+
+[WeaponOrder]
+
+// Player Weapons (must be consecutive order 0 to ?)
+
+FirstPlayerWeapon	= 0
+
+Weapon0			= "SA_M16A1"
+Weapon1			= "SA_AKs47"           
+Weapon2			= "SA_FAMAS"   
+Weapon3			= "SA_G36"
+Weapon4			= "SA_M4A3"
+Weapon5			= "SA_MP5"
+Weapon6			= "SA_UZI"
+Weapon7			= "SA_AK74u" 
+Weapon8			= "SA_P90"
+Weapon9			= "SA_SSG69"
+Weapon10		= "SA_TRG21"
+Weapon11		= "SA_MSG90A"
+Weapon12		= "SA_Dragunov"
+Weapon13		= "SA_Remington"
+Weapon14		= "SA_Spas"
+Weapon15		= "SA_SCAR"
+Weapon16		= "SA_MG43"
+Weapon17		= "SA_K2"
+EndOfClass1		= 17
+
+Weapon18		= "SA_USP45"     
+Weapon19		= "SA_Beretta"
+Weapon20		= "SA_Anaconda"
+Weapon21		= "SA_DesertEagle"
+EndOfClass2		= 21
+
+Weapon22		= "SA_Knife"             
+EndOfClass3		= 22
+
+Weapon23		= "S_Grenade"
+Weapon24		= "SA_FlashBang"
+EndOfClass4		= 24
+
+Weapon25		= "TimeBomb"	//[MURSUM]
+Weapon26		= "PILE"
+Weapon27		= "VAMPIREKNIFE"
+Weapon28		= "SILVER_PILE"
+EndOfClass5		= 25
+
+LastPlayerWeapon    	= 25
+
+
+
+AutoSwitchWeapon0		= "SA_AK74u"        
+AutoSwitchWeapon1		= "SA_M4A3"         
+AutoSwitchWeapon2		= "SA_MP5"           
+AutoSwitchWeapon3		= "SA_Dragunov"   
+AutoSwitchWeapon4		= "SA_MSG90A" 
+AutoSwitchWeapon5		= "SA_AKs47"
+AutoSwitchWeapon6		= "SA_M16A1"
+AutoSwitchWeapon7		= "SA_Remington"
+AutoSwitchWeapon8		= "SA_Spas"
+AutoSwitchWeapon9		= "SA_FAMAS"
+AutoSwitchWeapon10		= "SA_G36"
+AutoSwitchWeapon11		= "SA_P90"
+AutoSwitchWeapon12		= "SA_SSG69"
+AutoSwitchWeapon13		= "SA_UZI"
+AutoSwitchWeapon14		= "SA_TRG21"
+AutoSwitchWeapon15		= "SA_SCAR"
+AutoSwitchWeapon16		= "SA_MG43"
+AutoSwitchWeapon17		= "SA_K2"
+
+AutoSwitchWeapon18		= "SA_Anaconda"     
+AutoSwitchWeapon19		= "SA_DesertEagle"
+AutoSwitchWeapon20		= "SA_Beretta"
+AutoSwitchWeapon21		= "SA_USP45"
+
+AutoSwitchWeapon22		= "SA_Knife"
+
+/************************************************************************
+**
+** AMMO
+**
+** Ammo definitions are used by Weapon definitions to determine 
+** the types of ammo a particular weapon can use (see the WEAPON 
+** definition for more info)
+**
+**      Here is a list of all valid DamageTypes (Defined
+**		in Shared\DamageTypes.h):
+**
+**			-1 - Invalid damage type
+**			0  - Unspecified
+**			1  - Bleeding
+**			2  - Bullet
+**			3  - Burn
+**			4  - Choke
+**			5  - Crush
+**			6  - Electrocute
+**			7  - Explosion 
+**			8  - Freeze
+**			9  - Poison
+**			10 - Endless fall
+**			11 - Sleeping
+**			12 - Stunned
+**			13 - Melee
+**			14 - Camera disabler
+**			15 - Glue
+**			16 - Bear Trap
+**			17 - Laughing
+**			18 - ASSS (Anti-super Soldier Serum)
+**
+**			19 - Code breaker gadget
+**			20 - Poodle gadget
+**			21 - Lock pick gadget
+**			22 - Welder gadget
+**			23 - Lighter gadget
+**			24 - Camera gadget
+**			25 - World Only damage
+**			26 - Infra-Red gadget
+**			27 - Decay powder
+**			28 - Time Bomb
+**			29 - Ink Regeant - unused
+**			30 - Eavesdrop Bug
+**			31 - Slippery
+**			32 - Sword
+**			33 - Tracking gadget
+**
+**
+** All ammo definitions should contain the following properties:
+**
+**	Name (String)
+**
+**		User friendly name used in DEdit.	
+**
+**	NameId (Integer)
+**
+**		Id that maps to the Localizable Ammo name (stored in CRes.dll)	
+**
+**	DescId (Integer)
+**
+**		Id that maps to the Localizable Ammo description (stored in CRes.dll)	
+**
+**	Type (Integer)	
+**
+**		Specifies the type of ammo.  Valid values are:
+**
+**		0 - Vector
+**		1 - Projectile
+**		3 - Gadget
+**
+**	Icon (String)
+**
+**		Name of the interface icon associated with the ammo type.
+**
+**	MaxAmount (Integer)
+**
+**		Specifies the maximum amount of ammo that can be "carried" of this
+**		type.
+**
+**	SelectionAmount (Integer)
+**	
+**		Specifies the amount of ammo that is allocated when a weapon using it
+**		is selected in the interface.
+**
+**	SpawnedAmount (Integer)
+**	
+**		Specifies the amount of ammo that will be spawned when spawning
+**		ammo powerups.
+**
+**	InstDamage (Integer)	
+**
+**		Specifies the amount of Instantaneous damage done by this type of 
+**		ammo.
+**
+**	InstDamageType (Integer)
+**
+**		Specifies the type of Instantaneous damage done by this type of ammo.
+**		(See valid DamageTypes above).
+**
+**	AreaDamage (Integer)	
+**
+**		Specifies the Max amount of Area damage done by this type of 
+**		ammo (i.e., damage done if you are in the center of the damage).
+**
+**	AreaDamageType (Integer)
+**
+**		Specifies the type of Area damage done by this type of ammo.
+**		(See valid DamageTypes above).
+**
+**	AreaDamageRadius (Integer)
+**
+**		Specifies the radius of effect in game units for the Area
+**		damage.
+**
+**	ProgDamage (Float)	
+**
+**		Specifies the amount of Progressive damage done by this type of 
+**		ammo.  This is the amount of damage that is done per second.
+**
+**	ProgDamageType (Integer)
+**
+**		Specifies the type of Progressive damage done by this type of ammo.
+**		(See valid DamageTypes above).
+**
+**	ProgDamageDuration (Float)
+**
+**		Specifies the time the Progressive damage is applied to the victim.
+**
+**	ProgDamageRadius (Float)
+**
+**		Specifies the radius of effect for the Progressive damage (only used
+**		if ProgDamageLifetime is greater than 0.0).
+**
+**	ProgDamageLifetime (Float)
+**
+**		Specifies the time the progressive damage radius of effect lasts
+**		(for things like poison gas)
+**
+**	FireRecoilMult (Float)
+**
+**		This multiplier modifies the FireRecoilPitch value in a weapon
+**		firing this type of ammo (see FireRecoilPitch in Weapon record below) 
+**
+**	ImpactFXName (String) (OPTIONAL)
+**
+**		Specifies the impact special fx.  The value of this 
+**		property MUST correspond to the name of an ImpactFX specified in
+**		the FX.txt file.
+**
+**	UWImpactFXName (String) (OPTIONAL)
+**
+**		Specifies the under water impact special fx.  The value of this 
+**		property MUST correspond to the name of an ImpactFX specified in
+**		the FX.txt file.
+**
+**	ProjectileFXName (String) (OPTIONAL)
+**
+**		Specifies the a projectile special fx.  The value of this 
+**		property MUST correspond to the name of a ProjectileFX specified in
+**		the FX.txt file.
+**
+**	MoveableImpactOverrideFXName (String) (OPTIONAL)
+**
+**		Specifies an effect to play if the impact occurs on a moveable object, such
+**		as a model or a door. This way you can have effects that 'stick' but not
+**		stick to moveable objects so they won't hang in the air.
+**
+**	FireFXName (String) (OPTIONAL)
+**
+**		Specifies a fire special fx.  The value of this property MUST 
+**		correspond to the name of a FireFX specified in the FX.txt file.
+**
+**	TracerFXName (String) (OPTIONAL)
+**
+**		Specifies a tracer special fx.  The value of this property MUST 
+**		correspond to the name of a TracerFX specified in the FX.txt file.
+**
+**	WeaponAniOverride (String) (OPTIONAL)
+**
+**		Specifies the name of the WeaponAnis record (see below) that contains
+**		override weapon animation names for this ammo type.  If specified, these
+**		animations are used on ANY weapon using this ammo type when this
+**		ammo type is the currently selected ammo.
+**
+**	CanBeDeflected (Integer) (OPTIONAL)
+**
+**		Ammo can be deflected by weapon.  To deflect, the weapon must
+**		have a model string key "begindeflect" followed by a key "enddeflect".
+**
+**	DeflectSurfaceType (String) (OPTIONAL)
+**
+**		When ammo is deflected, the impact fx used will be based on this surface
+**		type.  Surface types found in surface.txt.
+**
+**	CanAdjustInstDamage (Integer) (OPTIONAL)
+**
+**		If set to 1 the InstDamage amount may be adjusted programatically, if set to 0
+**		the value specified by InstDamage will always be used.
+*/
+
+/*
+** Ammo0 - SA_Eagle_Ammo
+*/
+
+[Ammo0]
+
+Name	   	    = "SA_Eagle_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\D_Eagle"
+MaxAmount           = 42
+SelectionAmount	    = 42
+SpawnedAmount       = 7
+InstDamage          = 80
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Pistol_FireFX"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo1 - SA_Anaconda_Ammo
+*/
+
+[Ammo1]
+
+Name	   	    = "SA_Anaconda_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\C_Anaconda"
+MaxAmount           = 36
+SelectionAmount	    = 36
+SpawnedAmount       = 6
+InstDamage          = 80
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "NoShell"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo2 - SA_AK74u_Ammo
+*/
+
+[Ammo2]
+
+Name		    = "SA_AK74u_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\AKS74U"
+MaxAmount           = 120
+SelectionAmount	    = 120
+SpawnedAmount       = 30
+InstDamage          = 52
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo3 - SA_M4A3_Ammo
+*/
+
+[Ammo3]
+
+Name		    = "SA_M4A3_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\M4A1"
+MaxAmount           = 120
+SelectionAmount	    = 120
+SpawnedAmount       = 30
+InstDamage          = 64
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo4 - SA_MP5_Ammo
+*/
+
+[Ammo4]
+
+Name		    = "SA_MP5_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\Weapon\MP5"
+MaxAmount           = 150
+SelectionAmount	    = 150
+SpawnedAmount       = 30
+InstDamage          = 40
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo5 - SA_Knife_Ammo
+*/
+
+[Ammo5]
+
+Name                = "SA_Knife_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority            = 0
+Icon		    = "SA_Interface\WEAPON\Knife"
+MaxAmount           = 1
+SelectionAmount	    = 2
+SpawnedAmount       = 1
+InstDamage          = 40
+SpecialInstDamage   = 100
+InstDamageType      = 13
+AreaDamage          = 0
+AreaDamageType      = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "Melee"
+UWImpactFXName      = "Melee"
+FireFXName          = ""
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected      = 1
+DeflectSurfaceType  = "Sword_Deflect"
+
+/*
+** Ammo6 - SA_Dragunov_Ammo
+*/
+
+[Ammo6]
+
+Name		    = "SA_Dragunov_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\WEAPON\Dragunov"
+MaxAmount           = 20
+//SelectionAmount   = 40
+SelectionAmount	    = 20
+SpawnedAmount       = 5
+InstDamage          = 200
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Sniper_FireFX"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo7 - SA_MSG90A_Ammo
+*/
+
+[Ammo7]
+
+Name		    = "SA_MSG90A_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\WEAPON\MSG90"
+MaxAmount           = 30
+SelectionAmount	    = 30
+SpawnedAmount       = 10
+InstDamage          = 150
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Sniper_FireFX"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo8 - TimedGrenade
+*/
+
+[Ammo8]
+
+Name		    = "Timed Grenade"
+NameId              = 0
+DescId              = 0
+Type                = 1
+Priority	    = 0
+Icon		    = "SA_Interface\WEAPON\G_400"
+MaxAmount           = 1
+SelectionAmount	    = 1
+SpawnedAmount       = 1
+InstDamage          = 280
+InstDamageType      = 7
+AreaDamage	    = 260
+AreaDamageType	    = 7
+//AreaDamageRadius    = 280
+AreaDamageRadius    = 400
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.000000
+ProjectileFXName    = "HGrenadeTimed"
+ImpactFXName        = "handgrenade"
+UWImpactFXName      = "uwhandgrenade"
+FireFXName          = ""
+TracerFXName        = ""
+WeaponAniOverride   = ""
+
+/*
+** Ammo9 - SA_AKs47_Ammo
+*/
+
+[Ammo9]
+
+Name		    = "SA_AKs47_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\AK47"
+MaxAmount           = 120
+SelectionAmount	    = 120
+SpawnedAmount       = 30
+InstDamage          = 85
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo10 - SA_Beretta_Ammo
+*/
+
+[Ammo10]
+
+Name	   	    = "SA_Beretta_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\B92Fs"
+MaxAmount           = 60
+SelectionAmount	    = 60
+SpawnedAmount       = 15
+InstDamage          = 40
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Pistol_FireFX"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+
+/*
+** Ammo11 - SA_M16A1_Ammo
+*/
+
+[Ammo11]
+
+Name		    = "SA_M16A1_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\Weapon\M16"
+MaxAmount           = 120
+SelectionAmount	    = 120
+SpawnedAmount       = 30
+InstDamage          = 64
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+
+/*
+** Ammo12 - SA_Remington_Ammo
+*/
+
+[Ammo12]
+
+Name		    = "SA_Remington_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\SG_870"
+MaxAmount           = 35
+SelectionAmount	    = 35
+SpawnedAmount       = 7
+InstDamage          = 47
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Shotgun_FireFX"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo13 - SA_Spas_Ammo
+*/
+
+[Ammo13]
+
+Name		    = "SA_Spas_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\ASG12"
+MaxAmount           = 40
+SelectionAmount	    = 40
+SpawnedAmount       = 10
+InstDamage          = 45
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Shotgun_FireFX"			// 효과 없음
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+
+/*
+** Ammo14 - SA_FAMAS_Ammo
+*/
+
+[Ammo14]
+
+Name		    = "SA_FAMAS_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\FAMAS_F1"
+MaxAmount           = 125
+SelectionAmount	    = 125
+SpawnedAmount       = 25
+InstDamage          = 64
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo15 - SA_G36_Ammo
+*/
+
+[Ammo15]
+
+Name		    = "SA_G36_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\G36K"
+MaxAmount           = 120
+SelectionAmount	    = 120
+SpawnedAmount       = 30
+InstDamage          = 62
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo16 - SA_P90_Ammo
+*/
+
+[Ammo16]
+
+Name		    = "SA_P90_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\P90"
+MaxAmount           = 150
+SelectionAmount	    = 150
+SpawnedAmount       = 50
+InstDamage          = 44
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+
+/*
+** Ammo17 - SA_SSG69_Ammo
+*/
+
+[Ammo17]
+
+Name		    = "SA_SSG69_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\ScoutSR69"
+MaxAmount           = 60
+SelectionAmount	    = 60
+SpawnedAmount       = 10
+InstDamage          = 200
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Sniper2_FireFX"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo18 - SA_USP45_Ammo
+*/
+
+[Ammo18]
+
+Name		    = "SA_USP45_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\CUSP"
+MaxAmount           = 48
+SelectionAmount	    = 48
+SpawnedAmount       = 12
+InstDamage          = 38
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Pistol_FireFX"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo19 - SA_UZI_Ammo
+*/
+
+[Ammo19]
+
+Name		    = "SA_UZI_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\SMGU101"
+MaxAmount           = 125
+SelectionAmount	    = 125
+SpawnedAmount       = 25
+InstDamage          = 40
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+//[MURSUM]
+
+/*
+** Ammo20 - Time Bomb
+*/
+[Ammo20]
+
+Name		    = "Time Bomb"
+NameId              = 0
+DescId              = 0
+Type                = 3
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\C4"
+MaxAmount           = 1
+SelectionAmount	    = 1
+SpawnedAmount       = 1
+InstDamage          = 400
+InstDamageType      = 28	//DT_GADGET_TIME_BOMB
+AreaDamage	    = 400
+AreaDamageType	    = 7
+AreaDamageRadius    = 700
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.000000
+ProjectileFXName    = "TimeBombProj"
+ImpactFXName        = "TimeBomb_Impact"
+UWImpactFXName      = "TimeBomb_Impact"
+FireFXName          = ""
+TracerFXName        = ""
+WeaponAniOverride   = ""
+
+
+
+/*
+** Ammo21 - FlashBang
+*/
+
+[Ammo21]
+
+Name		    = "FlashBang"
+NameId              = 0
+DescId              = 0
+Type                = 1
+Priority	    = 0
+Icon		    = "SA_Interface\Weapon\F_401"
+MaxAmount           = 2
+SelectionAmount	    = 2
+SpawnedAmount       = 2
+InstDamage          = 0
+InstDamageType      = 0
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 1500
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 0.000000
+ProjectileFXName    = "FlashBang"
+ImpactFXName        = "handflashbang"
+UWImpactFXName      = "handflashbang"
+FireFXName          = ""
+TracerFXName        = ""
+WeaponAniOverride   = ""
+
+/*
+** Ammo22 - TRG21_Ammo
+*/
+
+[Ammo22]
+
+Name		    = "SA_TRG21_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\Trg21"
+MaxAmount           = 20
+SelectionAmount	    = 20
+SpawnedAmount       = 5
+InstDamage          = 320
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Sniper2_FireFX"
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+
+/*
+** Ammo23 - SA_MG43_Ammo
+*/
+
+[Ammo23]
+
+Name		    = "SA_MG43_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\mg43"
+MaxAmount           = 200
+SelectionAmount	    = 200
+SpawnedAmount       = 100
+InstDamage          = 80
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+
+/*
+** Ammo24 - SA_SCAR_Ammo
+*/
+
+[Ammo24]
+
+Name		    = "SA_SCAR_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\Scar"
+MaxAmount           = 120
+SelectionAmount	    = 120
+SpawnedAmount       = 30
+InstDamage          = 68
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+/*
+** Ammo25 - SA_K2_Ammo
+*/
+
+[Ammo25]
+
+Name		    = "SA_K2_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority	    = 0
+Icon		    = "SA_Interface\weapon\K2"
+MaxAmount           = 120
+SelectionAmount	    = 120
+SpawnedAmount       = 30
+InstDamage          = 66
+InstDamageType      = 2
+AreaDamage	    = 0
+AreaDamageType	    = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "BulletFmj"
+UWImpactFXName      = "UWBullet"
+FireFXName          = "SA_Rifle_FireFX"
+TracerFXName        = "Standard"
+WeaponAniOverride   = ""
+CanBeDeflected	    = 1
+DeflectSurfaceType  = "Metal"
+
+
+
+/************************************************************************
+**
+** WEAPON
+**
+** Weapon definitions specify the properties making up a
+** weapon.
+**
+** All weapon definitions should contain the following
+** properties:
+**
+**	Name (String)
+**
+**		User friendly name used in WeaponOrder above and in DEdit.
+**
+**	NameId (Integer)
+**
+**		Id that maps to the weapon Localizable name (stored in CRes.dll)	
+**
+**	DescriptionId (Integer)
+**
+**		Id that maps to the weapon description (stored in CRes.dll)	
+**
+**	IsAmmoNoPickupId (Integer)
+**
+**		Id that maps to the string that is displayed for IsAmmo = 1 type weapons
+**		when the weapon can not be picked up (stored in CRes.dll)
+**
+**	ClientWeaponType (Integer)
+**
+**		Weapon type:
+**			0 - none (NEVER use this number)
+**			1 - vector (bullet type weapons)
+**			2 - projectile ( slow shooting weapons, like crossbows)
+**			3 - disc (TRON type- the disc)
+**
+**  AniType (Integer)
+**
+**		Classify the weapon into a style of animation when holding the weapon
+**
+**		Values :
+**
+**		1	- holster
+**		2	- pistol
+**		3	- rifle
+**		4	- shotgun
+**		5	- sniper
+**		6	- melee
+**		7	- throw
+**		8	- place
+**		9	- gadget
+**
+**		[Holster	: 1종]	-> Nemonic: H
+**		[Pistol		: 4종]	-> Nemonic: P
+**		[Rifle		: 8종]	-> Nemonic: R
+**		[Shotgun	: 4종]	-> Nemonic: S
+**		[Sniper		: 4종]	-> Nemonic: N
+**		[Melee		: 4종]	-> Nemonic: M
+**		[Throw		: 6종]	-> Nemonic: T
+**		[Place		: 4종]	-> Nemonic: L
+**		[Gadget		: 4종]	-> Nemonic: G
+**
+**		-------------------------------------------
+**		0	- Holster
+**
+**		1	- Pistol
+**		2	- Pistol2
+**		3	- Pistol3
+**		4	- Pistol4
+**
+**		5	- Rifle
+**		6	- Rifle2
+**		7	- Rifle3
+**		8	- Rifle4
+**		9	- Rifle5
+**		10	- Rifle6
+**		11	- Rifle7
+**		12	- Rifle8
+**
+**		13	- Shotgun
+**		14	- Shotgun2
+**		15	- Shotgun3
+**		16	- Shotgun4
+**
+**		17	- Sniper
+**		18	- Sniper2
+**		19	- Sniper3
+**		20	- Sniper4
+**
+**		21	- Melee
+**		22	- Melee2
+**		23	- Melee3
+**		24	- Melee4
+**
+**		25	- Throw
+**		26	- Throw2
+**		27	- Throw3
+**		28	- Throw4
+**		29	- Throw5
+**		30	- Throw6
+**
+**		31	- Place
+**		32	- Place2
+**		33	- Place3
+**		34	- Place4
+**
+**		35	- Gadget
+**		36	- Gadget2
+**		37	- Gadget3
+**		38	- Gadget4
+**
+**		-------------------------------------------
+**		0	Holster		[Holster]
+**		1	Pistol		[Colt Phyton]
+**		2	Pistol2		[Infinity]
+**		5	Rifle		[AKS-74U]
+**		6	Rifle2		[P90]
+**		7	Rifle3		[Ingram]
+**		8	Rifle4		[G36C]
+**		13	Shotgun		[Spas]
+**		14	Shotgun2	[Ithaca]
+**		17	Sniper		[PSG1]
+**		18	Sniper2		[Remington]
+**		21	Melee		[Knife1]
+**		25	Throw		[S_Grenade_1] // stud
+**		25	Throw		[R_Grenade_1] // replica
+**
+**	Icon (String)
+**
+**		Filename of the texture used for an icon associated with the weapon.
+**		
+**		for Normal icons
+**			".dtx" is appended to the name.
+**		for Unselected icons
+**			"U.dtx" is appended to the name.
+**		for Disabled icons
+**			"D.dtx" is appended to the name.
+**		for Silhouette icons
+**			"X.dtx" is appended to the name.
+**
+**	Pos (Vector)
+**
+**		The player-view weapon model pos (offset from player model in
+**		x, y, and z)
+**
+**	MuzzlePos (Vector)
+**
+**		The player-view weapon model muzzle pos (offset from the player
+**		model in x, y, and z).  This is used to determine where to place 
+**		muzzle fx.
+**
+**	BreachOffset (Vector)
+**
+**		The player-view weapon breach offset which is relative to the above
+**		model muzzle pos.  This is used to determine where shell casings will
+**		be ejected from the player-view weapon.
+**
+**	MinPerturb (Integer)
+**
+**		The minimum amount of perturb on each vector or projectile fired by 
+**		the weapon.  A value in range from MinPerturb to MaxPerturb
+**		is added to the Up and Right components of the firing direction
+**		vector based on the current accuracy of the player/ai firing the
+**		weapon.
+**
+**	MaxPerturb (Integer)
+**
+**		The maximum amount of perturb on each vector or projectile fired by 
+**		the weapon.  A value in range from MinPerturb to MaxPerturb
+**		is added to the Up and Right components of the firing direction
+**		vector based on the current accuracy of the player/ai firing the
+**		weapon.
+**
+**	Range (Integer)
+**
+**		The range of the weapon.
+**
+**	Recoil (Vector)
+**
+**		The amount of weapon recoil.
+**
+**	VectorsPerRound (Integer)
+**
+**		The number of vectors (rays cast) per round.
+**
+**	PVModel (String)
+**
+**		Name of the player-view weapon model.
+**
+**	PVSkin0-N (String)
+**
+**		Name of the player-view weapon skin(s) (NOTE: You can specify "Hands" if
+**		you want to use the player-view hands texture associated with the
+**		current player model style).
+**      There can be any number of skins: PVSkin0, PVSkin1, ..., PVSkinN
+**
+**  PVRenderStyle0-N (String)
+**
+**		Name of the render style file ltb(s).
+**      There can be any number of render styles: PVRenderStyle0, PVRenderStyle1, ..., PVRenderStyleN
+**
+**	PVMuzzleFXName (String) (OPTIONAL)
+**
+**		Specifies the optional player-view muzzle fx for this weapon.
+**		The value of this property MUST correspond to a name specified 
+**		in the MuzzleFX definitions in the Attributes\fx.txt file.
+**
+**	PVAttachFXName (String) (OPTIONAL)
+**
+**		Specifies the optional player-view fx attachment for this weapon.
+**		The value of this property MUST correspond to an effect created 
+**		with FXEd.
+**
+**	HHModel (String)
+**
+**		Name of the hand-held (and powerup) weapon model.
+**
+**	HHSkin0-N (String)
+**
+**		Name of the hand-held (and powerup) weapon skin(s).
+**      There can be any number of skins: HHSkin0, HHSkin1, ..., HHSkinN
+**
+**  HHRenderStyle0-N (String)
+**
+**		Name of the render style file ltb(s).
+**      There can be any number of render styles: HHRenderStyle0, HHRenderStyle1, ..., HHRenderStyleN
+**
+**	HHModelScale (Vector)
+**
+**		The scale of the hand-held (and powerup) weapon model.
+**
+**	HHMuzzleFXName (String) (OPTIONAL)
+**
+**		Specifies the optional hand-held muzzle fx for this weapon.
+**		The value of this property MUST correspond to a name specified 
+**		in the MuzzleFX definitions in the Attributes\fx.txt file.
+**
+**	FireSnd(String)
+**
+**		Name of the sound that is played when the weapon is fired.
+**
+**	AltFireSnd(String)
+**
+**		Name of the sound that is played when the weapon is alt-fired.
+**
+**	SilencedFireSnd(String)
+**
+**		Name of the sound that is played when the weapon is fired with
+**		a silencer.
+**
+**	DryFireSnd(String)
+**
+**		Name of the sound that is played when the weapon is dry fired.
+**
+**	ReloadSnd1 (String)
+**
+**		Name of the sound that is played when the weapon is reloaded.
+**		(mapped to SOUND_KEY 1)
+**
+**	ReloadSnd2 (String)
+**
+**		Optionally the name of a sound that is played when the weapon 
+**		is reloaded (mapped to SOUND_KEY 2).
+**
+**	ReloadSnd3 (String)
+**
+**		Optionally the name of a sound that is played when the weapon 
+**		is reloaded (mapped to SOUND_KEY 3).
+**
+**	SelectSnd (String)
+**
+**		Name of the sound that is played when the weapon is selected.
+**		(mapped to SOUND_KEY 4)
+**
+**	DeselectSnd (String)
+**
+**		Name of the sound that is played when the weapon is deselected.
+**		(mapped to SOUND_KEY 5)
+**	
+**	MiscSound1 - MiscSound5 (string)
+**
+**		Optional miscellaneous sounds to play during weapon animations.
+**		(mapped to SOUND_KEY 10 - SOUND_KEY 14)
+**
+**	FireSndRadius (Integer)
+**
+**		The radius of volume fallof that fire sounds are played at
+**
+**	AIFireSndRadius (Integer)
+**
+**		The radius of volume that fire sounds make, w.r.t to AI's senses
+**
+**	EnvironmentMap (Integer)
+**
+**		Specifies whether or not the weapon uses environment mapping. 
+**
+**	InfiniteAmmo (Integer)
+**
+**		Specifies whether or not the weapon has unlimited ammo. 
+**		(1 = true, 0 = false)
+**
+**	ShotsPerClip (Integer)
+**
+**		The number of rounds the weapon can fire before it must be reloaded.
+**
+**	FireRecoilPitch (Float)
+**
+**		Specifies the amount the weapon should pitch (in degrees) when
+**		fired.
+**
+**	FireRecoilDecay (Float)
+**	
+**		Specifies the time (in seconds) it should take for the weapon's
+**		pitch to get back to normal after recoiling from firing.
+**
+**	AmmoName# (String)
+**
+**		Specifies the type of ammo available for this weapon.  The value
+**		of this property MUST correspond to the name specified in the
+**		AMMO definitions above.  If the weapon uses multiple ammo types, 
+**		you may specify multiple AmmoName properties.  For example:
+**
+**			AmmoName0	= "9mm fmj"
+**			AmmoName1	= "9mm dum dum"
+**		
+**		Note:  The first (or only) ammo type specified is considered the
+**			   "default" ammo type.  Every weapon MUST have at least one
+**			   ammo type specified.
+**
+**	ModName# (String) (OPTIONAL)
+**
+**		Specifies the optional mods available for this weapon.  The value
+**		of this property MUST correspond to the name specified in the
+**		MOD definitions below.  If the weapon uses multiple mods, 
+**		you may specify multiple ModName properties.  For example:
+**
+**			ModName0	= "9mm fmj"
+**			ModName1	= "9mm dum dum"
+**		
+**	PVFXName# (String) (OPTIONAL)
+**
+**		Specifies the optional player-view fx available for this weapon.
+**		The value of this property MUST correspond to a name specified 
+**		in the PVFX definitions in the Attributes\fx.txt file.  If the weapon 
+**		uses multiple pv fx, you may specify multiple PVFXName properties.
+**		For example:
+**
+**			PVFXName0	= "LighterFlameFX"
+**			PVFXName1	= "LighterLightFX"
+**
+**  AIWeaponType (Integer)
+**
+**		Classify the weapon for use by AI
+**
+**		Values :
+**
+**		0	- None
+**		1	- Ranged
+**		2	- Melee
+**		3	- Thrown
+**		
+**	AIMinBurstInterval	(Float in seconds)
+**	AIMaxBurstInterval	(Float in seconds)
+**
+**		Specifies the range of time an AI will wait in between firing a burst
+**		from a weapon. IE, the AI will shoot somewhere between Min/AIMaxBurstShots,
+**		then wait Min/AIMaxBurstInterval seconds, then shoot again.
+**
+**	AIMinBurstShots		(Integer)
+**	AIMaxBurstShots		(Integer)
+**
+**		Specifies the range of shots an AI will fire when it is firing a burst
+**		from a weapon. IE, the AI will shoot somewhere between Min/AIMaxBurstShots,
+**		then wait Min/AIMaxBurstInterval seconds, then shoot again.
+**
+**  AIAnimatesReloads
+**
+**		Specifies whether or not an AI animates reloading this weapon.
+**		(1 = true, 0 = false)
+**
+**	LooksDangerous (Integer)
+**
+**		Specifies whether or not the weapon/gadget looks dangerous to AIs.
+**		(1 = true, 0 = false)
+**
+**	FireDelay (Integer)
+**
+**		Specifies the minimum delay in milliseconds between fire keys
+**
+**	HideWhenEmpty (Integer)
+**
+**		Specifies whether or not the weapon/gadget should be hidden when out of ammo
+**		(also implies that the deselect animation shouldn't be played when auto-switching
+**		from this weapon when it runs out of ammo)
+**		(1 = true, 0 = false)
+**
+**	IsAmmo (Integer)
+**
+**		Specifies whether or not the weapon/gadget should be treated as ammo.  In other
+**		words is the weapon placed/thrown (e.g., grenade, bear trap, etc.).  If set to
+**		true the weapon's pick-up message won't be displayed when the weapon is picked up
+**		unless the weapon can't be picked up.  If the weapon can't be picked up the
+**		IsAmmoNoPickupId string is displayed.  This should be used for "thrown" weapons 
+**		so the player doesn't see both the weapon pickup message AND the ammo pick up message.
+**		(1 = true, 0 = false)
+**
+**  HolsterAttachment (String) (OPTIONAL)
+**  
+**      Specifies node and model to attch when weapon is holstered.
+**
+**		For example:
+**
+**			HolsterAttachment = "BACK AK47_holster"
+**
+**  HiddenPiece0-N (String) (OPTIONAL)
+**
+**		Names of Gadget model pieces to hide/show when the gadget is fired.  There can
+**		be any number of pieces to hide/show.  NOTE: this only works for Gadget type
+**		weapons (Gadget above)
+**
+	PVModelFOVY	(Float) : 일인칭 모델용 fov-y
+	PVModelAspect	(Float) : 일인칭 모델용 Aspect
+
+	PVModelPitch	(Float) : 일인칭 모델용 pitch 각
+
+	[GameHI]
+	FireType	(Integer)
+		0	- 연사 (자동)
+		1	- 단발 (수동)
+		2	- 투척 (수류탄)
+		3	- 시한폭탄
+
+	OwnerType	(Integer)	: modelbutes.txt 에 있는 GameCharacterType과 같아야 한다!
+		0	- EVERYONE
+		1	- STUD
+		2	- REPLICA
+
+	IsDoubleGunType	- 쌍권총 여부
+	Weight		- 무기의 무게에 따라 이동속도가 느려진다. 25에 5%씩 이동속도가 느려진다.
+	ScopeSprScale	- weapon model의 fov를 수정하면 scope sprite에도 영향이 미치므로 스케일을 수정해 보정할수 있다.
+	NoScopeSway	- zoom 화면에서 sway 여부를 결정한다.
+
+
+*******	[GameHI] ****************************************************************************
+
+	0 : Rifle	소총 계열
+	1 : Pistol	권총 계열
+	2 : Melee	칼 계열
+	3 : Throw	슈류탄 계열
+	4 : Rifle2	스나이퍼 계열
+	5 : Rifle3	샷건 계열
+	6 : Holster	이하 사용치 않고 있음.......
+	7 : Place
+	8 : Gadget
+	9 : Stars
+
+***********************************************************************************************
+*/
+
+
+/*
+** Ammo26 - SA_Pile_Ammo
+*/
+
+[Ammo26]
+
+Name                = "SA_Pile_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority            = 0
+Icon		    = "SA_Interface\WEAPON\Knife"
+MaxAmount           = 1
+SelectionAmount	    = 2
+SpawnedAmount       = 1
+InstDamage          = 40
+SpecialInstDamage   = 100
+InstDamageType      = 13
+AreaDamage          = 0
+AreaDamageType      = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "Melee"
+UWImpactFXName      = "Melee"
+FireFXName          = ""
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected      = 1
+DeflectSurfaceType  = "Sword_Deflect"
+
+/*
+** Ammo6 - SA_Dragunov_Ammo
+*/
+
+/*
+** Ammo27 - SA_VampireKnife_Ammo
+*/
+
+[Ammo27]
+
+Name                = "SA_VampireKnife_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority            = 0
+Icon		    = "SA_Interface\WEAPON\Knife"
+MaxAmount           = 1
+SelectionAmount	    = 2
+SpawnedAmount       = 1
+InstDamage          = 40
+SpecialInstDamage   = 100
+InstDamageType      = 13
+AreaDamage          = 0
+AreaDamageType      = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "Melee"
+UWImpactFXName      = "Melee"
+FireFXName          = ""
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected      = 1
+DeflectSurfaceType  = "Sword_Deflect"
+
+/*
+** Ammo6 - SA_Dragunov_Ammo
+*/
+
+/*
+** Ammo28 - SA_SilverPile_Ammo
+*/
+
+[Ammo28]
+
+Name                = "SA_SilverPile_Ammo"
+NameId              = 0
+DescId              = 0
+Type                = 0
+Priority            = 0
+Icon		    = "SA_Interface\WEAPON\Knife"
+MaxAmount           = 1
+SelectionAmount	    = 2
+SpawnedAmount       = 1
+InstDamage          = 40
+SpecialInstDamage   = 100
+InstDamageType      = 13
+AreaDamage          = 0
+AreaDamageType      = 0
+AreaDamageRadius    = 0
+ProgDamage          = 0.000000
+ProgDamageType      = 0
+ProgDamageDuration  = 0.000000
+ProgDamageRadius    = 0.000000
+ProgDamageLifetime  = 0.000000
+FireRecoilMult	    = 1.500000
+ImpactFXName        = "Melee"
+UWImpactFXName      = "Melee"
+FireFXName          = ""
+TracerFXName        = ""
+WeaponAniOverride   = ""
+CanBeDeflected      = 1
+DeflectSurfaceType  = "Sword_Deflect"
+
+/*
+** Ammo6 - SA_Dragunov_Ammo
+*/
+
+/*
+** SA_Knife
+*/
+
+[Weapon0]
+Name                = "SA_Knife"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType             = 2
+OwnerType	    = 0
+Weight		    = 0.0
+Icon		    = "SA_Interface\WEAPON\knife"
+//Pos                 = <0, 0.2, 0.1>
+Pos                 = <0, 0, 0>
+BreachOffset	    = <0.000000, 0.200000, 0.200000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+MinPerturb          = 1
+MaxPerturb          = 1
+Range               = 105
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.33	
+FireType	    = 0
+PVModel		    = "SA_Weapons\Models\PV\Knife.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\KNIFE.DTX"
+PVMuzzleFXName      = ""
+PVAttachFXName0	    = "SA_SwordTrail"
+HHModel             = "SA_Weapons\Models\TV\knife.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\knife.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = ""
+SilencedFireSnd     = ""
+FireSnd	            = "SA_Weapons\Snd\KNIFE\FIRE.wav"
+ReloadSnd2	    = "SA_Weapons\Snd\KNIFE\SELECT.wav"
+DeselectSnd         = ""
+FireSndRadius       = 128
+AIFireSndRadius	    = 128
+EnvironmentMap      = 0
+InfiniteAmmo        = 1
+ShotsPerClip        = 1
+FireRecoilPitch     = 0.000000
+FireRecoilDecay     = 2.000000
+FireRecoilPitchMax  = 0.000000
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 35
+AmmoName0           = "SA_Knife_Ammo"
+AIWeaponType	    = 2
+AIMinBurstInterval  = 0.000000
+AIMaxBurstInterval  = 0.000000
+AIMinBurstShots     = 0
+AIMaxBurstShots     = 0
+AIAnimatesReloads   = 0
+LooksDangerous      = 1
+FireDelay	    = 300
+HideWhenEmpty       = 0
+HolsterAttachment   = ""
+PerturbIncreaseSpeedFire = 0
+PerturbDecreaseSpeedFire = 1.8
+PerturbDuck 	    = 0.0   // (0.0~ 0.9)
+PerturbStandard	    = 0.0
+PerturbMove	    = 0.0
+WeaponSndRadius	    = 700
+Performance	    = (20, 26, 100, 0)
+Description	    = 113
+IconNameIndex	    = 273
+
+
+
+/*
+** "SA_DesertEagle"
+*/
+
+[Weapon1]
+Name		    = "SA_DesertEagle"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 1
+OwnerType	    = 2	
+Weight		    = 150.0
+Icon		    = "SA_Interface\weapon\D_Eagle"
+Pos                 = <-0.250000, 0.000000, -0.700000>
+//Pos                 = <0.000000, 0.000000, 0.000000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>	//총기불꽃 (오른쪽, 아래로, 멀리)
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <0, 0, 0>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 5	//집탄도 // 총의 맞을 확률을 나타냄
+MaxPerturb          = 64  	// 현재 사용안함
+Range               = 5970	//사거리
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 62.0
+PVModelAspect	    = 1.333	
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\DesertEgle.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\DesertEagle.dtx"
+PVMuzzleFXName	    = "SA_Pistol_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\DesertEgle.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\DesertEagle.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Pistol_HH_Muzz0"
+HHMuzzleFXName1	    = "SA_Pistol_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Pistol_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\DesertEagle\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\DesertEagle\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\DesertEagle\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\DesertEagle\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\DesertEagle\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\DesertEagle\select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0  
+ShotsPerClip        = 7
+FireRecoilPitch	    = 3.000000
+FireRecoilDecay	    = 17.200000
+FireRecoilPitchMax  = 4.000000
+FireMaxGapOffset    = 30	
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 35
+ModName0	    = ""
+AmmoName0           = "SA_Eagle_Ammo"
+AIWeaponType	      = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 1
+AIMaxBurstShots	    = 5
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay 	    = 170
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.64
+PerturbDecreaseSpeedFire = 1.76
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.2
+PerturbMove	    = 0.3
+WeaponSndRadius	    = 700
+Performance	    = (40, 45, 47, 70)
+Description	    = 114
+IconNameIndex	    = 274
+
+/*
+** SA_Anaconda
+*/
+
+[Weapon2]
+
+Name		    = "SA_Anaconda" 
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 1
+OwnerType	    = 1
+Weight		    = 150.0
+Icon		    = "SA_Interface\weapon\C_Anaconda"
+Pos                 = <-0.300000, 0.000000, -0.700000>
+//Pos                 = <0.000000, 0.000000, 0.000000>
+MuzzlePos           = <0.0000000, 0.000000, 0.000000>	//총기불꽃 (오른쪽, 아래로, 멀리)
+MuzzlePitchModifier = 0.0000
+//BreachOffset	      = <2.000000, -4.0, 4.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 5
+MaxPerturb          = 10
+Range               = 5980
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 62.0
+PVModelAspect	    = 1.333333	
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\Anaconda.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    =  "SA_Weapons\Skins\PV\ColtAnaconda.dtx"
+PVMuzzleFXName	    = "SA_Pistol_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\Anaconda.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\Anaconda.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Pistol_HH_Muzz0"
+HHMuzzleFXName1	    = "SA_Pistol_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Pistol_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\ANACONDA\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\ANACONDA\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\ANACONDA\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\ANACONDA\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\ANACONDA\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\ANACONDA\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0  
+ShotsPerClip        = 6
+FireRecoilPitch	    = 2.000000
+FireRecoilDecay	    = 15.200000
+FireRecoilPitchMax  = 4.000000
+FireMaxGapOffset    = 30	
+FireCamRecoilYaw    = 0.01
+FireCamRecoilYawMax = 35
+ModName0	    = ""
+AmmoName0           = "SA_Anaconda_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 1
+AIMaxBurstShots	    = 5
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay 	    = 150
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.66
+PerturbDecreaseSpeedFire = 1.85
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.2
+PerturbMove	    = 0.3
+WeaponSndRadius	    = 700
+Performance	    = (40, 53, 47, 60)
+Description	    = 115
+IconNameIndex	    = 275
+
+/*
+** SA_AK74u
+*/
+
+[Weapon3]
+
+Name		    = "SA_AK74u"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 0
+OwnerType	    = 2
+Weight		    = 225.0
+Icon		    = "SA_Interface\weapon\AKS74U"
+//Pos                 = <0.000000, 0.100000, -0.200000>
+Pos                 = <0.000000, 0.000000, 0.000000>
+MuzzlePos           = <0.000000, 0.00000, 0.000000>	//총기불꽃 (오른쪽, 아래로, 멀리)
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <5.0000, -4.000000, 8.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb	    = 4
+MaxPerturb	    = 40
+Range               = 7600
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\AKs74.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\Aks74u.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz_NotSemiFire"
+HHModel             = "SA_Weapons\Models\TV\Aks74u.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\AKs74u.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\AK74U\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\AK74U\DRYFIRE.WAV" 
+ReloadSnd1          = "SA_Weapons\Snd\AK74U\clipout.wav" 
+ReloadSnd2          = "SA_Weapons\Snd\AK74U\clipin.wav" 
+ReloadSnd3          = "SA_Weapons\Snd\AK74U\boltup.wav" 
+SelectSnd           = "SA_Weapons\Snd\AK74U\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 30
+FireRecoilPitch	    = 0.50000
+FireRecoilDecay	    = 8.50000
+FireRecoilPitchMax  = 3.30000
+FireMaxGapOffset    = 10	
+FireCamRecoilYaw    = 0.3
+FireCamRecoilYawMax = 0.04
+ModName0	          = ""
+AmmoName0           = "SA_AK74u_Ammo"
+AIWeaponType	      = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 110
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.314
+PerturbDecreaseSpeedFire = 2.12
+PerturbDuck 	    = 0.1
+PerturbStandard	    = 0.2
+PerturbMove	    = 0.3
+WeaponSndRadius	    = 700
+Performance	    = (26, 72, 76, 58)
+Description	    = 116
+IconNameIndex	    = 276
+
+/*
+** SA_M4A3
+*/
+
+[Weapon4]
+Name		    = "SA_M4A3"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 0
+OwnerType	    = 1
+Weight		    = 245.0
+Icon		    = "SA_Interface\weapon\M4A1"
+//Pos                 = <0.00000, 0.10000, -0.1000>
+Pos                 = <0.00000, 0.00000, 0.0000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>	//총기불꽃 (오른쪽, 위로, 멀리)
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <3.00000, -11.000000, 7.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 3			// 수정 <1~ 50> 
+MaxPerturb          = 65		// 수정 <현재사용안함>
+Range               = 7600		// 수정 
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 57.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\m4a1.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\M4a1.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\M4A1.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\M4A1.dtx"
+HHModelScale        = <2.000000, 2.000000, 2.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\M4A3\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\M4A3\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\M4A3\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\M4A3\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\M4A3\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\M4A3\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 3000
+AIFireSndRadius	    = 2000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 30
+FireRecoilPitch	    = 0.42500			
+FireRecoilDecay	    = 8.500			
+FireRecoilPitchMax  = 3.300000
+FireMaxGapOffset    = 10			 
+FireCamRecoilYaw    = 0.35			
+FireCamRecoilYawMax = 0.05
+ModName0	    = ""
+AmmoName0           = "SA_M4A3_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 97
+HideWhenEmpty	    = 0
+PerturbDuck 	    = 0.0			
+PerturbStandard	    = 0.1			
+PerturbMove	    = 0.2			
+PerturbIncreaseSpeedFire = 0.320			
+PerturbDecreaseSpeedFire = 2.08	
+WeaponSndRadius	    = 700
+Performance	    = (32, 82, 87, 54)
+Description	    = 117
+IconNameIndex	    = 277
+
+/*
+** SA_MP5
+*/
+
+[Weapon5]
+Name		    = "SA_MP5"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 0
+OwnerType	    = 2
+IsDoubleGunType	    = 1
+Weight		    = 225.0
+//AttachmentName	    = "Li_Ingram_Attachment"
+Icon		    = "SA_Interface\Weapon\MP5"
+//Pos                 = <0.000000, 0.000000, -0.1500000>
+Pos                 = <0.000000, 0.000000, 0.0000000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>	//총기불꽃 (오른쪽, 아래로, 멀리)
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <3.250000, -4.500000, 4.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+BreachOffset2	    = <-7.00000, -5.000000, 4.000000>
+MinPerturb          = 3
+MaxPerturb          = 44
+Range               = 6950
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 60.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\mp5.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    =  "SA_Weapons\Skins\PV\mp5.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz_NotSemiFire"
+HHModel             = "SA_Weapons\Models\TV\Mp5.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\mp5.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\MP5N\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\MP5N\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\MP5N\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\MP5N\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\MP5N\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\MP5N\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 30
+FireRecoilPitch	    = 0.360000
+FireRecoilDecay	    = 8.00000
+FireRecoilPitchMax  = 1.70000
+FireMaxGapOffset    = 1		
+FireCamRecoilYaw    = 0.2
+FireCamRecoilYawMax = 0.02
+ModName0	    = ""
+AmmoName0           = "SA_MP5_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 92
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.302
+PerturbDecreaseSpeedFire = 2.1
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.1
+PerturbMove	    = 0.2
+WeaponSndRadius	    = 700
+Performance	    = (20, 86, 87, 35)
+Description	    = 118
+IconNameIndex	    = 278
+
+/*
+** SA_Dragunov
+*/
+
+[Weapon6]
+
+Name		    = "SA_Dragunov"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 4
+OwnerType	    = 1
+IsDoubleGunType	    = 0
+Weight		    = 275.0
+Icon		    = "SA_Interface\WEAPON\Dragunov"
+//Pos                 = <0.000000, 0.100000, -0.050000>
+Pos                 = <0.000000, 0.000000, 0.000000>
+MuzzlePos           = <0.0000000, 0.000000, 0.000000>	//총기불꽃 (오른쪽, 위로, 멀리)
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <1.50000, -2.000000, 5.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 0
+MaxPerturb          = 80
+Range               = 9780
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\Dragunov.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    =  "SA_Weapons\Skins\PV\dragunvo.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz_NotSemiFire"
+HHModel             = "SA_Weapons\Models\TV\dragunov.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\dragunvo.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\DRAGNOV\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\DRAGNOV\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\DRAGNOV\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\DRAGNOV\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\DRAGNOV\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\DRAGNOV\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 15000
+AIFireSndRadius	    = 800
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 5
+FireRecoilPitch	    = 3.100000
+FireRecoilDecay	    = 30.00000
+FireRecoilPitchMax  = 5.000000
+FireMaxGapOffset    = 30	
+FireCamRecoilYaw    = 0.50
+FireCamRecoilYawMax = 0.5
+ModName0	    = "Li_Scope"
+ModName1	    = "Li_Silencer"
+AmmoName0           = "SA_Dragunov_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.000000
+AIMaxBurstInterval  = 0.000000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 300
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 1.0
+PerturbDecreaseSpeedFire = 1.24
+PerturbDuck 	    = 0.9
+PerturbStandard	    = 0.9
+PerturbMove	    = 0.9
+WeaponSndRadius	    = 700
+Performance	    = (99, 26, 100, 81)
+Description	    = 119
+IconNameIndex	    = 279
+
+/*
+** SA_MSG90A
+*/
+
+[Weapon7]
+
+Name		    = "SA_MSG90A"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 4
+OwnerType	    = 1
+IsDoubleGunType	    = 0
+Weight		    = 240.0
+Icon		    = "SA_Interface\WEAPON\MSG90"
+//				
+Pos                 = <0.0000, 0.00000, 0.00000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>	//총기불꽃 (오른쪽, 아래로, 멀리)
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <6.0000, 0.000000, 3.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 1
+MaxPerturb          = 78
+Range               = 9870
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+ScopeSprScale	    = 0.8
+NoScopeSway	    = 1
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\msg90a.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\msg90A.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz_NotSemiFire"
+HHModel             = "SA_Weapons\Models\TV\Msg90A.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\msg90A.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\MSG90A1\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\MSG90A1\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\MSG90A1\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\MSG90A1\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\MSG90A1\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\MSG90A1\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 10
+FireRecoilPitch	    = 2.100000
+FireRecoilDecay	    = 29.00000
+FireRecoilPitchMax  = 4.000000
+FireMaxGapOffset    = 30	
+FireCamRecoilYaw    = 0.50
+FireCamRecoilYawMax = 0.5
+ModName0	    = "Li_Scope"
+ModName1	    = "Li_Silencer"
+AmmoName0           = "SA_MSG90A_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.000000
+AIMaxBurstInterval  = 0.000000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 250
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 1.0
+PerturbDecreaseSpeedFire = 1.24
+PerturbDuck 	    = 0.9
+PerturbStandard	    = 0.9
+PerturbMove	    = 0.9
+WeaponSndRadius	    = 700
+Performance	    = (75, 32, 99, 61)
+Description	    = 120
+IconNameIndex	    = 280
+
+/*
+** S_Grenade
+*/
+
+[Weapon8]
+
+Name		    = "S_Grenade"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 3
+OwnerType	    = 1
+Weight		    = 150.0
+Icon		    = "SA_Interface\WEAPON\G_400"
+Pos                 = <0.000000, 0.000000, 0.000000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.000000
+BreachOffset  	    = <0.000000, 0.000000, 0.000000>
+MinPerturb          = 0
+MaxPerturb          = 10
+Range               = 100000
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+FireType	    = 2
+PVModel	            = "SA_Weapons\Models\PV\Grenade.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\Grenade.dtx"
+PVMuzzleFXName	    = ""
+HHModel             = "SA_Weapons\Models\TV\grenade.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\Grenade.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = ""
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\GRENADE\Fire.wav"
+DryFireSnd          = ""
+ReloadSnd1          = "SA_Weapons\Snd\GRENADE\pinout.wav"
+ReloadSnd2          = ""
+SelectSnd           = "SA_Weapons\Snd\GRENADE\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 3000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 1
+AmmoMultiplier	    = 1
+FireRecoilPitch	    = 0.000000
+FireRecoilDecay	    = 0.500000
+FireRecoilPitchMax  = 4.000000
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 35
+AmmoName0           = "Timed Grenade"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 1
+AIMaxBurstShots	    = 5
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 580
+HideWhenEmpty	    = 0
+HiddenPiece0	    = "Object01"
+HiddenPiece1	    = "Object04"
+PerturbIncreaseSpeedFire = 0.0
+PerturbDecreaseSpeedFire = 1.0
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.0
+PerturbMove	    = 0.0
+WeaponSndRadius	    = 700
+Performance	    = (100, 0, 0, 0)
+Description	    = 121
+IconNameIndex	    = 281
+
+/*
+** SA_AKs47
+*/
+
+[Weapon9]
+
+Name		    = "SA_AKs47"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 0
+OwnerType	    = 2
+Weight		    = 247.0
+Icon		    = "SA_Interface\WEAPON\AK47"
+Pos                 = <0.000000, 0.25000, -0.30000>
+//Pos                 = <0.000000, 0.00000, 0.00000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <6.0000, 0.000000, 3.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 3
+MaxPerturb          = 40
+Range               = 7750
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 55.0
+PVModelAspect	    = 1.333333	
+ScopeSprScale	    = 0.8
+NoScopeSway	    = 1
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\AK47.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\ak47.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz_NotSemiFire"
+HHModel             = "SA_Weapons\Models\TV\AK47.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\ak47.dtx"
+//HHRenderStyle0	    = "RenderStyles\pv_envmap1.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\AK47\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\AK47\DRYFIRE.WAV" 
+ReloadSnd1          = "SA_Weapons\Snd\AK47\clipout.wav" 
+ReloadSnd2          = "SA_Weapons\Snd\AK47\clipin.wav" 
+ReloadSnd3          = "SA_Weapons\Snd\AK47\boltup.wav" 
+SelectSnd           = "SA_Weapons\Snd\AK47\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 30
+FireRecoilPitch	    = 0.75000
+FireRecoilDecay	    = 11.00000
+FireRecoilPitchMax  = 4.70000
+FireMaxGapOffset    = 50		
+FireCamRecoilYaw    = 0.45
+FireCamRecoilYawMax = 0.06
+ModName0	          = ""
+AmmoName0           = "SA_AKs47_Ammo"
+AIWeaponType	      = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 110
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.327
+PerturbDecreaseSpeedFire = 2.10
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.1
+PerturbMove	    = 0.2
+WeaponSndRadius	    = 700
+Performance	    = (43, 72, 87, 85)
+Description	    = 122
+IconNameIndex	    = 282
+
+/*
+** SA_Beretta
+*/
+
+[Weapon10]
+Name		    = "SA_Beretta"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 1
+OwnerType	    = 2	
+Weight		    = 150.0
+Icon		    = "SA_Interface\weapon\B92Fs"
+Pos                 = <-0.250000, 0.000000, -0.700000>
+//Pos                 = <0.000000, 0.00000, 0.00000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 5
+MaxPerturb          = 5
+Range               = 5400
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 62.0
+PVModelAspect	    = 1.333333	
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\Bereta92.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3 	    = "SA_Weapons\Skins\PV\Beretta92fs.dtx"
+PVMuzzleFXName	    = "SA_Pistol_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\Beretta92fs.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\Beretta92fs.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Pistol_HH_Muzz0"
+HHMuzzleFXName1	    = "SA_Pistol_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Pistol_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\Beretta\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\Beretta\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\Beretta\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\Beretta\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\Beretta\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\Beretta\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0  
+ShotsPerClip        = 15
+FireRecoilPitch	    = 1.300000
+FireRecoilDecay	    = 15.200000
+FireRecoilPitchMax  = 3.000000
+FireMaxGapOffset    = 30	
+FireCamRecoilYaw    = 0.20
+FireCamRecoilYawMax = 0.02
+ModName0	    = ""
+AmmoName0           = "SA_Beretta_Ammo"
+AIWeaponType	      = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 1
+AIMaxBurstShots	    = 5
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay 	    = 100
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.6
+PerturbDecreaseSpeedFire = 1.75
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.2
+PerturbMove	    = 0.3
+WeaponSndRadius	    = 700
+Performance	    = (20, 80, 47, 33)
+Description	    = 123
+IconNameIndex	    = 283
+
+/*
+** SA_M16A1
+*/
+
+[Weapon11]
+Name		    = "SA_M16A1"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 0
+OwnerType	    = 2
+IsDoubleGunType	    = 1
+Weight		    = 245.0
+Icon		    = "SA_Interface\Weapon\M16"
+Pos                 = <0.000000, 0.000000, -0.1500000>
+//Pos                 = <0.000000, 0.00000, 0.00000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <3.250000, -4.500000, 4.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+BreachOffset2	    = <-7.00000, -5.000000, 4.000000>
+MinPerturb          = 4
+MaxPerturb          = 77
+Range               = 7430
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\M16A1.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\M16A1.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz"				// 1인칭 효과 없음
+HHModel             = "SA_Weapons\Models\TV\M16A1.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\M16A1.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\M16A1\fire.wav"		// 관련 sound 없음
+DryFireSnd          = "SA_Weapons\Snd\M16A1\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\M16A1\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\M16A1\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\M16A1\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\M16A1\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 30
+FireRecoilPitch	    = 0.6000
+FireRecoilDecay	    = 10.5000
+FireRecoilPitchMax  = 4.00000
+FireMaxGapOffset    = 40	
+FireCamRecoilYaw    = 0.45
+FireCamRecoilYawMax = 0.05
+ModName0	    = ""
+AmmoName0           = "SA_M16A1_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 97
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.333
+PerturbDecreaseSpeedFire = 2.08
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.1
+PerturbMove	    = 0.3
+WeaponSndRadius	    = 700
+Performance	    = (32, 82, 86, 70)
+Description	    = 124
+IconNameIndex	    = 284
+
+/*
+** SA_Remington
+*/
+
+[Weapon12]
+
+Name		    = "SA_Remington"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 5
+OwnerType	    = 2
+Weight		    = 247.0
+Icon		    = "SA_Interface\weapon\SG_870"
+Pos                 = <0.250000, 0.00000, -0.14000>
+MuzzlePos           = <0.000000, 0.00000, 0.000000>
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <5.0000, -4.000000, 8.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb	    = 20
+MaxPerturb	    = 44
+Range               = 5100
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 5
+PVModelFOVY	    = 60.0
+PVModelAspect	    = 1.333333	
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\Remington870.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\remington870.dtx"
+PVSkin4		    = "SA_Weapons\Skins\PV\bullet.dtx"
+PVMuzzleFXName	    = "SA_ShotGun_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\Remington870.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\remington870.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_ShotGun_HH_Muzz0"
+HHMuzzleFXName1	    = "SA_ShotGun_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_ShotGun_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\Remington\fire.WAV"
+DryFireSnd          = "SA_Weapons\Snd\Remington\dryfire.WAV" 
+ReloadSnd1          = "SA_Weapons\Snd\Remington\clipin.WAV" 
+ReloadSnd2          = "SA_Weapons\Snd\Remington\boltup.WAV" 
+ReloadSnd3          = "SA_Weapons\Snd\Remington\boltup.WAV" 
+SelectSnd           = "SA_Weapons\Snd\Remington\Select.WAV"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 7
+FireRecoilPitch	    = 3.50000
+FireRecoilDecay	    = 17.2000
+FireRecoilPitchMax  = 4.00000
+FireMaxGapOffset    = 30	
+FireCamRecoilYaw    = 0.5
+FireCamRecoilYawMax = 0.05
+ModName0	    = ""
+AmmoName0           = "SA_Remington_Ammo"
+AIWeaponType	      = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 100
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.5
+PerturbDecreaseSpeedFire = 1.74
+PerturbDuck 	    = 0.5
+PerturbStandard	    = 0.5
+PerturbMove	    = 0.5
+WeaponSndRadius	    = 700
+Performance	    = (100, 0, 0, 70)
+Description	    = 125
+IconNameIndex	    = 285
+
+
+/*
+** SA_Spas
+*/
+
+[Weapon13]
+
+Name		    = "SA_Spas"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 5
+OwnerType	    = 2
+Weight		    = 244.0
+Icon		    = "SA_Interface\weapon\ASG12"
+Pos                 = <0.000000, 0.100000, -0.250000>
+//Pos                 = <0.000000, 0.00000, 0.00000>
+MuzzlePos           = <0.000000, 0.00000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb	    = 20
+MaxPerturb	    = 33
+Range               = 5230
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 4
+PVModelFOVY	    = 69.0
+PVModelAspect	    = 1.333333	
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\Spas12.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\Spas12.dtx"
+PVSkin4		    = "SA_Weapons\Skins\PV\bullet.dtx"
+PVMuzzleFXName	    = "SA_ShotGun_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\Spas12.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\SPAS12.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_ShotGun_HH_Muzz0"
+HHMuzzleFXName1	    = "SA_ShotGun_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_ShotGun_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\SPAS\FIRE.WAV"
+DryFireSnd          = "SA_Weapons\Snd\SPAS\DRYFIRE.WAV" 
+ReloadSnd1          = "SA_Weapons\Snd\SPAS\Clipin.WAV" 
+ReloadSnd2          = "SA_Weapons\Snd\SPAS\Boltup.WAV"
+ReloadSnd3          = "SA_Weapons\Snd\SPAS\Boltup.WAV"
+SelectSnd           = "SA_Weapons\Snd\SPAS\Select.WAV"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 10
+FireRecoilPitch	    = 2.70000
+FireRecoilDecay	    = 17.3000
+FireRecoilPitchMax  = 4.500000
+FireMaxGapOffset    = 30	
+FireCamRecoilYaw    = 0.5
+FireCamRecoilYawMax = 0.05
+ModName0	    = ""
+AmmoName0           = "SA_Spas_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 300
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.5
+PerturbDecreaseSpeedFire = 1.74
+PerturbDuck 	    = 0.5
+PerturbStandard	    = 0.5
+PerturbMove	    = 0.5
+WeaponSndRadius	    = 700
+Performance	    = (70, 26, 0, 72)
+Description	    = 126
+IconNameIndex	    = 286
+
+/*
+** SA_FAMAS
+*/
+
+[Weapon14]
+Name		    = "SA_FAMAS"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 0
+OwnerType	    = 2
+IsDoubleGunType	    = 0
+Weight		    = 245.0
+Icon		    = "SA_Interface\Weapon\FAMAS_F1"
+Pos                 = <-0.020000, 0.050000, -0.490000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 3
+MaxPerturb          = 55
+Range               = 7320
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 55.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\FAMAS_F1.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\Famas.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\Famasf1.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\famas.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\FAMAS\fire.wav"		// 관련 sound 없음
+DryFireSnd          = "SA_Weapons\Snd\FAMAS\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\FAMAS\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\FAMAS\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\FAMAS\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\FAMAS\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 25
+FireRecoilPitch	    = 0.45000
+FireRecoilDecay	    = 8.5000
+FireRecoilPitchMax  = 4.30000
+FireMaxGapOffset    = 20	
+FireCamRecoilYaw    = 0.45
+FireCamRecoilYawMax = 0.04
+ModName0	    = ""
+AmmoName0           = "SA_FAMAS_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 90
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.300
+PerturbDecreaseSpeedFire = 2.20
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.1
+PerturbMove	    = 0.2
+WeaponSndRadius	    = 700
+Performance	    = (32, 88, 87, 66)
+Description	    = 127
+IconNameIndex	    = 287
+
+/*
+** SA_G36
+*/
+
+[Weapon15]
+Name		    = "SA_G36"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 0
+OwnerType	    = 2
+IsDoubleGunType	    = 0
+Weight		    = 245.0
+Icon		    = "SA_Interface\Weapon\G36K"
+Pos                 = <0.000000, 0.000000, -0.1500000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 3
+MaxPerturb          = 70
+Range               = 7980
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\G36.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\G36.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\G36.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\G36.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\G36\fire.wav"		// 관련 sound 없음
+DryFireSnd          = "SA_Weapons\Snd\G36\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\G36\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\G36\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\G36\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\G36\Select.wav"
+DeselectSnd         = ""	
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 30
+FireRecoilPitch	    = 0.500000
+FireRecoilDecay	    = 9.00000
+FireRecoilPitchMax  = 4.00000
+FireMaxGapOffset    = 10
+FireCamRecoilYaw    = 0.5
+FireCamRecoilYawMax = 0.05
+ModName0	    = "Half_Scope"
+AmmoName0           = "SA_G36_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 97
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.321
+PerturbDecreaseSpeedFire = 2.05
+SpecialModeDecrease = 1.32
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.0
+PerturbMove	    = 0.2
+WeaponSndRadius	    = 700
+Performance	    = (31, 82, 90, 70)
+Description	    = 128
+IconNameIndex	    = 288
+
+/*
+** SA_P90
+*/
+
+[Weapon16]
+Name		    = "SA_P90"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 0
+OwnerType	    = 2
+IsDoubleGunType	    = 0
+Weight		    = 225.0
+Icon		    = "SA_Interface\Weapon\P90"
+Pos                 = <0.000000, 0.00000, 0.00000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 5
+MaxPerturb          = 55
+Range               = 6430
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\P90.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\P90.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\P90.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\P90.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\P90\fire.wav"		// 관련 sound 없음
+DryFireSnd          = "SA_Weapons\Snd\P90\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\P90\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\P90\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\P90\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\P90\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 50
+FireRecoilPitch	    = 0.530000
+FireRecoilDecay	    = 10.00000
+FireRecoilPitchMax  = 3.20000
+FireMaxGapOffset    = 15
+FireCamRecoilYaw    = 0.25
+FireCamRecoilYawMax = 0.02
+ModName0	    = ""
+AmmoName0           = "SA_P90_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 90
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.34
+PerturbDecreaseSpeedFire = 2.14
+PerturbDuck 	    = 0.1
+PerturbStandard	    = 0.3
+PerturbMove	    = 0.3
+WeaponSndRadius	    = 700
+Performance	    = (22, 88, 66, 59)
+Description	    = 129
+IconNameIndex	    = 289
+
+/*
+** SA_SSG69
+*/
+
+[Weapon17]
+Name		    = "SA_SSG69"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 4
+OwnerType	    = 1
+IsDoubleGunType	    = 0
+Weight		    = 225.0
+Icon		    = "SA_Interface\Weapon\ScoutSR69"
+Pos                 = <0.000000, 0.00000, -0.30000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 1
+MaxPerturb          = 78
+Range               = 9870
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+ScopeSprScale	    = 0.8
+NoScopeSway	    = 1
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\SSG69.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\SSG69.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz_NotSemiFire"
+HHModel             = "SA_Weapons\Models\TV\SSG69.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\SSG69.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\SSG69\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\SSG69\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\SSG69\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\SSG69\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\SSG69\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\SSG69\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 10
+FireRecoilPitch	    = 0.500000
+FireRecoilDecay	    = 20.30000
+FireRecoilPitchMax  = 4.000000
+FireMaxGapOffset    = 20
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 0.002
+ModName0	    = "Li_Scope"
+ModName1	    = "Li_Silencer"
+AmmoName0           = "SA_SSG69_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.000000
+AIMaxBurstInterval  = 0.000000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 100
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 1.0
+PerturbDecreaseSpeedFire = 1.84
+PerturbDuck 	    = 0.9
+PerturbStandard	    = 0.9
+PerturbMove	    = 0.9
+WeaponSndRadius	    = 700
+Performance	    = (95, 0, 100, 45)
+Description	    = 130
+IconNameIndex	    = 290
+
+/*
+** SA_UZI
+*/
+
+[Weapon18]
+Name		    = "SA_UZI"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 0
+OwnerType	    = 2
+IsDoubleGunType	    = 0
+Weight		    = 170.0
+Icon		    = "SA_Interface\Weapon\SMGU101"
+Pos                 = <-0.250000, 0.000000, -0.700000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 7
+MaxPerturb          = 70
+Range               = 5430
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 60.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\uzi.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\uzi.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz_NotSemiFire"
+HHModel             = "SA_Weapons\Models\TV\uzi.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\uzi.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\UZI\fire.wav"		// 관련 sound 없음
+DryFireSnd          = "SA_Weapons\Snd\UZI\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\UZI\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\UZI\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\UZI\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\UZI\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 25
+FireRecoilPitch	    = 0.450000
+FireRecoilDecay	    = 8.50000
+FireRecoilPitchMax  = 2.600000
+FireMaxGapOffset    = 15
+FireCamRecoilYaw    = 0.3
+FireCamRecoilYawMax = 0.02
+ModName0	    = ""
+AmmoName0           = "SA_UZI_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 92
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.333
+PerturbDecreaseSpeedFire = 2.1
+PerturbDuck 	    = 0.1
+PerturbStandard	    = 0.3
+PerturbMove	    = 0.3
+WeaponSndRadius	    = 700
+Performance	    = (20, 86, 66, 49)
+Description	    = 131
+IconNameIndex	    = 291
+
+/*
+** SA_USP45
+*/
+
+[Weapon19]
+Name		    = "SA_USP45"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 1
+OwnerType	    = 2
+IsDoubleGunType	    = 0
+Weight		    = 150.0
+Icon		    = "SA_Interface\Weapon\CUSP"
+Pos                 = <-0.250000, 0.000000, -0.700000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 5
+MaxPerturb          = 20
+Range               = 5730
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 62.0
+PVModelAspect	    = 1.333333	
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\USP45.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\USP45.dtx"
+PVMuzzleFXName	    = "SA_Pistol_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\USP45.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\USP45.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Pistol_HH_Muzz0"
+HHMuzzleFXName1	    = "SA_Pistol_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Pistol_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\USP45\fire.wav"		// 관련 sound 없음
+DryFireSnd          = "SA_Weapons\Snd\USP45\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\USP45\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\USP45\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\USP45\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\USP45\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 12
+FireRecoilPitch	    = 0.70000
+FireRecoilDecay	    = 10.00000
+FireRecoilPitchMax  = 2.000000
+FireCamRecoilYaw    = 0.0
+FireCamRecoilYawMax = 0
+ModName0	    = ""
+AmmoName0           = "SA_USP45_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 100
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.6
+PerturbDecreaseSpeedFire = 1.81
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.2
+PerturbMove	    = 0.3
+WeaponSndRadius	    = 700
+Performance	    = (19, 80, 47, 27)
+Description	    = 132
+IconNameIndex	    = 292
+
+
+//[MURSUM]====================================
+/*
+** SA_FlashBang
+*/
+
+[Weapon20]
+
+Name		    = "SA_FlashBang"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 3
+OwnerType	    = 1
+Weight		    = 150.0
+Icon		    = "SA_Interface\Weapon\F_401"
+Pos                 = <0.000000, 0.000000, 0.000000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.000000
+BreachOffset  	    = <0.000000, 0.000000, 0.000000>
+MinPerturb          = 0
+MaxPerturb          = 10
+Range               = 100000
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+FireType	    = 2
+PVModel	            = "SA_Weapons\Models\PV\Flashbang.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\FlashBang.dtx"
+PVMuzzleFXName	    = ""
+HHModel             = "SA_Weapons\Models\TV\Flashbang.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\Flashbang.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = ""
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = ""
+DryFireSnd          = ""
+ReloadSnd1          = "SA_Weapons\Snd\FLASHBANG\pinout.wav"
+ReloadSnd2          = ""
+SelectSnd           = "SA_Weapons\Snd\FLASHBANG\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 2
+AmmoMultiplier	    = 1
+FireRecoilPitch	    = 0.000000
+FireRecoilDecay	    = 0.500000
+FireRecoilPitchMax  = 4.000000
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 35
+AmmoName0           = "FlashBang"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 1
+AIMaxBurstShots	    = 5
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 580
+HideWhenEmpty	    = 0
+HiddenPiece0	    = "Object01"
+HiddenPiece1	    = "Object04"
+PerturbIncreaseSpeedFire = 0.0
+PerturbDecreaseSpeedFire = 1.0
+PerturbDuck 	    = 0
+PerturbStandard	    = 0
+PerturbMove	    = 0
+WeaponSndRadius	    = 700
+Performance	    = (0, 0, 0, 0)
+Description	    = 133
+IconNameIndex	    = 293
+
+[weapon21]
+Name		    = "TimeBomb"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+//AniType		    = 3
+AniType		    = 6
+Weight		    = 225.0
+Icon                = "SA_Interface\weapon\C4"
+Pos                 = <0.000000, 0.00000, 0.000000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.000000
+BreachOffset	    = <0.000000, 0.000000, 0.000000>
+MinPerturb          = 0
+MaxPerturb          = 10
+Range               = 100
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+FireType	    = 3
+PVModel	            = "SA_WEAPONS\MODELS\PV\TimeBomb.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_WEAPONS\SKINS\PV\timebomb.dtx" 
+PVMuzzleFXName	    = ""
+HHModel             = "SA_WEAPONS\MODELS\TV\TimeBomb.ltb"
+HHSkin0             = "SA_WEAPONS\SKINS\TV\TimeBomb.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = ""
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = ""
+DryFireSnd          = ""
+ReloadSnd1          = "SA_Weapons\Snd\TimeBomb\buttonclick.wav"
+ReloadSnd2          = ""
+SelectSnd           = "SA_Weapons\Snd\TimeBomb\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 1
+FireRecoilPitch	    = 0.000000
+FireRecoilDecay	    = 0.500000
+AmmoName0           = "Time Bomb"	//Bombable.cpp 에서 사용하는 이름. 바꾸지 마시오!
+AIWeaponType	    = 0
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 1
+AIMaxBurstShots	    = 5
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay   	    = 4000
+HideWhenEmpty	    = 1
+IsAmmo		    = 1
+HiddenPiece0	    = ""
+HiddenPiece1	    = ""
+PerturbIncreaseSpeedFire = 0.0
+PerturbDecreaseSpeedFire = 1.0
+WeaponSndRadius	    = 700
+IconNameIndex	    = 294
+
+/*
+** SA_TRG21
+*/
+
+[Weapon22]
+Name		    = "SA_TRG21"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 4
+OwnerType	    = 1
+IsDoubleGunType	    = 0
+Weight		    = 275.0
+Icon		    = "SA_Interface\Weapon\Trg21"
+Pos                 = <0.000000, 0.00000, -0.30000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 0
+MaxPerturb          = 78
+Range               = 9870
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.333333	
+ScopeSprScale	    = 0.8
+NoScopeSway	    = 1
+FireType	    = 1
+PVModel	            = "SA_Weapons\Models\PV\TRG21.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\TRG21.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz_NotSemiFire"
+HHModel             = "SA_Weapons\Models\TV\Trg21.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\Trg21.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\Trg21\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\Trg21\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\Trg21\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\Trg21\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\Trg21\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\Trg21\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 5
+FireRecoilPitch	    = 2.500000
+FireRecoilDecay	    = 20.30000
+FireRecoilPitchMax  = 4.000000
+FireMaxGapOffset    = 20
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 0
+ModName0	    = "Li_Scope"
+ModName1	    = "Li_Silencer"
+AmmoName0           = "SA_TRG21_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.000000
+AIMaxBurstInterval  = 0.000000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 100
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 1.0
+PerturbDecreaseSpeedFire = 1.54
+PerturbDuck 	    = 0.9
+PerturbStandard	    = 0.9
+PerturbMove	    = 0.9
+WeaponSndRadius	    = 700
+Performance	    = (100, 0, 100, 85)
+Description	    = 250
+IconNameIndex	    = 295
+
+
+
+
+
+/*
+** SA_MG43
+*/
+
+[Weapon23]
+Name		    = "SA_MG43"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 0
+OwnerType	    = 2
+IsDoubleGunType	    = 0
+Weight		    = 290.0
+Icon		    = "SA_Interface\Weapon\mg43"
+//Pos                 = <-0.110000, -0.080000, -0.000000>
+Pos                 = <0.000000, 0.000000, -1.00000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 7
+MaxPerturb          = 70
+Range               = 5430
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 50
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\MG43.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\MG43.dtx"
+PVSkin4		    = "SA_Weapons\Skins\PV\MG43_2.dtx"
+//PVSkin1             = "SA_Weapons\Skins\PV\mg43.dtx"
+//PVSkin2		    = "SA_Weapons\Skins\PV\mg43_2.dtx"
+//PVRenderStyle0 	    = "RenderStyles\default.ltb"
+//PVRenderStyle1 	    = "RenderStyles\pv_envmap1.ltb"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\MG43.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\MG43.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\mg43\fire.wav"		// 관련 sound 없음
+DryFireSnd          = "SA_Weapons\Snd\mg43\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\mg43\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\mg43\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\mg43\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\mg43\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 100
+FireRecoilPitch	    = 0.750000
+FireRecoilDecay	    = 11.50000
+FireRecoilPitchMax  = 5.20000
+FireMaxGapOffset    = 50		
+FireCamRecoilYaw    = 0.67
+FireCamRecoilYawMax = 0.07
+ModName0	    = ""
+AmmoName0           = "SA_MG43_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 110
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.41
+PerturbDecreaseSpeedFire = 2.10
+PerturbDuck 	    = 0.1
+PerturbStandard	    = 0.3
+PerturbMove	    = 0.5
+WeaponSndRadius	    = 700
+Performance	    = (40, 86, 65, 90)
+Description	    = 249
+IconNameIndex	    = 297
+
+
+/*
+** SA_SCAR
+*/
+
+[Weapon24]
+Name		    = "SA_SCAR"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType	    	    = 0
+OwnerType	    = 2
+IsDoubleGunType	    = 0
+Weight		    = 235.0
+Icon		    = "SA_Interface\Weapon\Scar"
+Pos                 = <0.100000, 0.000000, 0.200000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 3
+MaxPerturb          = 30
+Range               = 7430
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 50
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\fn_scar.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\fn_scar512.dtx"
+//PVSkin1             = "SA_Weapons\Skins\PV\fn_scar512.dtx"
+//PVSkin2		    = "SA_TexFX\RenderStyle\clouds.dtx"
+//PVRenderStyle0 	    = "RenderStyles\default.ltb"
+//PVRenderStyle1 	    = "RenderStyles\pv_envmap1.ltb"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\FN_scar.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\FN_scar.dtx"
+//HHRenderStyle0	    = "RenderStyles\characterlight.ltb"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz_NotSemiFire"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1_NotSemiFire"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2_NotSemiFire"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\scar\fire.wav"		// 관련 sound 없음
+DryFireSnd          = "SA_Weapons\Snd\scar\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\scar\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\scar\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\scar\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\scar\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 2000
+AIFireSndRadius	    = 1000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 30
+FireRecoilPitch	    = 0.55000			
+FireRecoilDecay	    = 9.000			
+FireRecoilPitchMax  = 3.700000
+FireMaxGapOffset    = 20			 
+FireCamRecoilYaw    = 0.35			
+FireCamRecoilYawMax = 0.03
+ModName0	    = ""
+AmmoName0           = "SA_SCAR_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 97
+HideWhenEmpty	    = 0
+PerturbIncreaseSpeedFire = 0.31			
+PerturbDecreaseSpeedFire = 2.1
+PerturbDuck 	    = 0.0
+PerturbStandard	    = 0.1
+PerturbMove	    = 0.2
+WeaponSndRadius	    = 700
+Performance	    = (34, 76, 87, 60)
+Description	    = 248
+IconNameIndex	    = 296
+
+/*
+** SA_K2
+*/
+
+[Weapon25]
+Name		    = "SA_K2"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType		    = 0
+OwnerType	    = 1
+Weight		    = 245.0
+Icon		    = "SA_Interface\weapon\K2"
+//Pos                 = <0.00000, 0.10000, -0.1000>
+Pos                 = <0.00000, 0.00000, 0.0000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>	//총기불꽃 (오른쪽, 위로, 멀리)
+MuzzlePitchModifier = 0.0000
+//BreachOffset	    = <3.00000, -11.000000, 7.000000>
+BreachOffset	      = <5.000000, -5.000000, 20.000000>
+MinPerturb          = 3			// 수정 <1~ 50> 
+MaxPerturb          = 65		// 수정 <현재사용안함>
+Range               = 7600		// 수정 
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 57.0
+PVModelAspect	    = 1.333333	
+FireType	    = 0
+PVModel	            = "SA_Weapons\Models\PV\k2.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\k2.dtx"
+PVMuzzleFXName	    = "SA_Rifle_PV_Muzz"
+HHModel             = "SA_Weapons\Models\TV\k2.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\k2.dtx"
+HHModelScale        = <2.000000, 2.000000, 2.000000>
+HHMuzzleFXName0	    = "SA_Rifle_HH_Muzz"
+HHMuzzleFXName1	    = "SA_Rifle_HH_Muzz1"
+HHMuzzleFXName2	    = "SA_Rifle_HH_Muzz2"
+SilencedFireSnd     = ""
+AltFireSnd          = ""
+FireSnd	            = "SA_Weapons\Snd\k2\fire.wav"
+DryFireSnd          = "SA_Weapons\Snd\k2\DRYFIRE.WAV"
+ReloadSnd1          = "SA_Weapons\Snd\k2\clipout.wav"
+ReloadSnd2          = "SA_Weapons\Snd\k2\clipin.wav"
+ReloadSnd3          = "SA_Weapons\Snd\k2\boltup.wav"
+SelectSnd           = "SA_Weapons\Snd\k2\Select.wav"
+DeselectSnd         = ""
+FireSndRadius       = 3000
+AIFireSndRadius	    = 2000
+EnvironmentMap      = 0
+InfiniteAmmo        = 0
+ShotsPerClip        = 30
+FireRecoilPitch	    = 0.42500			
+FireRecoilDecay	    = 9.500			
+FireRecoilPitchMax  = 4.200000
+FireMaxGapOffset    = 30			 
+FireCamRecoilYaw    = 0.4			
+FireCamRecoilYawMax = 0.05
+ModName0	    = ""
+AmmoName0           = "SA_K2_Ammo"
+AIWeaponType	    = 1
+AIMinBurstInterval  = 0.500000
+AIMaxBurstInterval  = 1.500000
+AIMinBurstShots	    = 3
+AIMaxBurstShots	    = 9
+AIAnimatesReloads   = 1
+LooksDangerous	    = 1
+FireDelay	    = 97
+HideWhenEmpty	    = 0
+PerturbDuck 	    = 0.0			
+PerturbStandard	    = 0.1			
+PerturbMove	    = 0.2			
+PerturbIncreaseSpeedFire = 0.330			
+PerturbDecreaseSpeedFire = 2.1	
+WeaponSndRadius	    = 700
+Performance	    = (34, 82, 87, 64)
+Description	    = 318
+IconNameIndex	    = 317
+
+
+
+/************************************************************************
+**
+** MOD
+** 
+** Mod definitions specify the properties making up a
+** weapon modification.
+**
+** All modification definitions should contain the following
+** properties:
+**
+**	Name (String)
+**
+**		User friendly name used in DEdit.
+**
+**	Socket (String)
+**
+**		Name of the model socket to attach the mod model to.
+**
+**	NameId (Integer)
+**
+**		Id that maps to the gear name (stored in CRes.dll)	
+**
+**	DescriptionId (Integer)
+**
+**		Id that maps to the weapon description (stored in CRes.dll)	
+**
+**	Icon (String)
+**
+**		Name of the interface icon associated with the ammo type.
+**
+**	Type (Integer)	
+**
+**		Specifies the type of mod.  Valid values are:
+**
+**		0 - Silencer
+**		1 - Scope
+**
+**	AttachModel (String)
+**
+**		Name of the model attachment associated with the mod.
+**
+**	AttachSkin0-N (String)
+**
+**		Name of the skin(s) associated with the mod attachment model.
+**      There can be any number of skins: AttachSkin0, AttachSkin1, ..., AttachSkinN
+**
+**  AttachRenderStyle0-N (String)
+**
+**		Name of the render style file ltb(s).
+**      There can be any number of render styles: AttachRenderStyle0, AttachRenderStyle1, ..., AttachRenderStyleN
+**
+**	AttachScale (Vector)
+**
+**		Scale of the mod attachment model.
+**
+**	ZoomLevel (Integer)
+**
+**		Level the weapon can zoom to (Valid levels are 1, 2, and 3.
+**		0 = can't zoom). Ignored for non-scope mods.
+**
+**	NightVision (Integer)
+**
+**		Does the mod provide night vision (1 = true, 0 = false).
+**		Ignored for non-scope mods.
+**
+**	Integrated (Integer)
+**
+**		Is the mod built into the weapon (1 = true, 0 = false).
+**
+**	Priority (Integer)
+**
+**		This is used for weapons that have more than one mod of the same
+**		type (e.g., two scopes).  This field indicates which should be used
+**		if the weapon has both mods (the highest priority is used).  NOTE:
+**		this is a number between 0 and 255, that should default to 0.
+**
+**	ZoomInSound (String)
+**
+**		Name of the sound that is played when the weapon is zoomed in.
+**
+**	ZoomOutSound (String)
+**
+**		Name of the sound that is played when the weapon is zoomed out.
+**
+**	PickUpSound (String)
+**
+**		Name of the sound that is played when the mod is picked up (either
+**		absolute path to sound or name of soundbutes sound)
+**
+**	RespawnSound (String)
+**
+**		Name of the sound that is played when the mod respawns in multiplayer
+**		(either absolute path to sound or name of the soundbutes.txt sound)
+**
+**	PowerupModel (String)
+**
+**		Name of the powerup model associated with the mod.
+**
+**	PowerupSkin0-N (String)
+**
+**		Name of the powerup skin(s) associated with the mod.
+**      There can be any number of skins: PowerupSkin0, PowerupSkin1, ..., PowerupSkinN
+**
+**  PowerupRenderStyle0-N (String)
+**
+**		Name of the render style file ltb(s).
+**      There can be any number of render styles: PowerupRenderStyle0, PowerupRenderStyle1, ..., PowerupRenderStyleN
+**
+**	PowerupModelScale (Float)
+**
+**		The scaling factor used with the powerup model. 
+**		(same model as attach model)
+**
+**	TintColor (Vector)
+**
+**		Color to tint the screen when gear is picked up (r, g, b)
+**
+**	TintTime (Float)
+**
+**		Duration in seconds of screen tint when gear is picked up
+**
+**	AISilencedFireSndRadius (Integer)
+**
+**		The radius of volume that silenced fire sounds make, w.r.t to AI's senses
+**		NOTE: this value only works with Type = 0 mods.
+*/
+
+/*
+** Li_Silencer
+*/
+
+/*
+** PILE
+*/
+
+[Weapon26]
+Name                = "PILE"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType             = 2
+OwnerType	    = 0
+Weight		    = 0.0
+Icon		    = "SA_Interface\WEAPON\knife"
+//Pos                 = <0, 0.2, 0.1>
+Pos                 = <0, 0, 0>
+BreachOffset	    = <0.000000, 0.200000, 0.200000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+MinPerturb          = 1
+MaxPerturb          = 1
+Range               = 105
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.33	
+FireType	    = 0
+PVModel		    = "SA_Weapons\Models\PV\Knife.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\KNIFE.DTX"
+PVMuzzleFXName      = ""
+PVAttachFXName0	    = "SA_SwordTrail"
+HHModel             = "SA_Weapons\Models\TV\knife.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\knife.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = ""
+SilencedFireSnd     = ""
+FireSnd	            = "SA_Weapons\Snd\KNIFE\FIRE.wav"
+ReloadSnd2	    = "SA_Weapons\Snd\KNIFE\SELECT.wav"
+DeselectSnd         = ""
+FireSndRadius       = 128
+AIFireSndRadius	    = 128
+EnvironmentMap      = 0
+InfiniteAmmo        = 1
+ShotsPerClip        = 1
+FireRecoilPitch     = 0.000000
+FireRecoilDecay     = 2.000000
+FireRecoilPitchMax  = 0.000000
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 35
+AmmoName0           = "SA_Pile_Ammo"
+AIWeaponType	    = 2
+AIMinBurstInterval  = 0.000000
+AIMaxBurstInterval  = 0.000000
+AIMinBurstShots     = 0
+AIMaxBurstShots     = 0
+AIAnimatesReloads   = 0
+LooksDangerous      = 1
+FireDelay	    = 300
+HideWhenEmpty       = 0
+HolsterAttachment   = ""
+PerturbIncreaseSpeedFire = 0
+PerturbDecreaseSpeedFire = 1.8
+PerturbDuck 	    = 0.0   // (0.0~ 0.9)
+PerturbStandard	    = 0.0
+PerturbMove	    = 0.0
+WeaponSndRadius	    = 700
+Performance	    = (20, 26, 100, 0)
+Description	    = 113
+IconNameIndex	    = 273
+
+
+
+/*
+** "SA_DesertEagle"
+*/
+
+/*
+** VAMPIREKNIFE
+*/
+
+[Weapon27]
+Name                = "VAMPIREKNIFE"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType             = 2
+OwnerType	    = 0
+Weight		    = 0.0
+Icon		    = "SA_Interface\WEAPON\knife"
+//Pos                 = <0, 0.2, 0.1>
+Pos                 = <0, 0, 0>
+BreachOffset	    = <0.000000, 0.200000, 0.200000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+MinPerturb          = 1
+MaxPerturb          = 1
+Range               = 105
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.33	
+FireType	    = 0
+PVModel		    = "SA_Weapons\Models\PV\Knife.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\KNIFE.DTX"
+PVMuzzleFXName      = ""
+PVAttachFXName0	    = "SA_SwordTrail"
+HHModel             = "SA_Weapons\Models\TV\knife.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\knife.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = ""
+SilencedFireSnd     = ""
+FireSnd	            = "SA_Weapons\Snd\KNIFE\FIRE.wav"
+ReloadSnd2	    = "SA_Weapons\Snd\KNIFE\SELECT.wav"
+DeselectSnd         = ""
+FireSndRadius       = 128
+AIFireSndRadius	    = 128
+EnvironmentMap      = 0
+InfiniteAmmo        = 1
+ShotsPerClip        = 1
+FireRecoilPitch     = 0.000000
+FireRecoilDecay     = 2.000000
+FireRecoilPitchMax  = 0.000000
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 35
+AmmoName0           = "SA_VampireKnife_Ammo"
+AIWeaponType	    = 2
+AIMinBurstInterval  = 0.000000
+AIMaxBurstInterval  = 0.000000
+AIMinBurstShots     = 0
+AIMaxBurstShots     = 0
+AIAnimatesReloads   = 0
+LooksDangerous      = 1
+FireDelay	    = 300
+HideWhenEmpty       = 0
+HolsterAttachment   = ""
+PerturbIncreaseSpeedFire = 0
+PerturbDecreaseSpeedFire = 1.8
+PerturbDuck 	    = 0.0   // (0.0~ 0.9)
+PerturbStandard	    = 0.0
+PerturbMove	    = 0.0
+WeaponSndRadius	    = 700
+Performance	    = (20, 26, 100, 0)
+Description	    = 113
+IconNameIndex	    = 273
+
+
+
+/*
+** "SA_DesertEagle"
+*/
+
+/*
+** SILVER_PILE
+*/
+
+[Weapon28]
+Name                = "SILVER_PILE"
+NameId              = 0
+DescriptionId	    = 0
+ClientWeaponType    = 1
+AniType             = 2
+OwnerType	    = 0
+Weight		    = 0.0
+Icon		    = "SA_Interface\WEAPON\knife"
+//Pos                 = <0, 0.2, 0.1>
+Pos                 = <0, 0, 0>
+BreachOffset	    = <0.000000, 0.200000, 0.200000>
+MuzzlePos           = <0.000000, 0.000000, 0.000000>
+MuzzlePitchModifier = 0.0000
+MinPerturb          = 1
+MaxPerturb          = 1
+Range               = 105
+Recoil              = <0.000000, 0.000000, 0.000000>
+VectorsPerRound     = 1
+PVModelFOVY	    = 68.0
+PVModelAspect	    = 1.33	
+FireType	    = 0
+PVModel		    = "SA_Weapons\Models\PV\Knife.ltb"
+PVSkin0		    = "Hands"
+PVSkin1		    = "Arms"
+PVSkin2		    = "Sleeve"
+PVSkin3		    = "SA_Weapons\Skins\PV\KNIFE.DTX"
+PVMuzzleFXName      = ""
+PVAttachFXName0	    = "SA_SwordTrail"
+HHModel             = "SA_Weapons\Models\TV\knife.ltb"
+HHSkin0             = "SA_Weapons\Skins\TV\knife.dtx"
+HHModelScale        = <1.000000, 1.000000, 1.000000>
+HHMuzzleFXName0	    = ""
+SilencedFireSnd     = ""
+FireSnd	            = "SA_Weapons\Snd\KNIFE\FIRE.wav"
+ReloadSnd2	    = "SA_Weapons\Snd\KNIFE\SELECT.wav"
+DeselectSnd         = ""
+FireSndRadius       = 128
+AIFireSndRadius	    = 128
+EnvironmentMap      = 0
+InfiniteAmmo        = 1
+ShotsPerClip        = 1
+FireRecoilPitch     = 0.000000
+FireRecoilDecay     = 2.000000
+FireRecoilPitchMax  = 0.000000
+FireCamRecoilYaw    = 0.00
+FireCamRecoilYawMax = 35
+AmmoName0           = "SA_SilverPile_Ammo"
+AIWeaponType	    = 2
+AIMinBurstInterval  = 0.000000
+AIMaxBurstInterval  = 0.000000
+AIMinBurstShots     = 0
+AIMaxBurstShots     = 0
+AIAnimatesReloads   = 0
+LooksDangerous      = 1
+FireDelay	    = 300
+HideWhenEmpty       = 0
+HolsterAttachment   = ""
+PerturbIncreaseSpeedFire = 0
+PerturbDecreaseSpeedFire = 1.8
+PerturbDuck 	    = 0.0   // (0.0~ 0.9)
+PerturbStandard	    = 0.0
+PerturbMove	    = 0.0
+WeaponSndRadius	    = 700
+Performance	    = (20, 26, 100, 0)
+Description	    = 113
+IconNameIndex	    = 273
+
+
+
+/*
+** "SA_DesertEagle"
+*/
+
+
+[Mod0]
+Name				= "Li_Silencer"
+Socket				= "Silencer"
+NameId				= 0
+DescriptionId			= 0
+Icon				= ""
+Type				= 0
+AttachModel			= ""
+AttachSkin0			= ""
+AttachScale			= <1.000000, 1.000000, 1.000000>
+ZoomLevel			= 0
+NightVision			= 0
+Integrated			= 0
+Priority			= 0
+ZoomInSound			= ""
+ZoomOutSound			= ""
+PickUpSound			= ""
+RespawnSound			= ""
+PowerupModel			= ""
+PowerupSkin0			= ""
+PowerupModelScale		= 1.000000
+TintColor			= <0.250000, 0.250000, 0.400000>
+TintTime			= 2.000000
+AISilencedFireSndRadius 	= 256
+
+/*
+** Li_Scope
+*/
+
+[Mod1]
+Name				= "Li_Scope"
+Socket				= "Scope"
+NameId				= 0
+DescriptionId			= 0
+Icon				= ""
+Type				= 1
+AttachModel			= ""
+AttachSkin0			= ""
+AttachScale			= <1.000000, 1.000000, 1.000000>
+ZoomLevel			= 1
+MaxZoomLevel			= 2
+NightVision			= 0
+Integrated			= 1
+Priority			= 0
+ZoomInSound			= "SA_Weapons\Snd\Sniper\sniperzoom.wav"
+ZoomOutSound			= ""
+PickUpSound			= ""
+RespawnSound			= ""
+PowerupModel			= ""
+PowerupSkin0			= ""
+PowerupModelScale		= 1.000000
+TintColor			= <0.250000, 0.250000, 0.400000>
+TintTime			= 2.000000
+
+[Mod2]
+Name				= "Half_Scope"
+Socket				= "Scope"
+NameId				= 0
+DescriptionId			= 0
+Icon				= ""
+Type				= 2
+AttachModel			= ""
+AttachSkin0			= ""
+AttachScale			= <1.000000, 1.000000, 1.000000>
+ZoomLevel			= 1
+MaxZoomLevel			= 1
+NightVision			= 0
+Integrated			= 1
+Priority			= 0
+ZoomInSound			= "SA_Weapons\Snd\PSG1\ZoomIn.wav"
+ZoomOutSound			= ""
+PickUpSound			= ""
+RespawnSound			= ""
+PowerupModel			= ""
+PowerupSkin0			= ""
+PowerupModelScale		= 1.000000
+TintColor			= <0.250000, 0.250000, 0.400000>
+TintTime			= 2.000000
+
+/************************************************************************
+**
+** GEAR
+**
+** Gear definitions specify the properties making up miscellaneous
+** equipment..
+**
+** All gear definitions should contain the following
+** properties:
+**
+**	Name (String)
+**
+**		User friendly name used in DEdit.	
+**
+**	NameId (Integer)
+**
+**		Id that maps to the gear name (stored in CRes.dll)	
+**
+**	DescriptionId (Integer)
+**
+**		Id that maps to the gear description (stored in CRes.dll)	
+**
+**	Model (String)
+**
+**		Name of the model associated with the gear type.
+**
+**	Skin0-N (String)
+**
+**		Name of the skin file dtx(s) associated with the gear type model.
+**      There can be any number of skins: Skin0, Skin1, ..., SkinN
+**
+**  RenderStyle0-N (String)
+**
+**		Name of the render style file ltb(s).
+**      There can be any number of render styles: RenderStyle0, RenderStyle1, ..., RenderStyleN
+**
+**	Icon (String)
+**
+**		Name of the interface icon associated with the gear.
+**
+**	ProtectionType (Integer)
+**
+**		Specifies the type of damage this type of gear protects against.
+**		(See valid DamageTypes above).
+**
+**	Protection (Float)
+**
+**		Specifies the percent of damage this type of gear prevents.
+**			0.0 = no protection, 1.0 = full protection
+**
+**	Armor (Float)
+**
+**		Specifies the amount of armor this type of gear provides.
+**
+**	Health (Float)
+**
+**		Specifies the amount of health this type of gear provides.
+**
+**	Stealth (Float)
+**
+**		Specifies the how much the gear reduces the volume of walking sounds
+**			0.0 = no reduction, 1.0 = completely eliminated
+**
+**  Selectable (Integer)
+**		
+**		Specifies if this type of gear is ever available during mission 
+**		outfitting. 1 = may be available, 0 = never available
+**
+**  Exclusive (Integer)
+**		
+**		Specifies if only one unit of this gear may be picked up. 
+**		 1 = only one may be picked up, 0 = multiples may be picked up
+**
+**	TintColor (Vector)
+**
+**		Color to tint the screen when gear is picked up (r, g, b)
+**
+**	TintTime (Float)
+**
+**		Duration in seconds of screen tint when gear is picked up
+**
+**	PickUpSound (String)
+**
+**		Name of the sound that is played when the mod is picked up (either
+**		the absolute path to the sound or the name of the soundbutes.txt sound)
+**
+**	RespawnSound (String)
+**
+**		Name of the sound that is played when the mod respawns in multiplayer
+**		(either the absolute path to the sound or the name of the soundbutes.txt
+**		sound)
+**
+**	InterfaceSkin0-N (String)
+**
+**		Name of the skin file dtx(s) associated with the gear type interface model.
+**      There can be any number of skins: InterfaceSkin0, InterfaceSkin1, ..., InterfaceSkinN
+**
+**  InterfaceRenderStyle0-N (String)
+**
+**		Name of the render style file ltb(s).
+**      There can be any number of render styles: InterfaceRenderStyle0, InterfaceRenderStyle1, ..., InterfaceRenderStyleN
+**
+*/
+
+[Gear0]
+Name			= "Li_Health Pack 100"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Health_Pack_100.ltb"
+Skin0           	= "SA_Items\Skins\Health_pack_100.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 100.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear1]
+Name			= "Li_Armor 100"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Armor_100.ltb"
+Skin0           	= "SA_Items\Skins\Armor_100.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 100.000000
+Health			= 0.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear2]
+Name			= "Li_Bottle 10"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Bottle_10.ltb"
+Skin0           	= "SA_Items\Skins\Bottle_10.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 10.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear3]
+Name			= "Li_Bread 25"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Bread_25.ltb"
+Skin0           	= "SA_Items\Skins\Bread_25.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 25.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear4]
+Name			= "Li_Can 10"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Can_10.ltb"
+Skin0           	= "SA_Items\Skins\Can_10.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 10.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear5]
+Name			= "Li_Can1 10"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Can1_10.ltb"
+Skin0           	= "SA_Items\Skins\Can1_10.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 10.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear6]
+Name			= "Li_Can Teen 25"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Can_teen_25.ltb"
+Skin0           	= "SA_Items\Skins\Can_teen_25.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 25.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear7]
+Name			= "Li_Drinks 10"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Drinks_10.ltb"
+Skin0           	= "SA_Items\Skins\Drinks_10.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 10.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear8]
+Name			= "Li_Knee 10"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Knee_10.ltb"
+Skin0           	= "SA_Items\Skins\Knee.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 10.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear9]
+Name			= "Li_Knee 25"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Knee_25.ltb"
+Skin0           	= "SA_Items\Skins\Knee.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 25.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear10]
+Name			= "Li_Shield 50"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Shield_50.ltb"
+Skin0           	= "SA_Items\Skins\Shield.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 50.000000
+Health			= 0.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
+
+[Gear11]
+Name			= "Li_Sikpan 50"
+NameId			= 0
+DescriptionId		= 0
+Model           	= "SA_Items\Models\Sikpan_50.ltb"
+Skin0           	= "SA_Items\Skins\Sikpan_50.dtx"
+RenderStyle0		= "RenderStyles\default.ltb"
+Icon			= ""
+ProtectionType		= -1		// No protection
+Protection		= 1.000000
+Armor			= 0.000000
+Health			= 50.000000
+Stealth			= 0.000000
+Selectable		= 0
+Exclusive		= 0
+TintColor		= <0.250000, 0.250000, 0.250000>
+TintTime		= 3.000000
+PickUpSound		= "Gs_FirstAidPickupSound"
+RespawnSound		= "Gs_FirstAidRespawnSound" // see soundbutes.txt
