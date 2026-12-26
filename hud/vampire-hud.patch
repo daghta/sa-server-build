@@ -1,0 +1,26 @@
+--- a/Game/ClientShellDLL/sa/SAHUDMgr.h	2026-12-26 11:34:01.937482500 +0300
++++ b/Game/ClientShellDLL/sa/SAHUDMgr.h	2026-12-26 11:34:01.999110535 +0300
+@@ -35,2 +35,3 @@
+ #include "HUDBigHead.h"
++#include "HUDVampire.h"
+ 
+@@ -70,2 +71,3 @@
+ 	CHUDBigHead			m_BigHead;
++	CHUDVampire			m_Vampire;
+ 
+--- a/Game/ClientShellDLL/sa/SAHUDMgr.cpp	2026-12-26 11:34:01.873197282 +0300
++++ b/Game/ClientShellDLL/sa/SAHUDMgr.cpp	2026-12-26 11:34:01.999783362 +0300
+@@ -105,2 +105,3 @@
+ 	m_itemArray.push_back(&m_BigHead);			// bighead level bar
++	m_itemArray.push_back(&m_Vampire);			// vampire HP, countdown, counts
+ 		
+--- a/Game/ClientShellDLL/sa/ClientShellDLL.vcxproj	2026-12-26 11:34:01.989811181 +0300
++++ b/Game/ClientShellDLL/sa/ClientShellDLL.vcxproj	2026-12-26 11:34:02.000553027 +0300
+@@ -195,2 +195,3 @@
+     <ClCompile Include="HUDBigHead.cpp" />
++    <ClCompile Include="HUDVampire.cpp" />
+     <ClCompile Include="HUDGameOver.cpp" />
+@@ -311,2 +312,3 @@
+     <ClInclude Include="HUDBigHead.h" />
++    <ClInclude Include="HUDVampire.h" />
+     <ClInclude Include="HUDGameOver.h" />
