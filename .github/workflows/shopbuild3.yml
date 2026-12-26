@@ -136,6 +136,11 @@ jobs:
           Write-Host 'SHOP_FILES_APPLIED'
           "OK: apply the shop to the server" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
       - name: Build the CPSSO stub library
         shell: cmd
         run: |
