@@ -1,0 +1,45 @@
+name: sp002
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sp002.yml'
+permissions:
+  contents: read
+jobs:
+  sp:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: SA_LoginEx, four cases on LocalDB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $l = (Get-Command sqllocaldb -ErrorAction SilentlyContinue).Source
+          Note ('sqllocaldb: ' + $l)
+          if (-not $l) { Note 'STOP: no LocalDB on this runner'; exit 1 }
+          & sqllocaldb create SAEX -s 2>&1 | ForEach-Object { Note ('localdb: ' + $_) }
+          $srv = '(localdb)\SAEX'
+          $q = { param($sql) & sqlcmd -S $srv -b -Q $sql 2>&1 | ForEach-Object { Note ([string]$_) } }
+          & sqlcmd -S $srv -b -Q "CREATE DATABASE SAEXDB" 2>&1 | ForEach-Object { Note ([string]$_) }
+          & sqlcmd -S $srv -b -d SAEXDB -i 'db\001_users.sql' 2>&1 | ForEach-Object { Note ('001: ' + [string]$_) }
+          Note ('001 exit: ' + $LASTEXITCODE)
+          & sqlcmd -S $srv -b -d SAEXDB -i 'db\002_login_ex.sql' 2>&1 | ForEach-Object { Note ('002: ' + [string]$_) }
+          Note ('002 exit: ' + $LASTEXITCODE)
+          $seed = @(
+            "DELETE FROM dbo.SA_USERS;",
+            "INSERT INTO dbo.SA_USERS (account, pw_salt, pw_hash, email_verified, banned) VALUES ('good@x', 0x0102, 0x0304, 1, 0);",
+            "INSERT INTO dbo.SA_USERS (account, pw_salt, pw_hash, email_verified, banned) VALUES ('unverified@x', 0x0102, 0x0304, 0, 0);",
+            "INSERT INTO dbo.SA_USERS (account, pw_salt, pw_hash, email_verified, banned) VALUES ('banned@x', 0x0102, 0x0304, 1, 1);"
+          ) -join "`r`n"
+          & sqlcmd -S $srv -b -d SAEXDB -Q $seed 2>&1 | ForEach-Object { Note ('seed: ' + [string]$_) }
+          $call = {
+            param($acct, $label)
+            $sql = "SET NOCOUNT ON; DECLARE @rtn INT, @ver INT, @ban INT, @nick NVARCHAR(40), @conn CHAR(16), @comm VARCHAR(600), @salt VARCHAR(64), @hash VARCHAR(64), @iter INT; EXEC dbo.SA_LoginEx @i_account=N'$acct', @i_comm='deadbeef', @i_ServerID='0001', @o_user_nick=@nick OUTPUT, @o_conn_no=@conn OUTPUT, @o_sp_rtn=@rtn OUTPUT, @o_comm=@comm OUTPUT, @o_pw_salt=@salt OUTPUT, @o_pw_hash=@hash OUTPUT, @o_pw_iter=@iter OUTPUT, @o_verified=@ver OUTPUT, @o_banned=@ban OUTPUT; SELECT '$label' AS case_name, @rtn AS sp_rtn, @ver AS verified, @ban AS banned, ISNULL(LEN(@salt),-1) AS salt_len, ISNULL(LEN(@hash),-1) AS hash_len, ISNULL(@iter,-1) AS iter;"
+            & sqlcmd -S $srv -b -d SAEXDB -W -s '|' -Q $sql 2>&1 | ForEach-Object { Note ([string]$_) }
+          }
+          & $call 'good@x' 'RIGHT-password-account'
+          & $call 'nobody@x' 'NO-ACCOUNT'
+          & $call 'unverified@x' 'NOT-VERIFIED'
+          & $call 'banned@x' 'BANNED'
