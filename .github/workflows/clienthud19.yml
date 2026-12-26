@@ -1,0 +1,140 @@
+name: clienthud19
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/clienthud19.yml'
+permissions:
+  contents: read
+jobs:
+  clientbuild:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ASSET_TAG: client-src-v2
+      ASSET_NAME: clientsrc2.zip
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the payloads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          foreach ($z in @('vampire-v10.zip','bighead-hud.zip')) { if (-not (Test-Path $z)) { throw "$z is missing" } }
+          Expand-Archive -Path 'vampire-v10.zip' -DestinationPath 'vp' -Force
+          Expand-Archive -Path 'bighead-hud.zip' -DestinationPath 'bh' -Force
+          if (-not (Test-Path 'occ3\hud_occupation_sa_interface.zip')) { throw 'the occupation art zip is missing' }
+          Note 'PAYLOADS_READY'
+
+      - name: Fetch the client source
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME } | Sort-Object updated_at -Descending | Select-Object -First 1
+          if (-not $a) { throw "no $env:ASSET_NAME asset" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Write-Host 'CLIENT_SOURCE_READY'
+
+      - name: The vampire module into the client tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src\Game\ClientShellDLL\clientshellshared'
+          foreach ($f in @('Vampire.cpp','Vampire.h')) { Copy-Item (Join-Path 'vp\vampire-src' $f) (Join-Path $dst $f) -Force }
+          Write-Host 'VAMPIRE_COPIED'
+
+      - name: The occupation mode, the vampire client and the huds
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File .\client-prep19.ps1
+          exit 0
+
+      - name: Find the client project
+        id: proj
+        shell: pwsh
+        run: |
+          $hit = $null
+          foreach ($p in (Get-ChildItem src -Recurse -Filter *.vcxproj)) {
+            $x = [xml](Get-Content $p.FullName)
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+          }
+          if (-not $hit) { throw 'no vcxproj compiles ScreenInventory.cpp' }
+          Write-Host ('PROJECT=' + $hit)
+          "PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Restore DirectX 8.1 SDK from cache
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 4 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+
+      - name: Locate the SDK headers and libraries
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $inc) { throw 'DX8 include folder not found' }
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the client shell
+        shell: cmd
+        run: |
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          msbuild "%PROJ%" /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log > errs.txt
+          type errs.txt
+          echo == SUMMARY-BEGIN >> "%GITHUB_STEP_SUMMARY%"
+          type errs.txt >> "%GITHUB_STEP_SUMMARY%"
+          echo == SUMMARY-END >> "%GITHUB_STEP_SUMMARY%"
+          echo == last 20 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 20"
+          if %RC% neq 0 goto buildfail
+          echo CLIENT_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo CLIENT_BUILD_FAILED rc=%RC%
+          exit /b 1
+
+      - name: Keep the built client DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $best = Get-ChildItem src -Recurse -Filter 'CShell.dll' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $best) { Note 'STOP: no CShell.dll'; exit 1 }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item $best.FullName 'out\CShell.dll' -Force
+          Note ('CShell.dll ' + (Get-Item 'out\CShell.dll').Length)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clientdll
+          path: out/CShell.dll
