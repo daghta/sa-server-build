@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudden Attack - activation</title>
+<style>
+  body { margin:0; font-family: system-ui, sans-serif; background:#0d1117; color:#e6edf3; }
+  .card { max-width: 420px; margin: 8vh auto; background:#161b22; border:1px solid #30363d; border-radius:10px; padding:24px; }
+  h1 { font-size: 20px; margin:0 0 10px; }
+  .ok { color:#3fb950; } .bad { color:#f85149; }
+  a { color:#58a6ff; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="t">Activation</h1>
+    <p id="m"></p>
+    <p><a href="/register.html">Back to registration</a></p>
+  </div>
+<script>
+const ok = new URLSearchParams(location.search).get('ok') === '1';
+document.getElementById('t').textContent = ok ? 'Account activated' : 'The link did not work';
+document.getElementById('m').className = ok ? 'ok' : 'bad';
+document.getElementById('m').textContent = ok
+  ? 'You can log in from the game now.'
+  : 'The link is wrong or older than 24 hours. Register again or ask for a new link.';
+</script>
+</body>
+</html>
