@@ -130,3 +130,5 @@ jobs:
             GameServer.exe
             Config.ini
           if-no-files-found: ignore
+
+# trigger 2026-12-27 00:50 (adoEOF -> EndOfFile in the reVo patch)
