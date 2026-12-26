@@ -1,0 +1,29 @@
+name: readsrc12
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/readsrc12.yml'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Print every Network.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/client-src-v2/clientsrc2.zip') -OutFile 'cs.zip' -MaximumRedirection 5
+          Expand-Archive -Path 'cs.zip' -DestinationPath src -Force
+          foreach ($n in (Get-ChildItem src -Recurse -Filter 'Network.h' -File)) {
+            Note ('FILE ' + $n.FullName.Substring(4) + ' ' + $n.Length)
+            if ($n.FullName -like '*sa*Network.h') { foreach ($l in (Get-Content $n.FullName)) { Note ($l) } }
+          }
+          Note 'PAYLOAD CS_LoginNetmarble definition'
+          foreach ($f in (Get-ChildItem src -Recurse -Include *.h -File)) {
+            $t = Get-Content $f.FullName -Raw -ErrorAction SilentlyContinue
+            if ($t -and $t.Contains('CS_LoginNetmarble')) { Note ('IN ' + $f.FullName.Substring(4)); foreach ($m in [regex]::Matches($t, '.{0,200}CS_LoginNetmarble.{0,400}')) { Note ($m.Value) } }
+          }
