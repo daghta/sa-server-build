@@ -1,0 +1,70 @@
+name: fullv5
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fullv5.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  pack:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble full-v3
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v2/full-v2.zip') -OutFile 'c.zip' -MaximumRedirection 5
+          Note ('base zip ' + (Get-Item 'c.zip').Length)
+          & gh run download 51916846212 -n clientdll -D dll 2>&1 | ForEach-Object { Note ([string]$_) }
+          $new = Get-ChildItem dll -Recurse -Filter 'CShell.dll' | Select-Object -First 1
+          if (-not $new) { throw 'the new CShell.dll is not in the artifact' }
+          Note ('new CShell.dll ' + $new.Length)
+
+          & $sevenZip e 'c.zip' 'Game\SA_SCRIPTS\LAYOUT.TXT' '-o.work' '-y' '-bso0' '-bsp0'
+          $lay = '.work\LAYOUT.TXT'
+          $lines = Get-Content $lay
+          $hit = ($lines | Select-String -Pattern '^\s*\[ScreenLogin\]' | Select-Object -First 1)
+          if (-not $hit) { throw 'no [ScreenLogin]' }
+          $end = $hit.LineNumber
+          for ($k = $hit.LineNumber; $k -lt $lines.Count; $k++) { if ($lines[$k] -match '^\s*\[') { break }; $end = $k + 1 }
+          $all = New-Object System.Collections.Generic.List[string]
+          foreach ($l in $lines) { $all.Add($l) }
+          if (-not (($lines -join "`n").Contains('EdtIDRect'))) {
+            $all.Insert($end, 'EdtIDRect                       = (305,270,511,296)')
+            $all.Insert($end + 1, 'EdtPwRect                       = (305,301,511,327)')
+            Set-Content -Path $lay -Value $all -Encoding ASCII
+            Note 'LAYOUT.TXT: the two rects added'
+          } else { Note 'LAYOUT.TXT already had them' }
+          New-Item -ItemType Directory -Force -Path 'stage\Game\SA_SCRIPTS' | Out-Null
+          Copy-Item $lay 'stage\Game\SA_SCRIPTS\LAYOUT.TXT' -Force
+          Push-Location stage
+          & $sevenZip u '..\c.zip' 'Game\SA_SCRIPTS\LAYOUT.TXT' '-y' '-bso0' '-bsp0'
+          Pop-Location
+
+          Expand-Archive -Path 'c.zip' -DestinationPath c -Force
+          $old = Join-Path 'c' 'Game\CShell.dll'
+          if (-not (Test-Path $old)) { throw 'Game\CShell.dll is not in the shipped client' }
+          Note ('shipped Game\CShell.dll ' + (Get-Item $old).Length)
+          Copy-Item $new.FullName $old -Force
+          Note ('replaced Game\CShell.dll with ' + (Get-Item $old).Length)
+          $classic = Join-Path 'c' 'Game\CLASSICONS\CShell.dll'
+          if (Test-Path $classic) { Note ('left the 2007 one alone: ' + (Get-Item $classic).Length) }
+
+          if (Test-Path 'full-v3.zip') { Remove-Item 'full-v3.zip' -Force }
+          Push-Location c
+          & $sevenZip a '..\full-v3.zip' '.' '-r' '-y' '-bso0' '-bsp0'
+          Pop-Location
+          $z = Get-Item 'full-v3.zip'
+          Note ('full-v3.zip ' + $z.Length)
+          if ($z.Length -lt 300000000) { throw ('full-v3.zip is too small: ' + $z.Length) }
+          & gh release view full-v3 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create full-v3 --repo $env:GITHUB_REPOSITORY --title 'Client full v3 - the two login fields' --notes 'full-v2 with the new CShell.dll (account + password fields, CQ_LoginEx) and the two rects in LAYOUT.TXT.' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          & gh release upload full-v3 'full-v3.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ('upload: ' + [string]$_) }
+          Note ('upload exit ' + $LASTEXITCODE)
