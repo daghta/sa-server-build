@@ -1,0 +1,36 @@
+name: readsrc2
+on:
+  push:
+    paths:
+      - '.github/workflows/readsrc2.yml'
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the DB layer and both login handlers out of source-v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -x
+          gh release download source-v1 --repo "$GITHUB_REPOSITORY" --pattern 'server-src.zip' --clobber
+          rm -rf srvraw && mkdir -p srvraw srvsrc2
+          unzip -o -q server-src.zip -d srvraw
+          echo "=== all cpp/h that look like db or login"
+          find srvraw -type f \( -iname '*db*' -o -iname '*sql*' -o -iname '*query*' -o -iname '*odbc*' -o -iname '*ado*' -o -iname '*login*' \) -printf '%p %s\n' | sort
+          find srvraw -type f \( -iname '*db*' -o -iname '*sql*' -o -iname '*query*' -o -iname '*odbc*' -o -iname '*ado*' -o -iname '*login*' \) | while read -r f; do
+            rel="${f#srvraw/}"
+            flat=$(echo "$rel" | tr '/\\' '__')
+            cp "$f" "srvsrc2/$flat"
+          done
+          echo "=== copied"
+          ls -l srvsrc2
+      - name: Commit them
+        run: |
+          git config user.email "build@local"
+          git config user.name "build"
+          git add srvsrc2 || true
+          git commit -m "srvsrc2: the server db layer and both login handlers, flattened" || echo "nothing to commit"
+          git push || echo "push failed"
