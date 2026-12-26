@@ -1,0 +1,39 @@
+name: readsrc3
+on:
+  push:
+    paths:
+      - '.github/workflows/readsrc3.yml'
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the login states and the query headers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -x
+          gh release download source-v1 --repo "$GITHUB_REPOSITORY" --pattern 'server-src.zip' --clobber
+          rm -rf srvraw3 && mkdir -p srvraw3 srvsrc3
+          unzip -o -q server-src.zip -d srvraw3
+          echo "=== login state dir"
+          find srvraw3 -type d -path '*Player/State/Login*' -printf '%p\n'
+          find srvraw3 -type f -path '*Player/State/Login*' -printf '%p %s\n'
+          echo "=== session/query headers"
+          find srvraw3 -type f \( -iname '*session*' -o -iname '*query*' \) -printf '%p %s\n' | sort
+          find srvraw3 -type f \( -path '*Player/State/Login*' -o -iname '*session*' -o -iname '*query*' -o -iname 'Manager.h' \) | while read -r f; do
+            rel="${f#srvraw3/}"
+            flat=$(echo "$rel" | tr '/\\' '__')
+            cp "$f" "srvsrc3/$flat"
+          done
+          echo "=== copied"
+          ls -l srvsrc3 | head -40
+      - name: Commit them
+        run: |
+          git config user.email "build@local"
+          git config user.name "build"
+          git add srvsrc3 || true
+          git commit -m "srvsrc3: the login state files and the query headers" || echo "nothing to commit"
+          git push || echo "push failed"
