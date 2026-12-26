@@ -1,0 +1,54 @@
+[ENGINE] Start Client...
+CGameClientShell::OnEngineInitialized
+[ENGINE] DesktopMode(1024, 768, 22)
+Using Direct3D Device HAL
+[ON EVENT] LTEVENT_RENDERINIT ---------------------------------------
+[START GAME] ----------------------------------------------------------
+Game Version		: 200510061434
+CPU			: (AuthenticAMD) Unknown    (1.88Ghz)
+Operating System	: Windows XP Service Pack 2
+SYSTEM MEMORY		: 372MB / 959MB
+Graphic Device		: NVIDIA GeForce 6100 nForce 405  DriverVer:9.1.4.8
+VIDEO MEMORY		: 251MB
+Sound Device		: none
+DirectX Version		: 9.00
+-----------------------------------------------------------------------
+[NETWORK] Init
+[NETWORK] Connect 127.0.0.1, 12000
+[ENGINE] OnEngineInitialized(0)
+[NETWORK] Send LoginRequest
+[NETWORK] Send Login GameHI
+<== 100
+[NETWORK] Recv LoginReply ACK: 0
+[NETWORK] My Unique Index: 0
+[NETWORK] Recv MyProperty
+	Nick: qqqqqqqq
+	Age: 20  Real: 1
+	Grade: 0
+	Exp:              30
+	Money:               0
+	Kill: 0
+	Death: 1
+	Win: 5
+	Lose: 28
+	Draw: 1
+	Model_A: 0	0	0
+	Model_B: 0	0	0
+[CHANGE STATE] GS_SCREEN ----------------------------------------------
+[NETWORK] Enable : 1
+[SWITCH TO SCREEN] ScreenChannel
+[NETWORK] Send JoinChannel
+<== 202
+[NETWORK] Recv JoinChannel: 0
+[NETWORK] Enable : 0
+[NETWORK] Enable : 1
+[SWITCH TO SCREEN] ScreenMain
+[NETWORK] RoomCnt: 0   UserCnt: 0
+[NETWORK] Send AwayChannel
+<== 204
+[NETWORK] Enable : 0
+[NETWORK] Enable : 1
+[SWITCH TO SCREEN] ScreenChannel
+[ENGINE] CClientMgr::Term
+[NETWORK] Enable : 0
+[ON EVENT] LTEVENT_RENDERTERM ---------------------------------------
