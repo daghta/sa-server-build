@@ -26,4 +26,4 @@ jobs:
         run: |
           & pwsh -NoProfile -File .\server-run-loginex13.ps1
           exit $LASTEXITCODE
-# trigger 2026-12-26 09:42 (NetmarbleLib first)
+# trigger 2026-12-26 09:45 (CPSSO stub lib)
