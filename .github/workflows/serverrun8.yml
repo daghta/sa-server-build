@@ -22,8 +22,18 @@ jobs:
         run: |
           $sum = $env:GITHUB_STEP_SUMMARY
           function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
-          & choco install sql-server-express -y --no-progress 2>&1 | ForEach-Object { Write-Host $_ }
-          Note ('choco rc=' + $LASTEXITCODE)
+          $installed = $false
+          for ($try = 1; $try -le 3; $try++) {
+            Note ('choco attempt ' + $try)
+            & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
+            $rc = $LASTEXITCODE
+            Note ('choco rc=' + $rc)
+            $s = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+            if ($s) { $installed = $true; break }
+            Note ('attempt ' + $try + ' left no service; waiting 30s before the next one')
+            Start-Sleep -Seconds 30
+          }
+          Note ('service present: ' + $installed)
           $svc = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
           if (-not $svc) { Note 'RESULT: MSSQL$SQLEXPRESS was not installed'; exit 1 }
           if ($svc.Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 8 }
