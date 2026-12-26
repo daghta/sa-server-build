@@ -1,0 +1,29 @@
+name: getlogs1
+on:
+  push:
+    paths:
+      - '.github/workflows/getlogs1.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the smoketest3 logs out of the artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p smokelogs
+          gh run download 51875401980 -n smoketest3-screens -D raw3 -R "$GITHUB_REPOSITORY" || echo "download failed"
+          find raw3 -type f -printf '%p %s\n' | head -40
+          find raw3 -type f \( -name '*.txt' -o -name '*.log' \) -exec cp {} smokelogs/ \;
+          ls -l smokelogs || true
+      - name: Commit them
+        run: |
+          git config user.email "build@local"
+          git config user.name "build"
+          git add smokelogs || true
+          git commit -m "smokelogs: the smoketest3 logs" || echo "nothing to commit"
+          git push || echo "push failed"
