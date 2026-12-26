@@ -1,0 +1,196 @@
+name: shopbuild3
+
+# Server with the shop (phase 0 + 1): opens the shop, sends the catalogue,
+# buys in memory, exits cleanly. Mirrors clanrelease5's server steps, so the
+# clan that is already in Lobby.cpp stays in.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'shop-src/ShopPacket.h'
+      - 'shop-src/ShopList.h'
+      - 'shop-src/Lobby.cpp'
+      - 'shop-src/Lobby.h'
+      - 'shop-src/Logined.cpp'
+      - 'shop-src/Shop.ini'
+      - '.github/workflows/shopbuild3.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  shopbuild3:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the server source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $a) { throw "asset $env:ASSET_NAME not found in $env:ASSET_TAG" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+          Write-Host ("SOURCE_READY bytes=" + (Get-Item $env:ASSET_NAME).Length)
+          "OK: fetch the server source" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Apply the clan files the shop Lobby is built on
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src\GameServer\Player\State\Login'
+          if (-not (Test-Path $dst)) { throw "missing $dst" }
+          $map = @{
+            'clan-src\ClanPacket5.h' = 'ClanPacket.h'
+            'clan-src\ClanMgr3.h'    = 'ClanMgr.h'
+          }
+          foreach ($k in $map.Keys) {
+            if (-not (Test-Path $k)) { throw "missing $k" }
+            Copy-Item $k (Join-Path $dst $map[$k]) -Force
+            Write-Host ("applied " + $k + " -> " + $map[$k])
+          }
+          Write-Host 'CLAN_FILES_APPLIED'
+          "OK: apply the clan files" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Add the clan query codes to the server Query.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'src\GameServer\Query.h'
+          if (-not (Test-Path $f)) { throw 'server Query.h not found' }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_CREATE') {
+            $i = $t.LastIndexOf('} /* Query */')
+            if ($i -lt 0) { throw 'Query.h tail marker not found' }
+            $lines = @(
+              'struct Clan',
+              '{',
+              "`tstruct E_CODE {`t`t`tenum ENUM {",
+              "`t`tREQ_CREATE`t`t`t= 400,",
+              "`t`tREQ_INFO,",
+              "`t`tREQ_MEMBERS,",
+              "`t`tREQ_APPLY,",
+              "`t`tREQ_JOIN,",
+              "`t`tREQ_LEAVE,",
+              "`t`tREQ_NOTICE,",
+              "`t`tREQ_APPLY_LIST,",
+              "`t`tREQ_REJECT,",
+              "`t}; /* ENUM */`t`t`t}; /* E_CODE */",
+              '};',
+              ''
+            )
+            $t = $t.Insert($i, ((($lines -join "`r`n") + "`r`n")))
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_CREATE') { throw 'clan query codes not added' }
+          if ($t -notmatch 'REQ_PROFILE') {
+            $a = "`t`tREQ_REJECT,"
+            if (-not $t.Contains($a)) { throw 'clan query anchor missing' }
+            $t = $t.Replace($a, $a + "`r`n`t`tREQ_PROFILE,")
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_PROFILE') { throw 'clan profile query code not added' }
+          Write-Host 'SERVER_QUERY_CODES_OK'
+          "OK: clan query codes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Apply the shop to the server source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'src\GameServer\Player\State\Login'
+          $map = @{
+            'shop-src\ShopPacket.h' = 'ShopPacket.h'
+            'shop-src\ShopList.h'   = 'ShopList.h'
+            'shop-src\Lobby.cpp'    = 'Lobby.cpp'
+            'shop-src\Lobby.h'      = 'Lobby.h'
+            'shop-src\Logined.cpp'  = 'Logined.cpp'
+          }
+          foreach ($k in $map.Keys) {
+            if (-not (Test-Path $k)) { throw "missing $k" }
+            Copy-Item $k (Join-Path $dst $map[$k]) -Force
+            Write-Host ("applied " + $k + " -> " + $map[$k])
+          }
+
+          $lobby = [System.IO.File]::ReadAllText((Join-Path $dst 'Lobby.cpp'))
+          foreach ($need in @('CN_EnterShop::s_nCode','CN_ExitShop::s_nCode','CQ_Buy::s_nCode','SN_EnterShop','SN_AddItem','ShopList::Find','setExpireTime')) {
+            if ($lobby -notmatch [regex]::Escape($need)) { throw "Lobby.cpp missing $need" }
+          }
+          $h = [System.IO.File]::ReadAllText((Join-Path $dst 'Lobby.h'))
+          foreach ($need in @('onEnterShop','onExitShop','onBuy')) {
+            if ($h -notmatch $need) { throw "Lobby.h missing $need" }
+          }
+          $log = [System.IO.File]::ReadAllText((Join-Path $dst 'Logined.cpp'))
+          if ($log -notmatch 'ShopList::GetStartMoney') { throw 'Logined.cpp missing the START_MONEY grant' }
+          Write-Host 'SHOP_FILES_APPLIED'
+          "OK: apply the shop to the server" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Build the CPSSO stub library
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:src\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+
+      - name: Build the server
+        shell: cmd
+        run: |
+          msbuild src\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == tail
+          powershell -NoProfile -Command "Get-Content build.log -Tail 25"
+          echo ## build errors >> "%GITHUB_STEP_SUMMARY%"
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log >> "%GITHUB_STEP_SUMMARY%"
+          echo ## build tail >> "%GITHUB_STEP_SUMMARY%"
+          powershell -NoProfile -Command "Get-Content build.log -Tail 30 | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8"
+          if %RC% neq 0 goto buildfail
+          echo SERVER_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo SERVER_BUILD_FAILED rc=%RC%
+          exit /b 1
+
+      - name: Stage Shop.ini and check the table fits the packet
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'src\Built\Release\GameServer\GameServer.exe'
+          if (-not (Test-Path $exe)) { Write-Host 'GAMESERVER_EXE_MISSING'; exit 1 }
+          Write-Host 'GAMESERVER_EXE_PRESENT'
+          Get-Item $exe | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+          Copy-Item 'shop-src\Shop.ini' 'src\Built\Release\GameServer\Shop.ini' -Force
+          $rows = @(Get-Content 'shop-src\Shop.ini' | Where-Object { $_ -match '^[a-z]\|' })
+          Write-Host ("shop rows=" + $rows.Count)
+          $tbl = (($rows -join "`r") + "`r")
+          Write-Host ("packet table chars=" + $tbl.Length + " of 4095 usable")
+          if ($rows.Count -lt 1) { Write-Host 'SHOP_TABLE_EMPTY'; exit 1 }
+          if ($tbl.Length -ge 4095) { Write-Host 'SHOP_TABLE_OVERFLOWS_4096'; exit 1 }
+          $start = Select-String -Path 'shop-src\Shop.ini' -Pattern '^START_MONEY\s*=' | Select-Object -First 1
+          if (-not $start) { Write-Host 'START_MONEY_MISSING'; exit 1 }
+          Write-Host ("start money line: " + $start.Line.Trim())
+          Write-Host 'SHOP_TABLE_FITS'
+          "OK: Shop.ini staged, table fits" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload the built server
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameServer-shop
+          path: |
+            build.log
+            src/Built/Release/GameServer/**
+          if-no-files-found: warn

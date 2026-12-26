@@ -1,0 +1,141 @@
+name: clientshop1
+
+# Client with the shop debug block removed: the inventory and the shop are
+# filled by the server (SN_Shop / SN_AddItem), nothing is added for free.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'shop-src/ScreenInventory.cpp'
+      - '.github/workflows/clientshop1.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  clientshop1:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      ASSET_TAG: client-src-v2
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the client source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -like 'clientsrc*.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+          if (-not $a) { throw 'no clientsrc*.zip asset' }
+          Write-Host ("using asset {0} size={1}" -f $a.name, $a.size)
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/octet-stream' } -OutFile 'clientsrc.zip'
+          Expand-Archive -Path 'clientsrc.zip' -DestinationPath src -Force
+          Write-Host 'CLIENT_SOURCE_READY'
+          "OK: fetch the client source" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Drop the free-everything debug block from ScreenInventory.cpp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inv = Get-ChildItem src -Recurse -Filter ScreenInventory.cpp | Select-Object -First 1
+          if (-not $inv) { throw 'ScreenInventory.cpp not found in the asset' }
+          Write-Host ("target=" + $inv.FullName)
+          if (-not (Test-Path 'shop-src\ScreenInventory.cpp')) { throw 'missing shop-src/ScreenInventory.cpp' }
+          Copy-Item 'shop-src\ScreenInventory.cpp' $inv.FullName -Force
+          $t = [System.IO.File]::ReadAllText($inv.FullName)
+          foreach ($bad in @('test test test test','AddShopWeapon( n,','AddShopCharTab( nModelId','AddShopCharTab( n, 1, 2','AddWeapon(n, 0)')) {
+            if ($t -match [regex]::Escape($bad)) { throw "debug block still present: $bad" }
+          }
+          foreach ($need in @('SN_Shop fills the shop','SN_AddItem fills the inventory','ShowSubWeapon(0)')) {
+            if ($t -notmatch [regex]::Escape($need)) { throw "expected marker missing: $need" }
+          }
+          Write-Host 'DEBUG_BLOCK_GONE'
+          "OK: debug block removed" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Find the project that compiles ScreenInventory.cpp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hit = $null
+          foreach ($p in (Get-ChildItem src -Recurse -Filter *.vcxproj)) {
+            $x = [xml](Get-Content $p.FullName)
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+          }
+          if (-not $hit) { throw 'no vcxproj compiles ScreenInventory.cpp' }
+          Write-Host ('PROJECT=' + $hit)
+          "PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "OK: find the project" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Cache the DirectX 8.1 SDK
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 4 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+          Write-Host 'DX8_READY'
+
+      - name: Locate the SDK headers and libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $inc) { throw 'DX8 include folder not found' }
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          Write-Host 'DX8_LOCATED'
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the client shell
+        shell: cmd
+        run: |
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          msbuild "%PROJ%" /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == tail
+          powershell -NoProfile -Command "Get-Content build.log -Tail 25"
+          echo ## build errors >> "%GITHUB_STEP_SUMMARY%"
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log >> "%GITHUB_STEP_SUMMARY%"
+          echo ## build tail >> "%GITHUB_STEP_SUMMARY%"
+          powershell -NoProfile -Command "Get-Content build.log -Tail 30 | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8"
+          if %RC% neq 0 goto buildfail
+          echo CLIENT_SHOP_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo CLIENT_SHOP_BUILD_FAILED rc=%RC%
+          exit /b 1
+
+      - name: Upload the built client
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-shop
+          path: |
+            build.log
+            src/**/*.dll
+            src/**/*.exe
+          if-no-files-found: warn
