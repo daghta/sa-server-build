@@ -109,11 +109,11 @@ jobs:
           $dll = Get-ChildItem src -Recurse -Filter '*.dll' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 5
           foreach ($d in $dll) { Note ('dll ' + $d.FullName + ' ' + $d.Length + ' ' + $d.LastWriteTime) }
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          $best = Get-ChildItem src -Recurse -Filter 'ClientShellDLL.dll' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if (-not $best) { Note 'STOP: no ClientShellDLL.dll'; exit 1 }
-          Copy-Item $best.FullName 'out\ClientShellDLL.dll' -Force
-          Note ('kept ' + (Get-Item 'out\ClientShellDLL.dll').Length)
+          $best = Get-ChildItem src -Recurse -Filter 'CShell.dll' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $best) { Note 'STOP: no CShell.dll'; exit 1 }
+          Copy-Item $best.FullName 'out\CShell.dll' -Force
+          Note ('kept ' + (Get-Item 'out\CShell.dll').Length)
       - uses: actions/upload-artifact@v4
         with:
           name: clientdll
-          path: out/ClientShellDLL.dll
+          path: out/CShell.dll
