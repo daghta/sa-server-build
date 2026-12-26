@@ -1,0 +1,48 @@
+name: getsrcref
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/getsrcref.yml'
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild the OnInit.cpp the build uses and publish it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/source-v1/server-src.zip') -OutFile 'srvsrc.zip' -MaximumRedirection 5
+          Expand-Archive -Path 'srvsrc.zip' -DestinationPath 'srv' -Force
+          Push-Location srv
+          & git init -q . 2>&1 | Out-Null
+          & git add -A 2>&1 | Out-Null
+          & git -c user.email=b@b -c user.name=b commit -q -m base 2>&1 | Out-Null
+          $pf = Join-Path (Get-Location).Path '..\bighead4.patch'
+          $pt = [System.IO.File]::ReadAllText($pf) -replace "`r`n", "`n" -replace "`n", "`r`n"
+          [System.IO.File]::WriteAllText($pf, $pt)
+          & git apply -p1 --ignore-whitespace $pf 2>&1 | ForEach-Object { Note ([string]$_) }
+          Pop-Location
+          $p = 'srv\GameServer\Player\State\Play\CommonProcess\OnInit.cpp'
+          $t = [System.IO.File]::ReadAllText($p)
+          $anchor = '#include "../../../../Player/IResult.h"'
+          if ($t -notmatch [regex]::Escape($anchor)) { $anchor = '#include "../../../../IRoom.h"' }
+          $t = $t.Replace($anchor, $anchor + "`r`n#include `"../../../../Record/Provider.h`"")
+          $call = @('', '	// record: a new round starts the counters at zero.  Nothing is written to', '	// the database for a player who has not moved.', '	::GameServer::Record::Provider::Instance().ResetRoom( i_pMemento->GetRoom() );') -join "`r`n"
+          $i = $t.IndexOf('OnInit::Execute')
+          $j = $t.IndexOf("`r`n}", $i)
+          $t = $t.Insert($j, $call)
+          [System.IO.File]::WriteAllText($p, $t)
+          Note ('OnInit.cpp ' + (Get-Item $p).Length)
+          New-Item -ItemType Directory -Force -Path pub | Out-Null
+          Copy-Item $p 'pub\OnInit.cpp' -Force
+          & gh release view srvref-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create srvref-v1 --repo $env:GITHUB_REPOSITORY --title 'The build tree reference files' --notes 'OnInit.cpp exactly as the build tree has it.' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          & gh release upload srvref-v1 'pub\OnInit.cpp' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ([string]$_) }
+          Note ('upload exit ' + $LASTEXITCODE)
