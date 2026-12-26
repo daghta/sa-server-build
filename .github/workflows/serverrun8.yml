@@ -1,0 +1,62 @@
+name: serverrun8
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverrun8.yml'
+      - 'sql/09_accounts_schema.sql'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sqlonly:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SQL Server Express
+        id: sql
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & choco install sql-server-express -y --no-progress 2>&1 | ForEach-Object { Write-Host $_ }
+          Note ('choco rc=' + $LASTEXITCODE)
+          $svc = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+          if (-not $svc) { Note 'RESULT: MSSQL$SQLEXPRESS was not installed'; exit 1 }
+          if ($svc.Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 8 }
+          Note ('service: ' + (Get-Service -Name 'MSSQL$SQLEXPRESS').Status)
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT @@VERSION" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          exit 0
+
+      - name: Run every sql script and report rc
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          Note ('create db rc=' + $LASTEXITCODE)
+          $bad = 0
+          $files = Get-ChildItem 'sql' -Filter *.sql | Sort-Object Name
+          foreach ($f in $files) {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -i $f.FullName 2>&1
+            $rc = $LASTEXITCODE
+            Note ('--- ' + $f.Name + ' rc=' + $rc)
+            foreach ($l in $o) { Note ('    ' + $l) }
+            if ($rc -ne 0) { $bad++ }
+          }
+          Note ('SCRIPTS FAILED: ' + $bad + ' of ' + $files.Count)
+          exit 0
+
+      - name: Show the selftest row state
+        if: always()
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $q = "SET NOCOUNT ON; SELECT 'MB_USR' t, COUNT(*) n FROM dbo.MB_USR UNION ALL SELECT 'SA_USERS', COUNT(*) FROM dbo.SA_USERS UNION ALL SELECT 'GM_CHARACTER', COUNT(*) FROM dbo.GM_CHARACTER"
+          & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -l 15 -Q $q 2>&1 | ForEach-Object { Note ('row: ' + $_) }
+          exit 0
+# trigger: schema run for sql/09_accounts_schema.sql (launcher contract + user_no self-test)
