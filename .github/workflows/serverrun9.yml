@@ -141,7 +141,11 @@ jobs:
           Note ('port 12002 listening: ' + [bool]($n | Select-String ':12002\s'))
 
           if (-not $proc.HasExited) {
-            & pwsh -NoProfile -File .\runtest\revo-client.ps1 -Port 12000 -UserNo $env:REVO_USER_NO 2>&1 | ForEach-Object { Note ([string]$_) }
+            try {
+              & pwsh -NoProfile -File .\runtest\revo-client.ps1 -Port 12000 -UserNo $env:REVO_USER_NO 2>&1 | ForEach-Object { Note ([string]$_) }
+            } catch {
+              Note ('CLIENT THREW: ' + $_.Exception.Message)
+            }
             Start-Sleep -Seconds 3
             Note ('alive after the client: ' + (-not $proc.HasExited))
           }
@@ -166,4 +170,4 @@ jobs:
             GameServer.exe
           if-no-files-found: ignore
 
-# trigger 2026-12-27 01:45 (null guard + GM_LEVEL seed + PREAUTH on port+2: stay alive, then handshake)
+# trigger 2026-12-27 01:55 (CoInitialize on the PREAUTH thread; the client step never aborts the log)
