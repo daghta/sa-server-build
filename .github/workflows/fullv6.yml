@@ -1,0 +1,57 @@
+name: fullv6
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fullv6.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: The three vampire weapons must be player weapons
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v3/full-v3.zip') -OutFile 'c.zip' -MaximumRedirection 5
+          Note ('zip ' + (Get-Item 'c.zip').Length)
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          & $sevenZip x 'c.zip' 'Game/SA_SCRIPTS/WEAPONS.TXT' '-oout' '-y' '-bso0' '-bsp0'
+          $f = 'out\Game\SA_SCRIPTS\WEAPONS.TXT'
+          if (-not (Test-Path $f)) { throw 'WEAPONS.TXT is not in the zip' }
+          $lat = [System.Text.Encoding]::GetEncoding(28591)
+          $text = [System.IO.File]::ReadAllText($f, $lat)
+          $lines = $text -split "`r`n"
+          Note ('lines ' + $lines.Count)
+          $eoc = @()
+          for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*EndOfClass5\s*=') { $eoc += $i } }
+          Note ('EndOfClass5 at lines: ' + ($eoc -join ','))
+          foreach ($i in $eoc) { Note ('before ' + ($i+1) + ': ' + $lines[$i]) }
+          $lpw = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*LastPlayerWeapon\s*=') { $lpw = $i } }
+          if ($lpw -ge 0) { Note ('before ' + ($lpw+1) + ': ' + $lines[$lpw]) }
+          if ($eoc.Count -ne 2) { throw ('expected two EndOfClass5 lines, found ' + $eoc.Count) }
+          $lines[$eoc[1]] = 'EndOfClass5		= 74'
+          if ($lpw -lt 0) { throw 'LastPlayerWeapon not found' }
+          $lines[$lpw] = 'LastPlayerWeapon	= 74'
+          Note ('after ' + ($eoc[1]+1) + ': ' + $lines[$eoc[1]])
+          Note ('after ' + ($lpw+1) + ': ' + $lines[$lpw])
+          [System.IO.File]::WriteAllText($f, ($lines -join "`r`n"), $lat)
+          New-Item -ItemType Directory -Force -Path 'stage\Game\SA_SCRIPTS' | Out-Null
+          Copy-Item $f 'stage\Game\SA_SCRIPTS\WEAPONS.TXT' -Force
+          Push-Location stage
+          & $sevenZip u '..\c.zip' 'Game\SA_SCRIPTS\WEAPONS.TXT' '-y' '-bso0' '-bsp0'
+          Pop-Location
+          Note ('new zip ' + (Get-Item 'c.zip').Length)
+          & $sevenZip x 'c.zip' 'Game/SA_SCRIPTS/WEAPONS.TXT' '-overify' '-y' '-bso0' '-bsp0'
+          $v = [System.IO.File]::ReadAllText('verify\Game\SA_SCRIPTS\WEAPONS.TXT', $lat)
+          if ($v -notmatch 'LastPlayerWeapon\s*=\s*74') { throw 'the new WEAPONS.TXT is not in the zip' }
+          Note 'VERIFIED: LastPlayerWeapon = 74 is in the zip'
+          & gh release upload full-v3 'c.zip#full-v3.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ('upload: ' + [string]$_) }
+          Note ('upload exit ' + $LASTEXITCODE)
