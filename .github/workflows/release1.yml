@@ -1,0 +1,138 @@
+name: release1
+
+# Two one-off packages:
+#   full-v1          - the v41 client zip under its permanent name
+#   server-full-v1   - a server package that can actually be set up: the exe,
+#                      its config files, the shop catalogue, the scripts data and
+#                      the clan SQL, plus a README with the setup steps.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/release1.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      CLIENT_TAG: bighead-vampire-shop-v1
+      CLIENT_ZIP: bighead-vampire-shop-client.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the v41 client zip
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          & gh release download $env:CLIENT_TAG --repo $env:GITHUB_REPOSITORY --pattern $env:CLIENT_ZIP --clobber
+          if (-not (Test-Path $env:CLIENT_ZIP)) { throw 'client zip was not downloaded' }
+          $z = Get-Item $env:CLIENT_ZIP
+          Write-Host ('client zip: ' + $z.Length + ' bytes')
+          "client zip: $($z.Length) bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Publish full-v1
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          Copy-Item $env:CLIENT_ZIP 'sa-client-full-v1.zip' -Force
+          & gh release view full-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create full-v1 --repo $env:GITHUB_REPOSITORY --title 'Full client' --notes 'The complete game client. Download this once; after that only the small patches under the patches release.' 2>&1 | ForEach-Object { Write-Host $_ }
+          }
+          & gh release upload full-v1 'sa-client-full-v1.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Write-Host $_ }
+          Write-Host ('full-v1 upload rc=' + $LASTEXITCODE)
+          "full-v1: sa-client-full-v1.zip $((Get-Item 'sa-client-full-v1.zip').Length) bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Assemble the server package
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          New-Item -ItemType Directory -Force -Path 'srvpkg' | Out-Null
+
+          # the newest green shop server build
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $runs = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/workflows/shopbuild3.yml/runs?status=success&per_page=1" -Headers $h
+          $runId = $runs.workflow_runs[0].id
+          $arts = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs/$runId/artifacts" -Headers $h
+          $art = $arts.artifacts | Where-Object { $_.name -like 'GameServer*' } | Select-Object -First 1
+          Invoke-WebRequest -Uri $art.archive_download_url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" } -OutFile 'srvart.zip'
+          Expand-Archive -Path 'srvart.zip' -DestinationPath 'srvart' -Force
+          $exe = Get-ChildItem 'srvart' -Recurse -Filter 'GameServer.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'GameServer.exe not found' }
+          Copy-Item $exe.FullName 'srvpkg\GameServer.exe' -Force
+          Copy-Item $exe.FullName 'srvpkg\GameServerDebug.exe' -Force
+          Write-Host ('server exe: ' + $exe.Length + ' bytes from run ' + $runId)
+
+          # the old server package keeps its config
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          & gh release download server-bighead-vampire-v1 --repo $env:GITHUB_REPOSITORY --pattern 'bighead-server.zip' --clobber
+          & $sevenZip e 'bighead-server.zip' 'Table.ini' '-osrvpkg' '-y' '-bso0' '-bsp0'
+
+          # data files as they ship with the client, so both sides read the same tables
+          & $sevenZip e $env:CLIENT_ZIP 'Game\SA_SCRIPTS\*.TXT' '-osrvpkg\SA_SCRIPTS' '-y' '-bso0' '-bsp0'
+          Get-ChildItem 'srvpkg\SA_SCRIPTS' -File | ForEach-Object { Write-Host ('  data: ' + $_.Name + ' ' + $_.Length) }
+
+          # the shop catalogue and the clan database scripts
+          Copy-Item 'shop-src\Shop.ini' 'srvpkg\Shop.ini' -Force
+          Copy-Item 'clan-src\clan3.sql' 'srvpkg\clan3.sql' -Force
+
+          @'
+server-full-v1 - Sudden Attack server package
+=============================================
+
+الملفات:
+  GameServer.exe        السيرفر (الشوب + الأوضاع + الكلان)
+  GameServerDebug.exe   نفس الملف باسم التصحيح
+  Table.ini             إعدادات السيرفر
+  Shop.ini              كتالوج الشوب (يُقرأ من مجلد السيرفر)
+  SA_SCRIPTS\           WEAPONS.TXT / MISSION.TXT / VAMPIRE.TXT / LAYOUT.TXT كما في الكلاينت
+  clan3.sql             جداول الكلان والستوريد بروسيدجر (8 إجراءات)
+
+الخطوات:
+  1. شغّل clan3.sql على قاعدة بيانات السيرفر.
+  2. عدّل Table.ini لبيانات القاعدة (السيرفر / القاعدة / المستخدم).
+  3. شغّل GameServer.exe من نفس المجلد، وخلي Shop.ini وSA_SCRIPTS جنبه.
+  4. الكلاينت: نزّل full-v1 أول مرة، وبعدها الباتشات الصغيرة.
+'@ | Set-Content -Path 'srvpkg\README-AR.txt' -Encoding UTF8
+
+          Get-ChildItem 'srvpkg' -Recurse -File | ForEach-Object { Write-Host ('  ' + $_.FullName.Replace((Get-Location).Path + '\srvpkg\','') + ' ' + $_.Length) }
+          Push-Location 'srvpkg'
+          & $sevenZip a -tzip -mx5 '..\server-full-v1.zip' '*.*' '-r' '-bso0' '-bsp0'
+          $rc = $LASTEXITCODE
+          Pop-Location
+          if ($rc -ne 0) { throw ('7z failed rc=' + $rc) }
+          $s = (Get-Item 'server-full-v1.zip').Length
+          Write-Host ('server-full-v1.zip: ' + $s + ' bytes')
+          "server-full-v1.zip: $s bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Publish the server package
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          & gh release view server-full-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create server-full-v1 --repo $env:GITHUB_REPOSITORY --title 'Server package' --notes 'Everything the server needs: GameServer.exe, Table.ini, Shop.ini, the SA_SCRIPTS data files and clan3.sql. See README-AR.txt.' 2>&1 | ForEach-Object { Write-Host $_ }
+          }
+          & gh release upload server-full-v1 'server-full-v1.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Write-Host $_ }
+          Write-Host ('server upload rc=' + $LASTEXITCODE)
+          $u = 'https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/server-full-v1/server-full-v1.zip'
+          Write-Host ('server url: ' + $u)
+          "server url: $u" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
