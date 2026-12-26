@@ -100,3 +100,20 @@ jobs:
           :buildfail
           echo CLIENT_BUILD_FAILED rc=%RC%
           exit /b 1
+
+      - name: Keep the built client DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $dll = Get-ChildItem src -Recurse -Filter '*.dll' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 5
+          foreach ($d in $dll) { Note ('dll ' + $d.FullName + ' ' + $d.Length + ' ' + $d.LastWriteTime) }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          $best = Get-ChildItem src -Recurse -Filter 'ClientShellDLL.dll' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $best) { Note 'STOP: no ClientShellDLL.dll'; exit 1 }
+          Copy-Item $best.FullName 'out\ClientShellDLL.dll' -Force
+          Note ('kept ' + (Get-Item 'out\ClientShellDLL.dll').Length)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clientdll
+          path: out/ClientShellDLL.dll
