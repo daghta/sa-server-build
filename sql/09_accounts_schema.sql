@@ -575,62 +575,72 @@ GO
 -- ---------------------------------------------------------------------------
 --  SELF-TEST for the user_no contract.
 --
---  Registers a throw-away account, then asserts that the text the game will
---  read back out of MB_USR is exactly the text we wrote, that it converts back
---  to the same integer as SA_USERS.user_no, that it carries no padding, and
---  that SA_SP_LOGIN hands the same value back. Cleans up after itself. Any
---  failure raises and the script exits non-zero, so the run says so.
+--  Registers a throw-away account, then asserts that the text the game reads
+--  back out of MB_USR is exactly the text we wrote, that it converts back to
+--  the same integer as SA_USERS.user_no, that it carries no padding, and that
+--  SA_SP_LOGIN hands the same value back. Cleans up after itself. Any failure
+--  raises and the script exits non-zero, so the run says so.
+--
+--  Every statement is terminated: THROW requires the statement before it to
+--  end with a semicolon, and a missing one is exactly the kind of thing that
+--  shows up as a bare "Incorrect syntax near ..." instead of a useful error.
 -- ---------------------------------------------------------------------------
-DECLARE @old VARCHAR(20) = (SELECT CONVERT(VARCHAR(20), user_no) FROM dbo.SA_USERS WHERE account = N'__selftest__')
-IF @old IS NOT NULL
+IF EXISTS (SELECT 1 FROM dbo.SA_USERS WHERE account = N'__selftest__')
 BEGIN
-    DELETE FROM dbo.GM_RESULT    WHERE user_no = CONVERT(VARCHAR(14), @old)
-    DELETE FROM dbo.GM_CHARACTER WHERE user_no = CONVERT(VARCHAR(14), @old)
-    DELETE FROM dbo.MB_USR       WHERE user_no = CONVERT(VARCHAR(14), @old)
-    DELETE FROM dbo.SA_USERS     WHERE account = N'__selftest__'
-END
+    DELETE FROM dbo.GM_RESULT    WHERE user_no IN (SELECT CONVERT(VARCHAR(14), user_no) FROM dbo.SA_USERS WHERE account = N'__selftest__');
+    DELETE FROM dbo.GM_CHARACTER WHERE user_no IN (SELECT CONVERT(VARCHAR(14), user_no) FROM dbo.SA_USERS WHERE account = N'__selftest__');
+    DELETE FROM dbo.MB_USR       WHERE user_no IN (SELECT CONVERT(VARCHAR(14), user_no) FROM dbo.SA_USERS WHERE account = N'__selftest__');
+    DELETE FROM dbo.SA_USERS     WHERE account = N'__selftest__';
+END;
 GO
 
-DECLARE @t_result INT, @t_user VARCHAR(20), @t_login VARCHAR(20), @t_token VARCHAR(128)
+DECLARE @t_result INT;
+DECLARE @t_user   VARCHAR(20);
+DECLARE @t_login  VARCHAR(20);
+DECLARE @t_token  VARCHAR(128);
+DECLARE @t_hash   VARCHAR(200);
+SET @t_hash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 EXEC dbo.SA_SP_REGISTER
      @account = N'__selftest__',
-     @hash    = REPLICATE('a', 64),
+     @hash = @t_hash,
      @iterations = 1000,
-     @salt    = '0123456789abcdef',
+     @salt = '0123456789abcdef',
      @o_result = @t_result OUTPUT,
-     @o_user_no = @t_user OUTPUT
+     @o_user_no = @t_user OUTPUT;
 
 IF @t_result <> 0
-    THROW 50001, 'SELFTEST: SA_SP_REGISTER did not return 0', 1
+    THROW 50001, 'SELFTEST: SA_SP_REGISTER did not return 0', 1;
 
 IF @t_user IS NULL OR LEN(@t_user) = 0
-    THROW 50002, 'SELFTEST: SA_SP_REGISTER returned no user_no', 1
+    THROW 50002, 'SELFTEST: SA_SP_REGISTER returned no user_no', 1;
 
 IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = @t_user)
-    THROW 50003, 'SELFTEST: MB_USR has no row for the returned user_no', 1
+    THROW 50003, 'SELFTEST: MB_USR has no row for the returned user_no', 1;
 
-IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR m JOIN dbo.SA_USERS s ON CONVERT(INT, m.user_no) = s.user_no
-                WHERE m.user_no = @t_user AND s.account = N'__selftest__')
-    THROW 50004, 'SELFTEST: MB_USR.user_no does not convert back to SA_USERS.user_no', 1
+IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR m JOIN dbo.SA_USERS s ON CONVERT(INT, m.user_no) = s.user_no WHERE m.user_no = @t_user AND s.account = N'__selftest__')
+    THROW 50004, 'SELFTEST: MB_USR.user_no does not convert back to SA_USERS.user_no', 1;
 
 IF EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = @t_user AND user_no <> LTRIM(RTRIM(user_no)))
-    THROW 50005, 'SELFTEST: MB_USR.user_no carries padding', 1
+    THROW 50005, 'SELFTEST: MB_USR.user_no carries padding', 1;
 
 EXEC dbo.SA_SP_LOGIN
      @account = N'__selftest__',
-     @hash    = REPLICATE('a', 64),
+     @hash = @t_hash,
      @o_result = @t_result OUTPUT,
      @o_user_no = @t_login OUTPUT,
-     @o_token = @t_token OUTPUT
+     @o_token = @t_token OUTPUT;
 
-IF @t_result <> 0 OR @t_login <> @t_user
-    THROW 50006, 'SELFTEST: SA_SP_LOGIN did not return the same user_no', 1
+IF @t_result <> 0
+    THROW 50006, 'SELFTEST: SA_SP_LOGIN did not return 0', 1;
 
-PRINT 'SELFTEST OK: user_no ' + @t_user + ' round-trips MB_USR -> SA_USERS -> login'
+IF @t_login <> @t_user
+    THROW 50007, 'SELFTEST: SA_SP_LOGIN returned a different user_no', 1;
 
-DELETE FROM dbo.GM_RESULT    WHERE user_no = @t_user
-DELETE FROM dbo.GM_CHARACTER WHERE user_no = @t_user
-DELETE FROM dbo.MB_USR       WHERE user_no = @t_user
-DELETE FROM dbo.SA_USERS     WHERE account = N'__selftest__'
+PRINT 'SELFTEST OK: user_no ' + @t_user + ' round-trips MB_USR to SA_USERS to login';
+
+DELETE FROM dbo.GM_RESULT    WHERE user_no = @t_user;
+DELETE FROM dbo.GM_CHARACTER WHERE user_no = @t_user;
+DELETE FROM dbo.MB_USR       WHERE user_no = @t_user;
+DELETE FROM dbo.SA_USERS     WHERE account = N'__selftest__';
 GO
