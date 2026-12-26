@@ -1,0 +1,38 @@
+name: readsrc4
+on:
+  push:
+    paths:
+      - '.github/workflows/readsrc4.yml'
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy every sql file out of the server source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -x
+          gh release download source-v1 --repo "$GITHUB_REPOSITORY" --pattern 'server-src.zip' --clobber
+          rm -rf srvraw4 && mkdir -p srvraw4 srvsql
+          unzip -o -q server-src.zip -d srvraw4
+          echo "=== sql files"
+          find srvraw4 -type f \( -iname '*.sql' -o -iname '*.db' -o -iname '*.mdb' \) -printf '%p %s\n' | sort
+          find srvraw4 -type f -iname '*.sql' | while read -r f; do
+            rel="${f#srvraw4/}"
+            flat=$(echo "$rel" | tr '/\\' '__')
+            cp "$f" "srvsql/$flat"
+          done
+          ls -l srvsql || true
+          echo "=== grep for the login procedure names in every text file"
+          grep -ril "o_user_money" srvraw4 2>/dev/null | head -20
+          grep -ril "REQ_LOGIN" srvraw4 2>/dev/null | head -20
+      - name: Commit them
+        run: |
+          git config user.email "build@local"
+          git config user.name "build"
+          git add srvsql || true
+          git commit -m "srvsql: the sql files from the server source" || echo "nothing to commit"
+          git push || echo "push failed"
