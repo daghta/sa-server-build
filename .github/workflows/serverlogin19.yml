@@ -1,0 +1,29 @@
+name: serverlogin19
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverlogin19.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build the server with the record and the paid respawn
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          & pwsh -NoProfile -File .\server-run-loginex18.ps1
+          exit $LASTEXITCODE
+# trigger 2026-12-26 12:09 (record + paid respawn, anchors by index)
