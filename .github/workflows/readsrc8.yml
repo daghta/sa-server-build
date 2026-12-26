@@ -1,0 +1,36 @@
+name: readsrc8
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/readsrc8.yml'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for any text input control in the client tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/client-src-v2/clientsrc2.zip') -OutFile 'cs.zip' -MaximumRedirection 5
+          Expand-Archive -Path 'cs.zip' -DestinationPath src -Force
+          Note '--- gui control headers'
+          foreach ($f in (Get-ChildItem src -Recurse -Include *guictrl*,*gui*.h -File | Select-Object -First 40)) { Note ('hdr ' + $f.FullName.Substring(4) + ' ' + $f.Length) }
+          Note '--- any EditCtrl / text input token'
+          foreach ($tok in @('EditCtrl','LTGUICT_EDIT','CLTGUIEdit','WM_CHAR','OnChar','KeyDown','GetText','SetText','VK_RETURN')) {
+            $hits = @()
+            foreach ($f in (Get-ChildItem src -Recurse -Include *.cpp,*.h -File)) {
+              $t = Get-Content $f.FullName -Raw -ErrorAction SilentlyContinue
+              if ($t -and $t.Contains($tok)) { $hits += $f.FullName.Substring(4) }
+            }
+            Note ('TOKEN ' + $tok + ' in ' + $hits.Count + ' files: ' + (($hits | Select-Object -First 6) -join ', '))
+          }
+          Note '--- the name the game already asks for (profile / create)'
+          foreach ($n in @('ScreenProfile.cpp','ScreenCharacter.cpp','ScreenJoin.cpp')) {
+            $f = Get-ChildItem src -Recurse -Filter $n | Select-Object -First 1
+            if ($f) { foreach ($l in (Get-Content $f.FullName | Select-Object -First 40)) { Note ('  ' + $n + ': ' + $l.Trim()) } }
+          }
