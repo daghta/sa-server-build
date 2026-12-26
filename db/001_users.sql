@@ -15,6 +15,7 @@ BEGIN
         pw_salt         VARBINARY(16)   NOT NULL,
         pw_hash         VARBINARY(32)   NOT NULL,
         email_verified  BIT             NOT NULL CONSTRAINT DF_SA_USERS_verified DEFAULT (0),
+        money_granted   BIT             NOT NULL CONSTRAINT DF_SA_USERS_mgranted DEFAULT (0),
         verify_token    CHAR(64)        NULL,
         verify_expires  DATETIME        NULL,
         is_manager      BIT             NOT NULL CONSTRAINT DF_SA_USERS_manager DEFAULT (0),
@@ -22,6 +23,13 @@ BEGIN
         created_at      DATETIME        NOT NULL CONSTRAINT DF_SA_USERS_created DEFAULT (GETDATE()),
         last_login      DATETIME        NULL
     )');
+END
+GO
+
+-- For a database that was created by the first version of this file.
+IF COL_LENGTH('dbo.SA_USERS', 'money_granted') IS NULL
+BEGIN
+    ALTER TABLE dbo.SA_USERS ADD money_granted BIT NOT NULL CONSTRAINT DF_SA_USERS_mgranted DEFAULT (0);
 END
 GO
 
@@ -57,6 +65,7 @@ BEGIN
            pw_salt,
            pw_hash,
            email_verified,
+           money_granted,
            banned,
            is_manager
       FROM dbo.SA_USERS
