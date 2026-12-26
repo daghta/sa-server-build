@@ -21,7 +21,7 @@
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {			namespace ShopList {
 
-enum						{ s_nMaxRows = 160, s_nMaxTable = 4096 };
+enum						{ s_nMaxRows = 1024, s_nMaxTable = 4096 };
 
 struct Row
 {
@@ -275,7 +275,7 @@ inline const Row *			Find( char i_cClass1, const char * i_szClass2,
 // A row is never split: if it would not fit, the table stops there, so the
 // client never receives half a row.
 //
-inline int					Build( char * o_szTable, int i_nCap )
+inline int					Build( char * o_szTable, int i_nCap, int i_nFromRow = 0 )
 {
 	EnsureLoaded();
 
@@ -284,11 +284,16 @@ inline int					Build( char * o_szTable, int i_nCap )
 		return 0;
 	}
 
+	if( i_nFromRow < 0 )
+	{
+		i_nFromRow = 0;
+	}
+
 	int						nUsed	= 0;
 	int						nRows	= 0;
 	o_szTable[ 0 ]			= '\0';
 
-	for( int i = 0; i < s_nRowCount; i++ )
+	for( int i = i_nFromRow; i < s_nRowCount; i++ )
 	{
 		const Row & stRow	= s_stRows[ i ];
 		char				szRow[ 96 ];

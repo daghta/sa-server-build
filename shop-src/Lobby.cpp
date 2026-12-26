@@ -203,21 +203,51 @@ Lobby::onEnterShop( Memento * i_pMemento )
 	I::SN_EnterShop * pEnter = ::Packet::Builder::Build< I::SN_EnterShop >();
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pEnter );
 
+	//
+	// A full catalogue does not fit in one SN_Shop: the table is 4096 bytes and
+	// a row is up to 27 bytes, so the rows go out in as many packets as it
+	// takes, each one starting where the last one stopped. A row is never
+	// split, so every packet carries whole rows only. The client clears its
+	// list once, on SN_EnterShop above, and adds every packet on top of it.
+	//
 	static char				s_szShopTable[ ShopList::s_nMaxTable ];
-	int						nRows = ShopList::Build( s_szShopTable, sizeof( s_szShopTable ) );
-
-	//
-	// SN_Shop is 4100 bytes and Packet::Builder only has a 1024 byte buffer,
-	// so it is built on a static of its own instead of through the builder.
-	//
 	static I::SN_Shop		s_stShop;
-	s_stShop.SetCommand( I::SN_Shop::s_nCode );
-	s_stShop.SetTable( s_szShopTable );
-	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stShop );
+
+	int						nFrom	= 0;
+	int						nRows	= 0;
+	int						nChunks	= 0;
+
+	for( ;; )
+	{
+		int					nSent = ShopList::Build( s_szShopTable, sizeof( s_szShopTable ), nFrom );
+		if( nSent <= 0 )
+		{
+			break;
+		}
+
+		//
+		// SN_Shop is 4100 bytes and Packet::Builder only has a 1024 byte
+		// buffer, so it is built on a static of its own, not through the
+		// builder.
+		//
+		s_stShop.SetCommand( I::SN_Shop::s_nCode );
+		s_stShop.SetTable( s_szShopTable );
+		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stShop );
+
+		nFrom	+= nSent;
+		nRows	+= nSent;
+		nChunks++;
+
+		STRING				strChunk;
+		strChunk.Printf( "Shop\tchunk user=%s from=%d rows=%d bytes=%d\r\n",
+						 i_pMemento->GetUserNo().GetCSTR(), nFrom - nSent, nSent,
+						 (int)strlen( s_szShopTable ) );
+		::Dispatcher::ICONSOLE()->Write( strChunk );
+	}
 
 	STRING					strLog;
-	strLog.Printf( "Shop\tenter user=%s rows=%d error=%s\r\n",
-				   i_pMemento->GetUserNo().GetCSTR(), nRows, ShopList::GetError() );
+	strLog.Printf( "Shop\tenter user=%s rows=%d chunks=%d error=%s\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(), nRows, nChunks, ShopList::GetError() );
 	::Dispatcher::ICONSOLE()->Write( strLog );
 }
 
@@ -235,13 +265,34 @@ Lobby::sendDefaultItems( Memento * i_pMemento )
 
 	ShopList::EnsureLoaded();
 
+	//
+	// The catalogue goes out first, in as many packets as it needs: SN_AddItem
+	// below looks its row up in the list this fills, so a row that is not in
+	// the client yet would crash it.
+	//
 	static char				s_szShopTable[ ShopList::s_nMaxTable ];
-	int						nRows = ShopList::Build( s_szShopTable, sizeof( s_szShopTable ) );
-
 	static I::SN_Shop		s_stShop;
-	s_stShop.SetCommand( I::SN_Shop::s_nCode );
-	s_stShop.SetTable( s_szShopTable );
-	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stShop );
+
+	int						nRows	= 0;
+	int						nChunks	= 0;
+	int						nFrom	= 0;
+
+	for( ;; )
+	{
+		int					nSent = ShopList::Build( s_szShopTable, sizeof( s_szShopTable ), nFrom );
+		if( nSent <= 0 )
+		{
+			break;
+		}
+
+		s_stShop.SetCommand( I::SN_Shop::s_nCode );
+		s_stShop.SetTable( s_szShopTable );
+		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stShop );
+
+		nFrom	+= nSent;
+		nRows	+= nSent;
+		nChunks++;
+	}
 
 	int						aGiven[ ShopList::s_nMaxRows ];
 	int						nGiven = 0;
@@ -274,8 +325,8 @@ Lobby::sendDefaultItems( Memento * i_pMemento )
 	}
 
 	STRING					strLog;
-	strLog.Printf( "Shop\tdefaults user=%s rows=%d given=%d\r\n",
-				   i_pMemento->GetUserNo().GetCSTR(), nRows, nGiven );
+	strLog.Printf( "Shop\tdefaults user=%s rows=%d chunks=%d given=%d\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(), nRows, nChunks, nGiven );
 	::Dispatcher::ICONSOLE()->Write( strLog );
 }
 
