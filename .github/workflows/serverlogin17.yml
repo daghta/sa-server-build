@@ -1,0 +1,29 @@
+name: serverlogin17
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverlogin17.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build the server with the password login and the paid respawn
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          & pwsh -NoProfile -File .\server-run-loginex16.ps1
+          exit $LASTEXITCODE
+# trigger 2026-12-26 11:59 (record + paid respawn)
