@@ -120,7 +120,9 @@ jobs:
           & choco install windbg -y --no-progress 2>&1 | ForEach-Object { Write-Host $_ }
           Note ('windbg choco rc=' + $LASTEXITCODE)
           $pd = Get-ChildItem 'C:\ProgramData\chocolatey' -Recurse -Filter 'procdump.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-          $cd = Get-ChildItem 'C:\Program Files*' -Recurse -Filter 'cdb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $cd = $null
+          foreach ($c in @('C:\Program Files (x86)\Windows Kits\10\Debuggers\x86\cdb.exe','C:\Program Files\Windows Kits\10\Debuggers\x86\cdb.exe')) { if (Test-Path $c) { $cd = Get-Item $c; break } }
+          if (-not $cd) { $cd = Get-ChildItem 'C:\Program Files (x86)\Windows Kits' -Recurse -Filter 'cdb.exe' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'x86' } | Select-Object -First 1 }
           Note ('procdump: ' + $pd.FullName)
           Note ('cdb: ' + $cd.FullName)
           if ($pd) { "PROCDUMP=$($pd.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
@@ -141,14 +143,20 @@ jobs:
 
           $pd = Start-Process -FilePath $env:PROCDUMP -ArgumentList @('-accepteula','-ma','-e','-x', $dumps, (Join-Path $run 'GameServer.exe')) -WorkingDirectory $run -RedirectStandardOutput 'pd-out.txt' -RedirectStandardError 'pd-err.txt' -PassThru -WindowStyle Hidden
           Note ('procdump started pid ' + $pd.Id)
-          for ($i = 1; $i -le 40; $i++) {
+          $lastSize = -1
+          for ($i = 1; $i -le 90; $i++) {
             Start-Sleep -Seconds 1
-            $d = Get-ChildItem $dumps -Filter '*.dmp' -ErrorAction SilentlyContinue
-            if ($d) { Note ('dump written after ' + $i + 's: ' + $d[0].Name + ' ' + $d[0].Length + ' bytes'); break }
+            $d = Get-ChildItem $dumps -Filter '*.dmp' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($d) {
+              if ($d.Length -gt 0 -and $d.Length -eq $lastSize) { Note ('dump complete after ' + $i + 's: ' + $d.Name + ' ' + $d.Length + ' bytes'); break }
+              $lastSize = $d.Length
+            }
+            if ($pd.HasExited -and $i -gt 6) { Note ('procdump exited at ' + $i + 's'); break }
           }
+          if (-not $pd.HasExited) { Note 'procdump still running, stopping it'; $pd.Kill() }
           Get-Process -Name 'GameServer' -ErrorAction SilentlyContinue | ForEach-Object { $_.Kill() }
           Start-Sleep -Seconds 2
-          if (-not $pd.HasExited) { $pd.Kill() }
+          Get-ChildItem $dumps -Filter '*.dmp' -ErrorAction SilentlyContinue | ForEach-Object { Note ('dump on disk: ' + $_.Name + ' ' + $_.Length + ' bytes') }
 
           Note '--- procdump stdout ---'
           if (Test-Path 'pd-out.txt') { Get-Content 'pd-out.txt' | ForEach-Object { Note ('  |' + $_) } }
@@ -183,4 +191,4 @@ jobs:
 
 # trigger 2026-12-27 01:15 (two variants: revo_enable=0 and revo_enable=1, port polling per second)
 
-# trigger 2026-12-27 01:25 (procdump the crash, then cdb the stack)
+# trigger 2026-12-27 01:35 (wait for procdump to finish writing, use the x86 cdb)
