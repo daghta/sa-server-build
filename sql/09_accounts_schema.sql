@@ -282,42 +282,355 @@ END
 GO
 
 /* ---------------------------------------------------------------------------
-   SP_GS_MB_LOGIN calls SALOGDB.dbo.SP_GM_CONN_LOG_C, the login log in the
-   separate log database. That procedure is NOT in the dump we have (the dump
-   carries GM_CONN_LOG's table but not the log database's procedure).
+   The launcher side.
 
-   STUB, and it says so: this only satisfies the call so the login path can be
-   exercised. It writes nothing. Replace it with the real procedure the moment
-   the log database script is available.
+   The launcher owns the password: it computes pbkdf2-sha256$<iter>$<salt>$<hash>
+   itself and this database only compares the text. Nothing here hashes, and no
+   password is ever stored in clear.
+
+   The four procedures below are the contract the launcher calls. Their names,
+   parameters and result codes are fixed.
+
+     SA_SP_GET_SALT  @account                -> pw_salt, pw_iter
+     SA_SP_LOGIN     @account, @hash         -> result_code, user_no, token
+     SA_SP_REGISTER  @account, @hash, @iterations, @salt
+                                             -> result_code, user_no
+     SA_SP_RESUME    @account, @token        -> result_code, user_no
+
+   result_code: 0 ok, 1 bad credentials, 2 banned, 3 account exists.
+   user_no comes back as VARCHAR(20) because that is what MB_USR keys on.
+
+   MB_USR NOT NULL columns, from the dump: user_no, user_id, user_type,
+   login_flag, user_age. Register writes all five, so the game will accept the
+   player.
    --------------------------------------------------------------------------- */
-IF DB_ID(N'SALOGDB') IS NULL
-    CREATE DATABASE SALOGDB
-GO
-IF OBJECT_ID(N'SALOGDB.dbo.GM_CONN_LOG', N'U') IS NULL
+
+IF OBJECT_ID(N'dbo.SA_USERS', N'U') IS NULL
 BEGIN
-    SELECT TOP 0 * INTO SALOGDB.dbo.GM_CONN_LOG FROM dbo.GM_CONN_LOG
+    CREATE TABLE dbo.SA_USERS (
+        user_no         INT             IDENTITY(1001,1) NOT NULL,
+        account         NVARCHAR(50)    NOT NULL,
+        pw_salt         VARCHAR(64)     NOT NULL,
+        pw_iter         INT             NOT NULL,
+        pw_hash         VARCHAR(200)    NOT NULL,
+        banned          BIT             NOT NULL CONSTRAINT DF_SA_USERS_banned DEFAULT 0,
+        email_verified  BIT             NOT NULL CONSTRAINT DF_SA_USERS_verified DEFAULT 1,
+        created_at      DATETIME2(0)    NOT NULL CONSTRAINT DF_SA_USERS_created DEFAULT SYSDATETIME(),
+        last_login      DATETIME2(0)    NULL,
+        token           VARCHAR(128)    NULL,
+        token_expiry    DATETIME2(0)    NULL,
+        CONSTRAINT PK_SA_USERS        PRIMARY KEY (user_no),
+        CONSTRAINT UQ_SA_USERS_account UNIQUE (account)
+    )
 END
 GO
-USE SALOGDB
+
+-- ---------------------------------------------------------------------------
+--  SA_SP_GET_SALT
+-- ---------------------------------------------------------------------------
+IF OBJECT_ID(N'dbo.SA_SP_GET_SALT', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.SA_SP_GET_SALT
 GO
-IF OBJECT_ID(N'dbo.SP_GM_CONN_LOG_C', N'P') IS NOT NULL
-    DROP PROCEDURE dbo.SP_GM_CONN_LOG_C
-GO
-CREATE PROCEDURE dbo.SP_GM_CONN_LOG_C
-    @i_linked       VARCHAR(40)  = NULL,
-    @i_user_no      VARCHAR(20)  = NULL,
-    @i_ServerID     CHAR(4)      = NULL,
-    @i_flag         CHAR(1)      = NULL,
-    @i_login_flag   INT          = 0,
-    @i_ip_addr      VARCHAR(15)  = NULL,
-    @i_time         DATETIME     = NULL,
-    @i_comm         VARCHAR(600) = NULL,
-    @o_conn_no      CHAR(16)     = NULL OUTPUT,
-    @o_sp_rtn       INT          = 0 OUTPUT
+CREATE PROCEDURE dbo.SA_SP_GET_SALT
+    @account    NVARCHAR(50),
+    @o_pw_salt  VARCHAR(64)  = '' OUTPUT,
+    @o_pw_iter  INT          = 0  OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON
-    SET @o_conn_no = ''
-    SET @o_sp_rtn  = 0
+    SET @o_pw_salt = ''
+    SET @o_pw_iter = 0
+
+    IF @account IS NULL OR LEN(LTRIM(RTRIM(@account))) = 0
+        RETURN
+
+    SELECT TOP 1 @o_pw_salt = pw_salt,
+                 @o_pw_iter = pw_iter
+      FROM dbo.SA_USERS
+     WHERE account = LTRIM(RTRIM(@account))
 END
+GO
+
+-- ---------------------------------------------------------------------------
+--  SA_SP_REGISTER
+-- ---------------------------------------------------------------------------
+IF OBJECT_ID(N'dbo.SA_SP_REGISTER', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.SA_SP_REGISTER
+GO
+CREATE PROCEDURE dbo.SA_SP_REGISTER
+    @account    NVARCHAR(50),
+    @hash       VARCHAR(200),
+    @iterations INT,
+    @salt       VARCHAR(64),
+    @o_result   INT          = 1  OUTPUT,
+    @o_user_no  VARCHAR(20)  = '' OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON
+    SET @o_result  = 1
+    SET @o_user_no = ''
+
+    IF @account IS NULL OR LEN(LTRIM(RTRIM(@account))) = 0
+       OR @hash IS NULL OR LEN(@hash) < 8
+       OR @salt IS NULL OR LEN(@salt) = 0
+       OR @iterations IS NULL OR @iterations < 1000
+        RETURN
+
+    DECLARE @acct NVARCHAR(50) = LTRIM(RTRIM(@account))
+
+    IF EXISTS (SELECT 1 FROM dbo.SA_USERS WHERE account = @acct)
+    BEGIN
+        SET @o_result = 3
+        RETURN
+    END
+
+    BEGIN TRY
+        BEGIN TRAN
+
+        DECLARE @id INT
+
+        INSERT INTO dbo.SA_USERS (account, pw_salt, pw_iter, pw_hash)
+        VALUES (@acct, @salt, @iterations, @hash)
+
+        SET @id = CAST(SCOPE_IDENTITY() AS INT)
+
+        -- EXPLICIT conversion, never implicit. SA_USERS.user_no is INT IDENTITY,
+        -- but MB_USR / GM_CHARACTER / GM_RESULT key on varchar(14) and the game
+        -- reads that text. One variable, converted once, used for every write:
+        -- what the game looks up is byte-for-byte what we inserted. VARCHAR, not
+        -- CHAR, so there is no trailing padding.
+        DECLARE @game_no VARCHAR(14) = CONVERT(VARCHAR(14), @id)
+        SET @o_user_no = CONVERT(VARCHAR(20), @id)
+
+        -- the game keys on MB_USR.user_no, and every NOT NULL column is written
+        INSERT INTO dbo.MB_USR (user_no, user_id, user_type, login_flag, user_age,
+                                user_nick, user_sex, ipt_time)
+        VALUES (@game_no, @acct, 0, 0, 0,
+                LEFT(@acct, 40), 'M', SYSDATETIME())
+
+        -- the login procedure reads the character row and refuses without it
+        IF NOT EXISTS (SELECT 1 FROM dbo.GM_CHARACTER WHERE user_no = @game_no)
+            INSERT INTO dbo.GM_CHARACTER (user_no, a_model_id, a_headskin_id, a_bodyskin_id,
+                                          b_model_id, b_headskin_id, b_bodyskin_id,
+                                          ipt_time, upt_time)
+            VALUES (@game_no, -1, -1, -1, -1, -1, -1, SYSDATETIME(), SYSDATETIME())
+
+        IF NOT EXISTS (SELECT 1 FROM dbo.GM_RESULT WHERE user_no = @game_no)
+            INSERT INTO dbo.GM_RESULT (user_no, user_exp, user_money, kill_cnt, death_cnt,
+                                       h_kill_cnt, h_death_cnt, win_cnt, lose_cnt, draw_cnt,
+                                       ipt_time, upt_time, level_no, max_kill_cnt, max_h_kill_cnt, user_rank)
+            VALUES (@game_no, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    SYSDATETIME(), SYSDATETIME(), 0, 0, 0, 0)
+
+        -- ROUND-TRIP CHECK. The row the game will look up has to exist and has to
+        -- convert back to the same integer. If it does not, the registration is
+        -- rolled back rather than leaving an account that logs in and then has
+        -- no character.
+        IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR
+                        WHERE user_no = @game_no
+                          AND CONVERT(INT, user_no) = @id)
+           OR (SELECT COUNT(*) FROM dbo.GM_CHARACTER WHERE user_no = @game_no) <> 1
+           OR (SELECT COUNT(*) FROM dbo.GM_RESULT    WHERE user_no = @game_no) <> 1
+        BEGIN
+            ROLLBACK
+            SET @o_result  = 1
+            SET @o_user_no = ''
+            RETURN
+        END
+
+        COMMIT
+
+        SET @o_result = 0
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK
+        SET @o_result  = 1
+        SET @o_user_no = ''
+    END CATCH
+END
+GO
+
+-- ---------------------------------------------------------------------------
+--  SA_SP_LOGIN
+-- ---------------------------------------------------------------------------
+IF OBJECT_ID(N'dbo.SA_SP_LOGIN', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.SA_SP_LOGIN
+GO
+CREATE PROCEDURE dbo.SA_SP_LOGIN
+    @account    NVARCHAR(50),
+    @hash       VARCHAR(200),
+    @o_result   INT          = 1  OUTPUT,
+    @o_user_no  VARCHAR(20)  = '' OUTPUT,
+    @o_token    VARCHAR(128) = '' OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON
+    SET @o_result  = 1
+    SET @o_user_no = ''
+    SET @o_token   = ''
+
+    IF @account IS NULL OR @hash IS NULL
+        RETURN
+
+    DECLARE @acct NVARCHAR(50) = LTRIM(RTRIM(@account))
+    DECLARE @id INT, @stored VARCHAR(200), @banned BIT
+
+    SELECT TOP 1 @id = user_no, @stored = pw_hash, @banned = banned
+      FROM dbo.SA_USERS
+     WHERE account = @acct
+
+    IF @id IS NULL
+        RETURN                       -- 1: no such account
+
+    IF @banned = 1
+    BEGIN
+        SET @o_result = 2
+        RETURN
+    END
+
+    -- text compare only: the hash was computed by the launcher
+    IF @stored IS NULL OR @stored <> @hash
+        RETURN                       -- 1: bad credentials
+
+    SET @o_token = REPLACE(CONVERT(VARCHAR(64), NEWID()), '-', '') + REPLACE(CONVERT(VARCHAR(64), NEWID()), '-', '')
+
+    UPDATE dbo.SA_USERS
+       SET token = @o_token,
+           token_expiry = DATEADD(MINUTE, 30, SYSDATETIME()),
+           last_login = SYSDATETIME()
+     WHERE user_no = @id
+
+    SET @o_result  = 0
+    SET @o_user_no = CONVERT(VARCHAR(20), @id)
+END
+GO
+
+-- ---------------------------------------------------------------------------
+--  SA_SP_RESUME
+-- ---------------------------------------------------------------------------
+IF OBJECT_ID(N'dbo.SA_SP_RESUME', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.SA_SP_RESUME
+GO
+CREATE PROCEDURE dbo.SA_SP_RESUME
+    @account    NVARCHAR(50),
+    @token      VARCHAR(128),
+    @o_result   INT          = 1  OUTPUT,
+    @o_user_no  VARCHAR(20)  = '' OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON
+    SET @o_result  = 1
+    SET @o_user_no = ''
+
+    IF @account IS NULL OR @token IS NULL OR LEN(@token) = 0
+        RETURN
+
+    DECLARE @id INT, @banned BIT
+
+    SELECT TOP 1 @id = user_no, @banned = banned
+      FROM dbo.SA_USERS
+     WHERE account = LTRIM(RTRIM(@account))
+       AND token = @token
+       AND token_expiry IS NOT NULL
+       AND token_expiry > SYSDATETIME()
+
+    IF @id IS NULL
+        RETURN
+
+    IF @banned = 1
+    BEGIN
+        SET @o_result = 2
+        RETURN
+    END
+
+    SET @o_result  = 0
+    SET @o_user_no = CONVERT(VARCHAR(20), @id)
+END
+GO
+
+-- ---------------------------------------------------------------------------
+--  The launcher's database user.
+--
+--  The login itself is NOT created here: its password belongs to the launcher
+--  and must never sit in this repository. Create the login once by hand, then
+--  run this script and it will map the user and grant exactly the four
+--  procedures.
+-- ---------------------------------------------------------------------------
+IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'sa_launcher')
+   AND NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'sa_launcher')
+    CREATE USER sa_launcher FOR LOGIN sa_launcher
+GO
+IF EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'sa_launcher')
+BEGIN
+    GRANT EXECUTE ON dbo.SA_SP_GET_SALT TO sa_launcher
+    GRANT EXECUTE ON dbo.SA_SP_LOGIN    TO sa_launcher
+    GRANT EXECUTE ON dbo.SA_SP_REGISTER TO sa_launcher
+    GRANT EXECUTE ON dbo.SA_SP_RESUME   TO sa_launcher
+END
+ELSE
+    PRINT 'sa_launcher login not found: create the login first, then run this script again'
+GO
+
+-- ---------------------------------------------------------------------------
+--  SELF-TEST for the user_no contract.
+--
+--  Registers a throw-away account, then asserts that the text the game will
+--  read back out of MB_USR is exactly the text we wrote, that it converts back
+--  to the same integer as SA_USERS.user_no, that it carries no padding, and
+--  that SA_SP_LOGIN hands the same value back. Cleans up after itself. Any
+--  failure raises and the script exits non-zero, so the run says so.
+-- ---------------------------------------------------------------------------
+DECLARE @old VARCHAR(20) = (SELECT CONVERT(VARCHAR(20), user_no) FROM dbo.SA_USERS WHERE account = N'__selftest__')
+IF @old IS NOT NULL
+BEGIN
+    DELETE FROM dbo.GM_RESULT    WHERE user_no = CONVERT(VARCHAR(14), @old)
+    DELETE FROM dbo.GM_CHARACTER WHERE user_no = CONVERT(VARCHAR(14), @old)
+    DELETE FROM dbo.MB_USR       WHERE user_no = CONVERT(VARCHAR(14), @old)
+    DELETE FROM dbo.SA_USERS     WHERE account = N'__selftest__'
+END
+GO
+
+DECLARE @t_result INT, @t_user VARCHAR(20), @t_login VARCHAR(20), @t_token VARCHAR(128)
+
+EXEC dbo.SA_SP_REGISTER
+     @account = N'__selftest__',
+     @hash    = REPLICATE('a', 64),
+     @iterations = 1000,
+     @salt    = '0123456789abcdef',
+     @o_result = @t_result OUTPUT,
+     @o_user_no = @t_user OUTPUT
+
+IF @t_result <> 0
+    THROW 50001, 'SELFTEST: SA_SP_REGISTER did not return 0', 1
+
+IF @t_user IS NULL OR LEN(@t_user) = 0
+    THROW 50002, 'SELFTEST: SA_SP_REGISTER returned no user_no', 1
+
+IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = @t_user)
+    THROW 50003, 'SELFTEST: MB_USR has no row for the returned user_no', 1
+
+IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR m JOIN dbo.SA_USERS s ON CONVERT(INT, m.user_no) = s.user_no
+                WHERE m.user_no = @t_user AND s.account = N'__selftest__')
+    THROW 50004, 'SELFTEST: MB_USR.user_no does not convert back to SA_USERS.user_no', 1
+
+IF EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = @t_user AND user_no <> LTRIM(RTRIM(user_no)))
+    THROW 50005, 'SELFTEST: MB_USR.user_no carries padding', 1
+
+EXEC dbo.SA_SP_LOGIN
+     @account = N'__selftest__',
+     @hash    = REPLICATE('a', 64),
+     @o_result = @t_result OUTPUT,
+     @o_user_no = @t_login OUTPUT,
+     @o_token = @t_token OUTPUT
+
+IF @t_result <> 0 OR @t_login <> @t_user
+    THROW 50006, 'SELFTEST: SA_SP_LOGIN did not return the same user_no', 1
+
+PRINT 'SELFTEST OK: user_no ' + @t_user + ' round-trips MB_USR -> SA_USERS -> login'
+
+DELETE FROM dbo.GM_RESULT    WHERE user_no = @t_user
+DELETE FROM dbo.GM_CHARACTER WHERE user_no = @t_user
+DELETE FROM dbo.MB_USR       WHERE user_no = @t_user
+DELETE FROM dbo.SA_USERS     WHERE account = N'__selftest__'
 GO
