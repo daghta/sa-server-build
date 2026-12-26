@@ -1,0 +1,74 @@
+name: server-full-v2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverfull6.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  pack:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the new exe and the v1 data files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          New-Item -ItemType Directory -Force -Path dl | Out-Null
+          & gh release download server-loginex-v1 --repo $env:GITHUB_REPOSITORY --pattern 'pkg-loginex.zip' --dir dl --clobber 2>&1 | ForEach-Object { Note ('new: ' + [string]$_) }
+          Note ('new exit: ' + $LASTEXITCODE)
+          & gh release download server-full-v1 --repo $env:GITHUB_REPOSITORY --pattern 'server-full-v1.zip' --dir dl --clobber 2>&1 | ForEach-Object { Note ('old: ' + [string]$_) }
+          Note ('old exit: ' + $LASTEXITCODE)
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          & $sevenZip x 'dl\pkg-loginex.zip' '-onew' '-y' '-bso0' '-bsp0' 2>&1 | Out-Null
+          & $sevenZip x 'dl\server-full-v1.zip' '-oold' '-y' '-bso0' '-bsp0' 2>&1 | Out-Null
+      - name: Assemble server-full-v2.zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $o = 'pkg\server-full-v2'
+          New-Item -ItemType Directory -Force -Path $o | Out-Null
+          Copy-Item 'old\*' $o -Recurse -Force
+          $exe = Get-ChildItem new -Recurse -Filter 'GameServer*.exe' | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $exe) { Note 'STOP: the new GameServer.exe is not in the release'; exit 1 }
+          Copy-Item $exe.FullName (Join-Path $o 'GameServer.exe') -Force
+          Note ('GameServer.exe (new, password login) ' + (Get-Item (Join-Path $o 'GameServer.exe')).Length)
+          foreach ($need in @('Table.ini', 'GameServerDebug.exe', 'Shop.ini', 'clan3.sql')) {
+            if (Test-Path (Join-Path $o $need)) { Note ('present: ' + $need + ' ' + (Get-Item (Join-Path $o $need)).Length) } else { Note ('MISSING: ' + $need) }
+          }
+          $rd = @(
+            'server-full-v2 - Sudden Attack server build',
+            '',
+            'GameServer.exe   the server with the password login (CS_LoginEx -> SA_LoginEx)',
+            '                 plus the big head and vampire modes',
+            'Table.ini / Shop.ini / clan3.sql / SA_SCRIPTS   the tables and data files the server reads',
+            '',
+            'Before the first login: run db\001_users.sql then db\002_login_ex.sql on the game database.',
+            'An account that is not in SA_USERS, is not verified, or is banned is refused.'
+          )
+          Set-Content -Path (Join-Path $o 'README.txt') -Value $rd -Encoding UTF8
+          if (Test-Path 'pkg\server-full-v2.zip') { Remove-Item 'pkg\server-full-v2.zip' -Force }
+          Compress-Archive -Path (Join-Path $o '*') -DestinationPath 'pkg\server-full-v2.zip' -Force
+          $z = Get-Item 'pkg\server-full-v2.zip'
+          Note ('server-full-v2.zip ' + $z.Length + ' bytes')
+          if ($z.Length -lt 300000) { Note ('STOP: zip is too small ' + $z.Length); exit 1 }
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          & gh release view server-full-v2 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create server-full-v2 --repo $env:GITHUB_REPOSITORY --title 'Server full v2 - the password login' --notes 'The server that goes with the password login: CS_LoginEx, SA_LoginEx, PBKDF2-HMAC-SHA256, with the big head and vampire modes. Run db/001_users.sql and db/002_login_ex.sql first.' 2>&1 | ForEach-Object { Note ([string]$_) }
+          }
+          & gh release upload server-full-v2 'pkg\server-full-v2.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ('upload: ' + [string]$_) }
+          Note ('upload exit: ' + $LASTEXITCODE)
