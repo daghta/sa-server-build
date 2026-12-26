@@ -1,0 +1,54 @@
+name: servershop6
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/servershop6.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build the server with the shop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          & pwsh -NoProfile -File .\server-run-shop4.ps1
+          exit $LASTEXITCODE
+      - name: Keep the exe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-shop6
+          path: dist/*
+          if-no-files-found: ignore
+      - name: strings on the exe
+        if: always()
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          $exe = 'dist\GameServer-shop.exe'
+          if (-not (Test-Path $exe)) { 'no exe' | Out-File $sum -Append; exit 0 }
+          ('exe ' + (Get-Item $exe).Length + ' sha256 ' + (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()) | Out-File $sum -Append
+          $bytes = [System.IO.File]::ReadAllBytes($exe)
+          $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+          $runs = [regex]::Matches($ascii, '[ -~]{6,}') | ForEach-Object { $_.Value }
+          ('total ascii runs: ' + $runs.Count) | Out-File $sum -Append
+          $pats = @('SP_GS_GM_ACH_PROGRESS_U','FLUSH_ON_ROUND_END','Record : kill not counted','@i_delta','@i_weapon_id','@i_room_no','SP_GM_SHOP_BUY','Shop.ini','Shop\t')
+          foreach ($p in $pats) {
+            $hit = @($runs | Where-Object { $_.Contains($p) } | Select-Object -Unique)
+            ('== ' + $p + ' : ' + $hit.Count) | Out-File $sum -Append
+            foreach ($h in ($hit | Select-Object -First 8)) { ('   ' + $h) | Out-File $sum -Append }
+          }
+# trigger 2026-12-26 16:42 (server shop green + strings on the record)
