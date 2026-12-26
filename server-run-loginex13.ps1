@@ -243,6 +243,36 @@ try {
 } catch { Say 'FAILED: Logining.cpp'; Say ('error: ' + $_.Exception.Message); exit 1 }
 
 try {
+  Say '## OnInit.cpp: the record ResetRoom'
+  $p = 'srv\GameServer\Player\State\Play\CommonProcess\OnInit.cpp'
+  $t = [System.IO.File]::ReadAllText($p)
+  if ($t -notmatch 'Record/Provider\.h') {
+    $anchor = '#include "../../../../Player/IResult.h"'
+    if ($t -notmatch [regex]::Escape($anchor)) { $anchor = '#include "../../../../IRoom.h"' }
+    if ($t -notmatch [regex]::Escape($anchor)) { throw 'neither include anchor is in OnInit.cpp' }
+    $t = $t.Replace($anchor, $anchor + "`r`n#include `"../../../../Record/Provider.h`"")
+    Say 'include added'
+  }
+  if ($t -notmatch 'Record::Provider::Instance\(\)\.ResetRoom') {
+    $call = @(
+      '',
+      '	// record: a new round starts the counters at zero.  Nothing is written to',
+      '	// the database for a player who has not moved.',
+      '	::GameServer::Record::Provider::Instance().ResetRoom( i_pMemento->GetRoom() );'
+    ) -join "`r`n"
+    $i = $t.IndexOf('OnInit::Execute')
+    if ($i -lt 0) { throw 'OnInit::Execute is not in the file' }
+    $j = $t.IndexOf("`r`n}", $i)
+    if ($j -lt 0) { throw 'the end of OnInit::Execute was not found' }
+    $t = $t.Insert($j, $call)
+    Say 'ResetRoom call added'
+  }
+  [System.IO.File]::WriteAllText($p, $t)
+  if ([System.IO.File]::ReadAllText($p) -notmatch 'Record::Provider::Instance') { throw 'the call did not land' }
+  Say 'OK: OnInit.cpp'
+} catch { Say 'FAILED: OnInit.cpp'; Say ('error: ' + $_.Exception.Message); exit 1 }
+
+try {
   Say '## build'
   if (Get-Command cl.exe -ErrorAction SilentlyContinue) {
     Say ('cl already on the path: ' + (Get-Command cl.exe).Source)
