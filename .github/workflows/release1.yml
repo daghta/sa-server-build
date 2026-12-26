@@ -91,48 +91,50 @@ jobs:
           Copy-Item 'shop-src\Shop.ini' 'srvpkg\Shop.ini' -Force
           Copy-Item 'clan-src\clan3.sql' 'srvpkg\clan3.sql' -Force
 
-          @'
-server-full-v1 - Sudden Attack server package
-=============================================
-
-الملفات:
-  GameServer.exe        السيرفر (الشوب + الأوضاع + الكلان)
-  GameServerDebug.exe   نفس الملف باسم التصحيح
-  Table.ini             إعدادات السيرفر
-  Shop.ini              كتالوج الشوب (يُقرأ من مجلد السيرفر)
-  SA_SCRIPTS\           WEAPONS.TXT / MISSION.TXT / VAMPIRE.TXT / LAYOUT.TXT كما في الكلاينت
-  clan3.sql             جداول الكلان والستوريد بروسيدجر (8 إجراءات)
-
-الخطوات:
-  1. شغّل clan3.sql على قاعدة بيانات السيرفر.
-  2. عدّل Table.ini لبيانات القاعدة (السيرفر / القاعدة / المستخدم).
-  3. شغّل GameServer.exe من نفس المجلد، وخلي Shop.ini وSA_SCRIPTS جنبه.
-  4. الكلاينت: نزّل full-v1 أول مرة، وبعدها الباتشات الصغيرة.
-'@ | Set-Content -Path 'srvpkg\README-AR.txt' -Encoding UTF8
-
-          Get-ChildItem 'srvpkg' -Recurse -File | ForEach-Object { Write-Host ('  ' + $_.FullName.Replace((Get-Location).Path + '\srvpkg\','') + ' ' + $_.Length) }
-          Push-Location 'srvpkg'
-          & $sevenZip a -tzip -mx5 '..\server-full-v1.zip' '*.*' '-r' '-bso0' '-bsp0'
-          $rc = $LASTEXITCODE
-          Pop-Location
-          if ($rc -ne 0) { throw ('7z failed rc=' + $rc) }
-          $s = (Get-Item 'server-full-v1.zip').Length
-          Write-Host ('server-full-v1.zip: ' + $s + ' bytes')
-          "server-full-v1.zip: $s bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-
-      - name: Publish the server package
-        shell: pwsh
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $env:GH_TOKEN = $env:GITHUB_TOKEN
-          & gh release view server-full-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
-          if ($LASTEXITCODE -ne 0) {
-            & gh release create server-full-v1 --repo $env:GITHUB_REPOSITORY --title 'Server package' --notes 'Everything the server needs: GameServer.exe, Table.ini, Shop.ini, the SA_SCRIPTS data files and clan3.sql. See README-AR.txt.' 2>&1 | ForEach-Object { Write-Host $_ }
-          }
-          & gh release upload server-full-v1 'server-full-v1.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Write-Host $_ }
-          Write-Host ('server upload rc=' + $LASTEXITCODE)
-          $u = 'https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/server-full-v1/server-full-v1.zip'
-          Write-Host ('server url: ' + $u)
-          "server url: $u" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $readmeLines = @(
+            'server-full-v1 - Sudden Attack server package',
+            '=============================================',
+            '',
+            'الملفات:',
+            '  GameServer.exe        السيرفر (الشوب + الأوضاع + الكلان)',
+            '  GameServerDebug.exe   نفس الملف باسم التصحيح',
+            '  Table.ini             إعدادات السيرفر',
+            '  Shop.ini              كتالوج الشوب (يُقرأ من مجلد السيرفر)',
+            '  SA_SCRIPTS\           WEAPONS.TXT / MISSION.TXT / VAMPIRE.TXT / LAYOUT.TXT كما في الكلاينت',
+            '  clan3.sql             جداول الكلان والستوريد بروسيدجر (8 إجراءات)',
+            '',
+            'الخطوات:',
+            '  1. شغّل clan3.sql على قاعدة بيانات السيرفر.',
+            '  2. عدّل Table.ini لبيانات القاعدة (السيرفر / القاعدة / المستخدم).',
+            '  3. شغّل GameServer.exe من نفس المجلد، وخلي Shop.ini وSA_SCRIPTS جنبه.',
+            '  4. الكلاينت: نزّل full-v1 أول مرة، وبعدها الباتشات الصغيرة.',
+            '''@ | Set-Content -Path ''srvpkg\README-AR.txt'' -Encoding UTF8',
+            '',
+            '          Get-ChildItem ''srvpkg'' -Recurse -File | ForEach-Object { Write-Host (''  '' + $_.FullName.Replace((Get-Location).Path + ''\srvpkg\'','''') + '' '' + $_.Length) }',
+            '          Push-Location ''srvpkg''',
+            '          & $sevenZip a -tzip -mx5 ''..\server-full-v1.zip'' ''*.*'' ''-r'' ''-bso0'' ''-bsp0''',
+            '          $rc = $LASTEXITCODE',
+            '          Pop-Location',
+            '          if ($rc -ne 0) { throw (''7z failed rc='' + $rc) }',
+            '          $s = (Get-Item ''server-full-v1.zip'').Length',
+            '          Write-Host (''server-full-v1.zip: '' + $s + '' bytes'')',
+            '          "server-full-v1.zip: $s bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8',
+            '',
+            '      - name: Publish the server package',
+            '        shell: pwsh',
+            '        env:',
+            '          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}',
+            '        run: |',
+            '          $ErrorActionPreference = ''Stop''',
+            '          $env:GH_TOKEN = $env:GITHUB_TOKEN',
+            '          & gh release view server-full-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null',
+            '          if ($LASTEXITCODE -ne 0) {',
+            '            & gh release create server-full-v1 --repo $env:GITHUB_REPOSITORY --title ''Server package'' --notes ''Everything the server needs: GameServer.exe, Table.ini, Shop.ini, the SA_SCRIPTS data files and clan3.sql. See README-AR.txt.'' 2>&1 | ForEach-Object { Write-Host $_ }',
+            '          }',
+            '          & gh release upload server-full-v1 ''server-full-v1.zip'' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Write-Host $_ }',
+            '          Write-Host (''server upload rc='' + $LASTEXITCODE)',
+            '          $u = ''https://github.com/'' + $env:GITHUB_REPOSITORY + ''/releases/download/server-full-v1/server-full-v1.zip''',
+            '          Write-Host (''server url: '' + $u)',
+            '          "server url: $u" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8',
+          )
+          $readme = $readmeLines -join "`r`n"
