@@ -1,0 +1,30 @@
+name: layoutcheck1
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/layoutcheck1.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which LAYOUT.TXT ships in full-v2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $url = 'https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v2/full-v2.zip'
+          Invoke-WebRequest -Uri $url -OutFile 'c.zip' -MaximumRedirection 5
+          Note ('zip ' + (Get-Item 'c.zip').Length)
+          Expand-Archive -Path 'c.zip' -DestinationPath c -Force
+          foreach ($f in (Get-ChildItem c -Recurse -Include 'LAYOUT*.TXT','LAYOUT*.txt' -File)) {
+            Note ('FILE ' + $f.FullName.Substring(2) + ' ' + $f.Length)
+            $t = Get-Content $f.FullName
+            $hit = ($t | Select-String -Pattern '^\s*\[ScreenLogin\]' | Select-Object -First 1)
+            Note ('   ScreenLogin section: ' + [bool]$hit)
+            if ($hit) { for ($k = $hit.LineNumber - 1; $k -lt [Math]::Min($hit.LineNumber + 32, $t.Count); $k++) { Note ('   ' + $t[$k]) } }
+            Note ('   sections: ' + (($t | Select-String -Pattern '^\s*\[' | ForEach-Object { $_.Line.Trim() }) -join ' '))
+          }
