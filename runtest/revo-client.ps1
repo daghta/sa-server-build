@@ -36,7 +36,7 @@ function Read-Exact($stream, [int] $n, [string] $what) {
 
 try {
   $pre = New-Object System.Net.Sockets.TcpClient
-  $pre.Connect('127.0.0.1', $Port + 1)
+  $pre.Connect('127.0.0.1', $Port + 2)
   $ps = $pre.GetStream()
   $line = [System.Text.Encoding]::ASCII.GetBytes("PREAUTH $UserNo selftest`n")
   Say ('PREAUTH out: PREAUTH ' + $UserNo + ' selftest')
