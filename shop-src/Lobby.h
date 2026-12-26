@@ -41,6 +41,22 @@ private:
 	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
 
 	void					onEnterShop( Memento * i_pMemento );
+	void					onExitShop( Memento * i_pMemento );
+	void					onBuy( Memento * i_pMemento, PACKET * i_pPacket );
+
+	void					sendClanResult( Memento * i_pMemento, unsigned char i_byResult );
+	void					onClanCreate( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanChat( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanApplyList( Memento * i_pMemento );
+	void					onClanReject( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanInfo( Memento * i_pMemento );
+	void					onClanMemberList( Memento * i_pMemento );
+	void					onClanSearch( Memento * i_pMemento );
+	void					onClanApply( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanApprove( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanLeave( Memento * i_pMemento );
+	void					onClanNotice( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanProfile( Memento * i_pMemento, PACKET * i_pPacket );
 
 };
 static inline				Lobby *
