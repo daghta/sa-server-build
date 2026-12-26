@@ -36,9 +36,9 @@ if ($t -notmatch 'CQ_LoginEx') {
     '};',
     ''
   ) -join "`r`n"
-  $anchor = 'struct CQ_Login : public CPacket'
-  if ($t -notmatch [regex]::Escape($anchor)) { Say 'STOP: the CQ_Login anchor is not in Login.h'; exit 1 }
-  $t = $t.Replace($anchor, $struct + $anchor)
+  $m = [regex]::Match($t, 'struct\s+CQ_Login\s*:\s*public\s+CPacket')
+  if (-not $m.Success) { Say 'STOP: the CQ_Login anchor is not in Login.h'; exit 1 }
+  $t = $t.Insert($m.Index, $struct)
   [System.IO.File]::WriteAllText($lp.FullName, $t)
   Say 'OK: Login.h has CQ_LoginEx'
 } else { Say 'OK: Login.h already had CQ_LoginEx' }
@@ -48,15 +48,15 @@ if (-not $nh) { Say 'STOP: Network.h not found'; exit 1 }
 Say ('Network.h: ' + $nh.FullName)
 $t = [System.IO.File]::ReadAllText($nh.FullName)
 if ($t -notmatch 'CS_LoginEx\(') {
-  $anchor = 'void CS_LoginNetmarble();'
-  if ($t -notmatch [regex]::Escape($anchor)) { Say 'STOP: the CS_LoginNetmarble anchor is not in Network.h'; exit 1 }
-  $t = $t.Replace($anchor, $anchor + "`r`n	void CS_LoginEx( const char * i_szAccount, const unsigned char * i_pDigest );")
+  $m = [regex]::Match($t, 'void\s+CS_LoginNetmarble\s*\(\s*\)\s*;')
+  if (-not $m.Success) { Say 'STOP: the CS_LoginNetmarble anchor is not in Network.h'; exit 1 }
+  $t = $t.Insert($m.Index + $m.Length, "`r`n	void CS_LoginEx( const char * i_szAccount, const unsigned char * i_pDigest );")
   Say 'OK: Network.h declares CS_LoginEx'
 } else { Say 'OK: Network.h already declared it' }
 if ($t -notmatch 'CS_LoginEx CS_LoginEx;') {
-  $anchor2 = '__P_L::CQ_LoginNetmarble CS_LoginNetmarble;'
-  if ($t -match [regex]::Escape($anchor2)) {
-    $t = $t.Replace($anchor2, $anchor2 + "`r`n	__P_L::CQ_LoginEx CS_LoginEx;")
+  $m2 = [regex]::Match($t, 'CQ_LoginNetmarble\s+CS_LoginNetmarble\s*;')
+  if ($m2.Success) {
+    $t = $t.Insert($m2.Index + $m2.Length, "`r`n	__P_L::CQ_LoginEx CS_LoginEx;")
     Say 'OK: Network.h has the packet member'
   } else { Say 'WARN: the packet struct anchor is not in Network.h' }
 }
@@ -77,9 +77,9 @@ if ($t -notmatch 'CNetwork::CS_LoginEx') {
     '}',
     ''
   ) -join "`r`n"
-  $anchor = 'void CNetwork::CS_LoginNetmarble()'
-  if ($t -notmatch [regex]::Escape($anchor)) { Say 'STOP: the CNetwork::CS_LoginNetmarble anchor is not in Network.cpp'; exit 1 }
-  $t = $t.Replace($anchor, $fn + $anchor)
+  $m = [regex]::Match($t, 'void\s+CNetwork::CS_LoginNetmarble\s*\(\s*\)')
+  if (-not $m.Success) { Say 'STOP: the CNetwork::CS_LoginNetmarble anchor is not in Network.cpp'; exit 1 }
+  $t = $t.Insert($m.Index, $fn)
   [System.IO.File]::WriteAllText($nc.FullName, $t)
   Say 'OK: Network.cpp sends CQ_LoginEx'
 } else { Say 'OK: Network.cpp already sent it' }
