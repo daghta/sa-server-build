@@ -1,0 +1,144 @@
+name: skins4
+
+# Download the revo client archive once, extract the 680 skin files, merge the
+# 46 skin weapon sections into the client WEAPONS.TXT, and publish two things:
+#   revo-skins-v1.zip  - the skin files at their game paths (optional download)
+#   patch-data-v1.zip  - the merged WEAPONS.TXT (a data patch, not a code patch)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/skins4.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  skins:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      RAR_URL: https://drive.usercontent.google.com/download?id=1Vz5n_XqBKwIQcLZRLc1r8xxpl_alSEG0&export=download&confirm=t
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+          python -m pip install --quiet --disable-pip-version-check gdown 2>&1 | ForEach-Object { Write-Host $_ }
+          Write-Host ('pip rc=' + $LASTEXITCODE)
+          python -m gdown 1Vz5n_XqBKwIQcLZRLc1r8xxpl_alSEG0 -O SAREVO-GameFull.rar 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host $_ }
+          $rc = $LASTEXITCODE
+          Write-Host ('gdown rc=' + $rc)
+          } catch { "FAILED download: $($_.Exception.Message)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; throw }
+          if (-not (Test-Path 'SAREVO-GameFull.rar')) { "FAILED: no archive after gdown" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; throw 'the archive was not downloaded' }
+          $f = Get-Item 'SAREVO-GameFull.rar'
+          Write-Host ('archive: ' + $f.Length + ' bytes')
+          $head = [System.IO.File]::ReadAllBytes($f.FullName)
+          $sig = -join ($head[0..3] | ForEach-Object { [char]$_ })
+          Write-Host ('signature: ' + $sig)
+          if ($sig -ne 'Rar!') {
+            $txt = [System.Text.Encoding]::ASCII.GetString($head[0..([Math]::Min(400, $head.Length - 1))])
+            Write-Host ('first bytes: ' + $txt)
+            throw 'the download is not a RAR archive'
+          }
+          "archive: $($f.Length) bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Extract the 680 skin files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          Write-Host ('extractor: ' + $sevenZip)
+          & $sevenZip | Select-Object -First 2 | ForEach-Object { Write-Host $_ }
+          python skins\extract_assets.py --rar SAREVO-GameFull.rar --out client_tree --unrar $sevenZip 2>&1 | Select-Object -Last 15 | ForEach-Object { Write-Host $_ }
+          $rc = $LASTEXITCODE
+          Write-Host ('extract rc=' + $rc)
+          if ($rc -ne 0) { "FAILED extract rc=$rc" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; throw ('extract_assets.py failed rc=' + $rc) }
+          if (-not (Test-Path 'client_tree')) { throw 'client_tree was not created' }
+          $n = (Get-ChildItem 'client_tree' -Recurse -File | Measure-Object).Count
+          $sz = (Get-ChildItem 'client_tree' -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host ('extracted files: ' + $n + ' , bytes: ' + $sz)
+          "extracted: $n files, $sz bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($n -lt 600) { throw ('too few files extracted: ' + $n) }
+
+      - name: Merge the skin sections into WEAPONS.TXT
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path merged | Out-Null
+          if (-not (Test-Path 'skins/WEAPONS-BASE.TXT')) { throw 'skins/WEAPONS-BASE.TXT is missing' }
+          Copy-Item 'skins/WEAPONS-BASE.TXT' 'merged/WEAPONS.TXT' -Force
+          python skins\merge_skins.py --weapons merged/WEAPONS.TXT --add skins/WEAPONS_ADD.txt --manifest skins/MANIFEST.csv --out merged/WEAPONS-merged.TXT
+          if ($LASTEXITCODE -ne 0) { throw ('merge_skins.py failed rc=' + $LASTEXITCODE) }
+          $t = [System.IO.File]::ReadAllText('merged/WEAPONS-merged.TXT')
+          $wc = ([regex]::Matches($t, '(?mi)^\[Weapon\d+\]')).Count
+          $ac = ([regex]::Matches($t, '(?mi)^\[Ammo\d+\]')).Count
+          Write-Host ('weapons: ' + $wc + ' ammo: ' + $ac)
+          if ($wc -ne 75) { throw ('expected 75 weapon sections, found ' + $wc) }
+          if ($ac -ne 29) { throw ('expected 29 ammo sections, found ' + $ac) }
+          "weapons: $wc ammo: $ac" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Every .ltb in the new sections must exist
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = [System.IO.File]::ReadAllText('merged/WEAPONS-merged.TXT')
+          $paths = [regex]::Matches($t, '(?mi)^\s*(PVModel|HHModel|WPVModel)\s*=\s*"([^"]+)"') | ForEach-Object { $_.Groups[2].Value }
+          $missing = @()
+          foreach ($p in $paths) {
+            $rel = $p -replace '/', '\'
+            $hit = Get-ChildItem 'client_tree' -Recurse -Filter (Split-Path $rel -Leaf) -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $hit) { $missing += $p }
+          }
+          Write-Host ('model paths: ' + $paths.Count + ' , missing: ' + $missing.Count)
+          if ($missing.Count -gt 0) { $missing | Select-Object -First 20 | ForEach-Object { Write-Host ('  missing: ' + $_) }; throw 'a model path does not exist in the extracted tree' }
+          "model paths checked: $($paths.Count), missing: 0" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Publish the skins zip and the data patch
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          & $sevenZip a -tzip -mx1 revo-skins-v1.zip '.\client_tree\*' '-r' '-bso0' '-bsp0'
+          if ($LASTEXITCODE -ne 0) { throw '7z failed on the skins' }
+          & gh release view revo-skins-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create revo-skins-v1 --repo $env:GITHUB_REPOSITORY --title 'Revo weapon skins (optional)' --notes 'The 680 skin files for the 46 skin weapons, at their game paths. Unzip over the game folder. Optional: the shop works without it, the icons just stay empty.' 2>&1 | ForEach-Object { Write-Host $_ }
+          }
+          & gh release upload revo-skins-v1 revo-skins-v1.zip --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Write-Host $_ }
+          Write-Host ('skins upload rc=' + $LASTEXITCODE)
+          New-Item -ItemType Directory -Force -Path 'data' | Out-Null
+          Copy-Item 'merged/WEAPONS-merged.TXT' 'data/WEAPONS.TXT' -Force
+          $lines = @(
+            'patch-data-v1',
+            'applies to: the v41 client',
+            ('built: ' + (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC'),
+            'files:',
+            '  Game/SA_SCRIPTS/WEAPONS.TXT  - 75 weapon sections (29 + 46 skins), 29 ammo sections',
+            'requires: revo-skins-v1.zip for the models and textures of the new weapons'
+          )
+          $lines -join "`r`n" | Set-Content -Path 'data/PATCH.txt' -Encoding utf8
+          Push-Location data
+          & $sevenZip a -tzip -mx5 '..\patch-data-v1.zip' '*.*' '-r' '-bso0' '-bsp0'
+          $rc = $LASTEXITCODE
+          Pop-Location
+          if ($rc -ne 0) { throw '7z failed on the data patch' }
+          & gh release view patches --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create patches --repo $env:GITHUB_REPOSITORY --title 'Patches' --notes 'Small patches: the files that changed, at the paths they have in the game folder. Read PATCH.txt inside each one.' 2>&1 | ForEach-Object { Write-Host $_ }
+          }
+          & gh release upload patches patch-data-v1.zip --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Write-Host $_ }
+          Write-Host ('data patch upload rc=' + $LASTEXITCODE)
+          $s1 = (Get-Item 'revo-skins-v1.zip').Length
+          $s2 = (Get-Item 'patch-data-v1.zip').Length
+          "revo-skins-v1.zip: $s1 bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "patch-data-v1.zip: $s2 bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
