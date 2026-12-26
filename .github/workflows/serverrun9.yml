@@ -1,0 +1,132 @@
+name: serverrun9
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverrun9.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  revo:
+    runs-on: windows-2022
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Install SQL Server Express
+        id: sql
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $installed = $false
+          for ($try = 1; $try -le 3; $try++) {
+            Note ('choco attempt ' + $try)
+            & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
+            Note ('choco rc=' + $LASTEXITCODE)
+            $s = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+            if ($s) { $installed = $true; break }
+            Start-Sleep -Seconds 30
+          }
+          Note ('service present: ' + $installed)
+          if (-not $installed) { exit 1 }
+          if ((Get-Service 'MSSQL$SQLEXPRESS').Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 8 }
+          $inst = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue).SQLEXPRESS
+          if ($inst) {
+            $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$inst\MSSQLServer\SuperSocketNetLib\Tcp"
+            Set-ItemProperty -Path $tcp -Name Enabled -Value 1 -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path (Join-Path $tcp 'IPAll') -Name TcpPort -Value '1433' -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path (Join-Path $tcp 'IPAll') -Name TcpDynamicPorts -Value '' -ErrorAction SilentlyContinue
+            Restart-Service 'MSSQL$SQLEXPRESS' -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 8
+          }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT @@VERSION" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          exit 0
+
+      - name: Create the database and the account schema
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          foreach ($f in @('sql\01_schema.sql','sql\09_accounts_schema.sql')) {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -i $f 2>&1
+            Note ($f + ' rc=' + $LASTEXITCODE)
+            foreach ($l in $o) { Note ('  ' + $l) }
+            if ($LASTEXITCODE -ne 0) { Note 'STOP: schema failed'; exit 1 }
+          }
+          $reg = "SET NOCOUNT ON; DECLARE @r INT, @u VARCHAR(20); EXEC dbo.SA_SP_REGISTER @account=N'ci_player', @hash=REPLICATE('a',64), @iterations=1000, @salt='0123456789abcdef', @o_result=@r OUTPUT, @o_user_no=@u OUTPUT; SELECT @u;"
+          $out = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -h -1 -W -l 15 -Q $reg 2>&1
+          foreach ($l in $out) { Note ('register: ' + $l) }
+          $userNo = ($out | Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1)
+          if ($userNo) { $userNo = $userNo.Trim() } else { $userNo = '1001' }
+          Note ('USER_NO=' + $userNo)
+          "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Build the server with the reVo handshake
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File .\sap\server-run-revo1.ps1
+          exit $LASTEXITCODE
+
+      - name: Config.ini for the local test
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $lines = @(
+            '[SERVER]',
+            'IP=127.0.0.1',
+            'Port=12000',
+            'DB_ConnCount=2',
+            'DB_Conn=Provider=SQLOLEDB;Data Source=.\SQLEXPRESS;Initial Catalog=SA2009;Integrated Security=SSPI;',
+            'GamehiLogin=0',
+            'NetmarbleLogin=0',
+            'RankTick=10000',
+            'ChannelCount=1',
+            'ChannelMaxUser00=50',
+            'channels=1|Channel 1'
+          )
+          Set-Content -Path 'Config.ini' -Value $lines -Encoding ascii
+          Note 'Config.ini written'
+          Get-Content 'Config.ini' | ForEach-Object { Note ('  ' + $_) }
+
+      - name: Start the server and run the handshake client
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $p = Start-Process -FilePath '.\GameServer.exe' -WorkingDirectory (Get-Location).Path -RedirectStandardOutput 'srv-out.txt' -RedirectStandardError 'srv-err.txt' -PassThru
+          Note ('server pid ' + $p.Id)
+          Start-Sleep -Seconds 8
+          Note ('still running: ' + (-not $p.HasExited))
+          Note ('netstat: ' + ((netstat -ano | Select-String ':1200') -join ' '))
+          & pwsh -NoProfile -File .\runtest\revo-client.ps1 -Port 12000 -UserNo $env:REVO_USER_NO 2>&1 | ForEach-Object { Note ([string]$_) }
+          Start-Sleep -Seconds 2
+          Note ('still running after the client: ' + (-not $p.HasExited))
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          Note '--- server stdout ---'
+          if (Test-Path 'srv-out.txt') { Get-Content 'srv-out.txt' | Select-Object -Last 80 | ForEach-Object { Note ('  ' + $_) } }
+          Note '--- server stderr ---'
+          if (Test-Path 'srv-err.txt') { Get-Content 'srv-err.txt' | Select-Object -Last 40 | ForEach-Object { Note ('  ' + $_) } }
+          exit 0
+
+      - name: Keep the logs and the exe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serverrun9-out
+          path: |
+            srv-out.txt
+            srv-err.txt
+            GameServer.exe
+            Config.ini
+          if-no-files-found: ignore
