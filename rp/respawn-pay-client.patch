@@ -1,0 +1,288 @@
+--- a/Game/ClientShellDLL/Lib_Packet/Login.h
++++ b/Game/ClientShellDLL/Lib_Packet/Login.h
+@@ -415,4 +415,30 @@
+ 
+ };
+ 
++/* Occupation mode: the player asked for an instant respawn and accepted the
++   charge. No payload: the server knows who asked and what it costs. */
++struct CS_InstantRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nLoginCode + 11, };
++};
++
++/* Answer to CS_InstantRespawn. The new balance is not sent here; the client
++   reads it from the property packet it already gets from the shop. */
++struct SA_InstantRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nLoginCode + 12, };
++
++	struct E_RESULT {		enum ENUM {
++		SUCCESS					= 0,
++		FAIL_NOT_ENOUGH_MONEY,
++		FAIL_NO_USER,
++		FAIL_DB,
++
++	}; /* ENUM */			}; /* E_RESULT */
++
++	unsigned char			m_byResult;
++};
++
+ } /* Login */				} /* Packet */
+--- a/Game/ClientShellDLL/clientshellshared/Network.h
++++ b/Game/ClientShellDLL/clientshellshared/Network.h
+@@ -49,6 +49,7 @@
+ 	__P_L::CQ_LoginNetmarble	CS_LoginNetmarble;
+ 	__P_L::CN_Nick				CS_Nick;
+ 	__P_L::CN_Character			CS_Character;
++	__P_L::CS_InstantRespawn	CS_InstantRespawn;
+ 	
+ 	__P_C::CQ_Join				CS_JoinChannel;
+ 	__P_C::CN_Refresh			CS_RefreshChannelList;
+@@ -236,6 +237,7 @@
+ 	void			CS_AwayChannel();
+ 	void			CS_ChannelQuickJoin( int nChannelIndex, int nRoomIndex );
+ 	void			CS_GetRoomInfo();
++	void			CS_InstantRespawn();
+ 	void			CS_Radio( uint16 nPlayerID, uint16 nRadioID, uint16 nTeamID );
+ 	void			CS_SendInvite( const char* lpszNick );
+ 	void			CS_GetLobbyUserList();
+@@ -347,6 +349,7 @@
+ 	void			SC_RefreshUserInfo( CPacket* pPacket );
+ 	
+ 	void			SC_Ranking( CPacket* pPacket );	
++	void			SC_InstantRespawn( CPacket* pPacket );	
+ 	void			SC_ServerTick( CPacket* pPacket );
+ 	void			SC_SpeedHackDetected( CPacket* pPacket );
+ 
+--- a/Game/ClientShellDLL/clientshellshared/Network.cpp
++++ b/Game/ClientShellDLL/clientshellshared/Network.cpp
+@@ -292,6 +292,10 @@
+ 		SC_Ranking( pPacket );
+ 		break;
+ 
++	case __P_L::SA_InstantRespawn::s_nCode:
++		SC_InstantRespawn( pPacket );
++		break;
++
+ 	case __P_C::SN_Info::s_nCode:
+ 		SC_ChannelListInfo( pPacket );
+ 		break;
+@@ -772,6 +776,24 @@
+ 	SendPacket( &m_Packets.CS_GetRoomInfo );
+ }
+ 
++/* Occupation mode: ask the server to charge the wallet for an instant
++   respawn. Nothing is deducted here; the server answers with the result. */
++void CNetwork::CS_InstantRespawn()
++{
++	SendPacket( &m_Packets.CS_InstantRespawn );
++}
++
++void CNetwork::SC_InstantRespawn( CPacket* pPacket )
++{
++	__P_L::SA_InstantRespawn * pAnswer = ( __P_L::SA_InstantRespawn * )pPacket;
++	if( pAnswer == LTNULL )
++	{
++		return;
++	}
++
++	g_pPlayerMgr->OnInstantRespawnReply( pAnswer->m_byResult );
++}
++
+ void CNetwork::CS_UserInfo( int nIndex, const char* lpszNick, unsigned int nGrade )
+ {
+ 	g_GameDoc.SetUserInfoNick( lpszNick );
+@@ -3808,6 +3830,8 @@
+ 	m_Packets.CS_UserInfo.SetLength( sizeof(m_Packets.CS_UserInfo) );
+ 	m_Packets.CS_GetRoomInfo.SetCommand( m_Packets.CS_GetRoomInfo.s_nCode );
+ 	m_Packets.CS_GetRoomInfo.SetLength( sizeof(m_Packets.CS_GetRoomInfo) );
++	m_Packets.CS_InstantRespawn.SetCommand( m_Packets.CS_InstantRespawn.s_nCode );
++	m_Packets.CS_InstantRespawn.SetLength( sizeof(m_Packets.CS_InstantRespawn) );
+ 	m_Packets.CS_ChannelQuickJoin.SetCommand( m_Packets.CS_ChannelQuickJoin.s_nCode );
+ 	m_Packets.CS_ChannelQuickJoin.SetLength( sizeof(m_Packets.CS_ChannelQuickJoin) );
+ 	m_Packets.CS_PlantedBomb.SetCommand( m_Packets.CS_PlantedBomb.s_nCode );
+--- a/Game/ClientShellDLL/clientshellshared/PlayerMgr.h
++++ b/Game/ClientShellDLL/clientshellshared/PlayerMgr.h
+@@ -178,6 +178,11 @@
+     //LTBOOL      IsPlayerDead()      const { return (m_ePlayerState == PS_DEAD || m_ePlayerState == PS_DYING); }
+ 	LTBOOL      IsPlayerDead()      const { return (m_ePlayerState == PS_DEAD || m_ePlayerState == PS_DYING || m_ePlayerState == PS_GHOST || m_ePlayerState == PS_MANDATE_DEAD); }
+ 	float       GetRespawnTime()	const { return  m_fEarliestRespawnTime;}
++	/* Occupation mode: the answer of the paid instant respawn request. */
++	void		OnInstantRespawnReply( uint8 nResult );
++	/* True when the last paid respawn was refused for lack of money. The death
++	   screen reads it to show why nothing happened. */
++	LTBOOL		IsRespawnNoMoney()	const { return m_bRespawnNoMoney; }
+ 	void		SetRespawnTime( float fEarliestRespawnTime ) { m_fEarliestRespawnTime = fEarliestRespawnTime; }
+ 	
+     uint32      GetPlayerFlags()    const { return m_dwPlayerFlags; }
+@@ -386,6 +391,11 @@
+ 
+ 	void	HandleRespawn();
+ 
++	/* Set once the player asked for a paid respawn this death, so one press
++	   is one request. Cleared again when the player dies. */
++	LTBOOL	m_bRespawnRequested;
++	LTBOOL	m_bRespawnNoMoney;
++
+ 	virtual void InitTargetMgr();
+ 
+ 	void	UpdateDamage();
+--- a/Game/ClientShellDLL/clientshellshared/PlayerMgr.cpp
++++ b/Game/ClientShellDLL/clientshellshared/PlayerMgr.cpp
+@@ -205,6 +205,8 @@
+ 	m_bInvisibleMode		= LTFALSE;
+ 
+ 	m_fEarliestRespawnTime	= 0.0f;
++	m_bRespawnRequested		= LTFALSE;
++	m_bRespawnNoMoney		= LTFALSE;
+ 	
+ 	m_rRotation.Init();
+ 
+@@ -1246,6 +1248,14 @@
+ 	// 하지 않고 시간이 되면 자동으로 respawn 하기위해 수정함.
+ 		if (IsMultiplayerGame() && !IsRevivePlayerGameType() )
+ 		{					
++			// Occupation mode: one press of the use key buys an instant respawn.
++			// The charge happens on the server; this only asks for it.
++			if ( !m_bRespawnRequested && g_pLTClient->IsCommandOn( COMMAND_ID_ACTIVATE ))
++			{
++				m_bRespawnRequested = LTTRUE;
++				g_Network.CS_InstantRespawn();
++			}
++
+             if (g_pLTClient->GetTime() > m_fEarliestRespawnTime)
+ 			{
+ 				// Allow respawn after a certain amount of time. This way the Player 
+@@ -4335,6 +4345,8 @@
+ 				case eGameTypeTeamDeathmatch:
+ 					{
+ 						m_fSendRespawnTime	= 0.0f;
++						m_bRespawnRequested	= LTFALSE;
++						m_bRespawnNoMoney	= LTFALSE;
+ 						m_fEarliestRespawnTime = g_pLTClient->GetTime() + g_vtMultiplayerRespawnWaitTime.GetFloat();
+ 					}
+ 					break;
+@@ -4518,6 +4530,24 @@
+ //
+ // --------------------------------------------------------------------------- //
+ 
++void CPlayerMgr::OnInstantRespawnReply( uint8 nResult )
++{
++	if( nResult == __P_L::SA_InstantRespawn::E_RESULT::SUCCESS )
++	{
++		// The server took the money. Drop the wait so the normal respawn path
++		// runs on the next update instead of doing it a second way.
++		m_fEarliestRespawnTime = 0.0f;
++		return;
++	}
++
++	// No money, no user, database trouble: nothing to do. The player stays in
++	// limbo and the free respawn still happens when the wait runs out.
++	if( nResult == __P_L::SA_InstantRespawn::E_RESULT::FAIL_NOT_ENOUGH_MONEY )
++	{
++		m_bRespawnNoMoney = LTTRUE;
++	}
++}
++
+ void CPlayerMgr::HandleRespawn()
+ {
+ 	if( !IsPlayerDead() || m_fSendRespawnTime > 0.0f )
+--- a/Game/ClientShellDLL/sa/HUDRespawn.h
++++ b/Game/ClientShellDLL/sa/HUDRespawn.h
+@@ -54,6 +54,13 @@
+ 	
+ 	CHUDRespawnBar		m_RespawnBar;	
+ 	CSAD3DText*		m_pGodMode;
++
++	/* Occupation mode: the paid instant respawn prompt, shown while the free
++	   respawn is still counting down. */
++	CSAD3DText*		m_pInstant;
++
++	/* Shown when the server refused the charge. */
++	CSAD3DText*		m_pNoMoney;
+ };
+ 
+ #endif
+\ No newline at end of file
+--- a/Game/ClientShellDLL/sa/HUDRespawn.cpp
++++ b/Game/ClientShellDLL/sa/HUDRespawn.cpp
+@@ -17,6 +17,7 @@
+ 
+ #include "GameText.h"
+ #include "GameMessage.h"
++#include "PlayerMgr.h"
+ 
+ 
+ extern VarTrack g_vtMultiplayerRespawnWaitTime;
+@@ -96,6 +97,8 @@
+ 	m_fDuration = 0.0f;
+ 	m_bReady = false;
+ 	m_pGodMode = LTNULL;
++	m_pInstant = LTNULL;
++	m_pNoMoney = LTNULL;
+ }
+ 
+ 
+@@ -112,6 +115,31 @@
+ 	g_pDrawPrim->SetUVWH( &m_Poly, 0.0f, 0.0f, 0.6796875, 1.0f );
+ 	g_pDrawPrim->SetRGBA( &m_Poly, 0xFFFFFFFF );
+ 
++	m_pInstant = new CSAD3DText();
++	if( m_pInstant )
++	{
++		float fCost = GetConsoleFloat( "RespawnPayCost", 25.0f );
++
++		char szInstant[128] = {0};
++		sprintf( szInstant, "E = INSTANT RESPAWN (%.0f)", fCost );
++
++		m_pInstant->CreateD3DText( 320, 16, true );
++		m_pInstant->SetTextColor( RGB(255,210,60), RGB(0,0,0) );
++		m_pInstant->SetTransparent( true );
++		m_pInstant->DrawD3DText( szInstant, strlen( szInstant ), DT_CENTER, D3D_TEXT_OUTLINE );
++	}
++
++	m_pNoMoney = new CSAD3DText();
++	if( m_pNoMoney )
++	{
++		const char* pszNoMoney = "NOT ENOUGH MONEY";
++
++		m_pNoMoney->CreateD3DText( 320, 16, true );
++		m_pNoMoney->SetTextColor( RGB(235,60,60), RGB(0,0,0) );
++		m_pNoMoney->SetTransparent( true );
++		m_pNoMoney->DrawD3DText( pszNoMoney, strlen( pszNoMoney ), DT_CENTER, D3D_TEXT_OUTLINE );
++	}
++
+ 	m_pGodMode = new CSAD3DText();
+ 	m_pGodMode->CreateD3DText( 256, 16, true );
+ 	m_pGodMode->SetTextColor( RGB(255,255,255), RGB(0,0,0) );
+@@ -127,6 +155,8 @@
+ void CHUDRespawn::Term()
+ {
+ 	SAFE_DELETE( m_pGodMode );
++	SAFE_DELETE( m_pInstant );
++	SAFE_DELETE( m_pNoMoney );
+ }
+ 
+ void CHUDRespawn::Render()
+@@ -156,6 +186,18 @@
+ 	g_pDrawPrim->DrawPrim( &m_Poly );
+ 
+ 	m_pGodMode->Render();
++
++	/* The paid prompt only makes sense while the free respawn is still
++	   counting down. */
++	if( m_pInstant && fTimeLeft > 0.0f )
++	{
++		m_pInstant->Render();
++	}
++
++	if( m_pNoMoney && fTimeLeft > 0.0f && g_pPlayerMgr->IsRespawnNoMoney() )
++	{
++		m_pNoMoney->Render();
++	}
+ }
+ 
+ void CHUDRespawn::Update()
