@@ -1,0 +1,30 @@
+name: getweapons2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/getweapons2.yml'
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract WEAPONS.TXT and publish it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v2/full-v2.zip') -OutFile 'c.zip' -MaximumRedirection 5
+          & 'C:\Program Files\7-Zip\7z.exe' e 'c.zip' '-r' 'WEAPONS.TXT' '-o.out' '-y' '-bso0' '-bsp0'
+          $f = 'out\WEAPONS.TXT'
+          Get-ChildItem out -Recurse -File | ForEach-Object { Note ('extracted ' + $_.Name + ' ' + $_.Length) }
+          if (-not (Test-Path $f)) { throw 'no WEAPONS.TXT' }
+          Note ('WEAPONS.TXT ' + (Get-Item $f).Length)
+          & gh release view data-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create data-v1 --repo $env:GITHUB_REPOSITORY --title 'The shipped game data files' --notes 'The data files exactly as they ship in full-v2.' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          & gh release upload data-v1 $f --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ([string]$_) }
+          Note ('upload exit ' + $LASTEXITCODE)
