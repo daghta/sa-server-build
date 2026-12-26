@@ -1,0 +1,16 @@
+{
+  "name": "sa-register",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Registration and email verification for the Sudden Attack server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0",
+    "mssql": "^11.0.1",
+    "nodemailer": "^6.9.14"
+  }
+}
