@@ -1,0 +1,133 @@
+name: patch42
+
+# One small patch instead of a 375 MB client: the files that changed, at the
+# same paths they have inside the game folder, plus PATCH.txt saying what it
+# applies to.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/patch41.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      CLIENT_TAG: bighead-vampire-shop-v1
+      CLIENT_ZIP: bighead-vampire-shop-client.zip
+      PATCH_TAG: patches
+      PATCH_ZIP: patch-v41.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the v41 client zip
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          & gh release download $env:CLIENT_TAG --repo $env:GITHUB_REPOSITORY --pattern $env:CLIENT_ZIP --clobber
+          if (-not (Test-Path $env:CLIENT_ZIP)) { throw 'client zip was not downloaded' }
+          Write-Host ('client zip: ' + (Get-Item $env:CLIENT_ZIP).Length + ' bytes')
+
+      - name: Take Game/CShell.dll out of it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          New-Item -ItemType Directory -Force -Path 'patch\Game' | Out-Null
+          & $sevenZip e $env:CLIENT_ZIP 'Game\CShell.dll' '-opatch\Game' '-y' '-bso0' '-bsp0'
+          if ($LASTEXITCODE -ne 0) { throw ('7z failed rc=' + $LASTEXITCODE) }
+          if (-not (Test-Path 'patch\Game\CShell.dll')) { throw 'CShell.dll was not extracted' }
+          $dll = Get-Item 'patch\Game\CShell.dll'
+          Write-Host ('CShell.dll: ' + $dll.Length + ' bytes')
+
+      - name: Fetch the newest green server build
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $runs = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/workflows/shopbuild3.yml/runs?status=success&per_page=1" -Headers $h
+          if (-not $runs.workflow_runs -or $runs.workflow_runs.Count -eq 0) { throw 'no green shopbuild3 run' }
+          $runId = $runs.workflow_runs[0].id
+          Write-Host ('server run: ' + $runId + ' sha=' + $runs.workflow_runs[0].head_sha)
+          $arts = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs/$runId/artifacts" -Headers $h
+          $art = $arts.artifacts | Where-Object { $_.name -like 'GameServer*' } | Select-Object -First 1
+          if (-not $art) { throw 'no GameServer artifact on that run' }
+          Write-Host ('artifact: ' + $art.name + ' ' + $art.size_in_bytes + ' bytes')
+          New-Item -ItemType Directory -Force -Path 'srv' | Out-Null
+          $zip = Join-Path 'srv' 'srv.zip'
+          Invoke-WebRequest -Uri $art.archive_download_url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" } -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath 'srv' -Force
+          $exe = Get-ChildItem 'srv' -Recurse -Filter 'GameServer.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'GameServer.exe not found in the artifact' }
+          New-Item -ItemType Directory -Force -Path 'patch\Server' | Out-Null
+          Copy-Item $exe.FullName 'patch\Server\GameServer.exe' -Force
+          Write-Host ('GameServer.exe: ' + (Get-Item 'patch\Server\GameServer.exe').Length + ' bytes')
+          "SERVER_RUN=$runId" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Write PATCH.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = (Get-Item 'patch\Game\CShell.dll').Length
+          $exe = (Get-Item 'patch\Server\GameServer.exe').Length
+          $txt = @"
+patch-v41
+
+applies to: the full client from tag $($env:CLIENT_TAG) ($($env:CLIENT_ZIP), 375277525 bytes)
+built: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')) UTC
+
+files in this patch:
+  Game\CShell.dll          $dll bytes  - client: bighead HUD, vampire mode, clan screens, shop filled by the server (no free items in the client), shop.log written next to the game
+  Server\GameServer.exe    $exe bytes  - server: the shop catalogue is sent in several SN_Shop packets
+
+how to apply:
+  copy Game\CShell.dll over your Game\CShell.dll
+  copy Server\GameServer.exe over the GameServer.exe you run (it reads Shop.ini from its own folder)
+
+not in this patch: WEAPONS.TXT, maps, models, textures. Those come as a patch-data zip.
+"@
+          $txt | Out-File -FilePath 'patch\PATCH.txt' -Encoding utf8
+          Get-Content 'patch\PATCH.txt'
+
+      - name: Zip and publish
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+          if (Test-Path $env:PATCH_ZIP) { Remove-Item $env:PATCH_ZIP -Force }
+          Push-Location 'patch'
+          & $sevenZip a -tzip -mx5 ('..\' + $env:PATCH_ZIP) '*.*' '-r' '-bso0' '-bsp0'
+          $rc = $LASTEXITCODE
+          Pop-Location
+          if ($rc -ne 0) { throw ('7z failed rc=' + $rc) }
+          $z = Get-Item $env:PATCH_ZIP
+          Write-Host ('patch zip: ' + $z.Length + ' bytes')
+          $env:GH_TOKEN = $env:GITHUB_TOKEN
+          & gh release view $env:PATCH_TAG --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create $env:PATCH_TAG --repo $env:GITHUB_REPOSITORY --title 'Patches' --notes 'Small patches: the files that changed, at the paths they have in the game folder. Read PATCH.txt inside each one.' 2>&1 | ForEach-Object { Write-Host $_ }
+          }
+          & gh release upload $env:PATCH_TAG $env:PATCH_ZIP --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Write-Host $_ }
+          Write-Host ('upload rc=' + $LASTEXITCODE)
+          $url = 'https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/' + $env:PATCH_TAG + '/' + $env:PATCH_ZIP
+          Write-Host ('patch url: ' + $url)
+          "patch zip: $($z.Length) bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "patch url: $url" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          try {
+            $r = Invoke-WebRequest -Uri $url -Method Head -MaximumRedirection 5 -UseBasicParsing
+            Write-Host ('download HEAD: ' + $r.StatusCode + ' length=' + $r.Headers['Content-Length'])
+          } catch { Write-Host ('download HEAD failed: ' + $_.Exception.Message) }
