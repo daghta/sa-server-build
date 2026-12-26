@@ -1,0 +1,58 @@
+name: layoutfix1
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/layoutfix1.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the two login fields to the shipped LAYOUT.TXT
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v2/full-v2.zip') -OutFile 'c.zip' -MaximumRedirection 5
+          Note ('zip ' + (Get-Item 'c.zip').Length)
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          & $sevenZip e 'c.zip' 'Game\SA_SCRIPTS\LAYOUT.TXT' '-o.work' '-y' '-bso0' '-bsp0'
+          $lay = '.work\LAYOUT.TXT'
+          if (-not (Test-Path $lay)) { throw 'LAYOUT.TXT was not extracted' }
+          Note ('LAYOUT.TXT ' + (Get-Item $lay).Length)
+          $lines = Get-Content $lay
+          $hit = ($lines | Select-String -Pattern '^\s*\[ScreenLogin\]' | Select-Object -First 1)
+          if (-not $hit) { throw 'no [ScreenLogin] section' }
+          $end = $hit.LineNumber
+          for ($k = $hit.LineNumber; $k -lt $lines.Count; $k++) { if ($lines[$k] -match '^\s*\[') { break }; $end = $k + 1 }
+          Note ('section lines ' + $hit.LineNumber + '..' + $end)
+          $all = New-Object System.Collections.Generic.List[string]
+          foreach ($l in $lines) { $all.Add($l) }
+          if (-not (($lines -join "`n").Contains('EdtIDRect'))) {
+            $all.Insert($end, 'EdtIDRect                       = (305,270,511,296)')
+            $all.Insert($end + 1, 'EdtPwRect                       = (305,301,511,327)')
+            Set-Content -Path $lay -Value $all -Encoding ASCII
+            Note 'added EdtIDRect and EdtPwRect'
+          } else { Note 'already there' }
+          $check = Get-Content $lay
+          $h2 = ($check | Select-String -Pattern '^\s*\[ScreenLogin\]' | Select-Object -First 1)
+          for ($k = $h2.LineNumber - 1; $k -lt [Math]::Min($h2.LineNumber + 36, $check.Count); $k++) { Note ('   ' + $check[$k]) }
+          New-Item -ItemType Directory -Force -Path 'stage\Game\SA_SCRIPTS' | Out-Null
+          Copy-Item $lay 'stage\Game\SA_SCRIPTS\LAYOUT.TXT' -Force
+          Push-Location stage
+          & $sevenZip u '..\c.zip' 'Game\SA_SCRIPTS\LAYOUT.TXT' '-y' '-bso0' '-bsp0'
+          Pop-Location
+          Note ('new zip ' + (Get-Item 'c.zip').Length)
+          & $sevenZip e 'c.zip' 'Game\SA_SCRIPTS\LAYOUT.TXT' '-o.verify' '-y' '-bso0' '-bsp0'
+          $v = Get-Content '.verify\LAYOUT.TXT' -Raw
+          if ($v -notmatch 'EdtPwRect') { throw 'the new LAYOUT.TXT is not in the zip' }
+          Note 'VERIFIED: the zip carries both rects'
+          & gh release view layout-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create layout-v1 --repo $env:GITHUB_REPOSITORY --title 'Client with the two login fields in LAYOUT.TXT' --notes 'full-v2 with EdtIDRect and EdtPwRect added to [ScreenLogin].' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          & gh release upload layout-v1 'c.zip#full-v2-layout.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ('upload: ' + [string]$_) }
+          Note ('upload exit ' + $LASTEXITCODE)
