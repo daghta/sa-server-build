@@ -1,0 +1,41 @@
+name: applyfix4
+
+# The shop rows also go to shop.log next to the game, so the row count can be
+# checked by running the client, without a debugger.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/applyfix4.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the file in place
+        run: |
+          set -e
+          test -f shop-src/Network-log.cpp
+          cp -f shop-src/Network-log.cpp shop-src/Network.cpp
+          rm -f shop-src/Network-log.cpp
+          grep -qF 'shop.log' shop-src/Network.cpp
+          grep -qF 'SHOPCHUNK' shop-src/Network.cpp
+          n=$(grep -c 'RemoveAllShop()' shop-src/Network.cpp)
+          test "$n" = "1"
+          ls -l shop-src/Network.cpp
+          echo "OK: shop.log logging in place"
+
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "instinct-build"
+          git config user.email "instinct-build@users.noreply.github.com"
+          git add -A
+          git commit -m "Shop: the client writes every shop row to shop.log next to the game"
+          git push
