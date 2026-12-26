@@ -1,0 +1,207 @@
+name: clientlogin4
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/clientlogin4.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  clientbuild:
+    runs-on: windows-2022
+    env:
+      ASSET_TAG: client-src-v2
+      ASSET_NAME: clientsrc2.zip
+      DX8_URL: https://archive.org/download/dx81sdk_full/dx81sdk_full.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the client source asset
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq 'clientsrc2.zip' } | Sort-Object updated_at -Descending | Select-Object -First 1
+          if (-not $a) { throw "no clientsrc*.zip asset" }
+          Write-Host ("using asset {0} size={1} digest={2}" -f $a.name, $a.size, $a.digest)
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath src -Force
+
+      - name: Find the project that compiles ScreenInventory.cpp
+        id: proj
+        shell: pwsh
+        run: |
+          $hit = $null
+          foreach ($p in (Get-ChildItem src -Recurse -Filter *.vcxproj)) {
+            $x = [xml](Get-Content $p.FullName)
+            foreach ($g in $x.Project.ItemGroup) { foreach ($c in $g.ClCompile) { if ($c.Include -and $c.Include -match 'ScreenInventory\.cpp') { $hit = $p.FullName } } }
+          }
+          if (-not $hit) { throw 'no vcxproj compiles ScreenInventory.cpp' }
+          Write-Host ('PROJECT=' + $hit)
+          "PROJ=$hit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: The login screen with the two fields and CQ_LoginEx
+        shell: pwsh
+        run: |
+
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $sa = 'src\Game\ClientShellDLL\sa'
+          Copy-Item 'cf\ScreenLogin.h'   (Join-Path $sa 'ScreenLogin.h')   -Force
+          Copy-Item 'cf\ScreenLogin.cpp' (Join-Path $sa 'ScreenLogin.cpp') -Force
+          Copy-Item 'cf\LoginExClient.h' (Join-Path $sa 'LoginExClient.h') -Force
+          Note 'screen files copied'
+
+          $lp = Get-ChildItem src -Recurse -Filter 'Login.h' -File | Where-Object { $_.FullName -like '*Lib_Packet*Login.h' } | Select-Object -First 1
+          if (-not $lp) { throw 'Lib_Packet\Login.h not found' }
+          $t = Get-Content $lp.FullName -Raw
+          if ($t -notmatch 'CQ_LoginEx') {
+            $struct = @(
+              'struct CQ_LoginEx : public CPacket',
+              '{',
+              '	enum { s_nCode = 110 };',
+              '	enum { s_nAccount = 120, s_nDigest = 32 };',
+              '	void Set( const char * i_szAccount, const unsigned char * i_pDigest )',
+              '	{',
+              '		int i;',
+              '		for( i = 0; i < s_nAccount; i++ ) { m_strAccount[ i ] = i_szAccount[ i ]; if( m_strAccount[ i ] == 0 ) break; }',
+              '		m_strAccount[ s_nAccount - 1 ] = 0;',
+              '		for( i = 0; i < s_nDigest; i++ ) { m_byDigest[ i ] = i_pDigest[ i ]; }',
+              '		this->SetLength( sizeof( CQ_LoginEx ) );',
+              '	}',
+              '	const char * GetAccount() const { return m_strAccount; }',
+              '	const unsigned char * GetDigest() const { return m_byDigest; }',
+              'private:',
+              '	char m_strAccount[ s_nAccount ];',
+              '	unsigned char m_byDigest[ s_nDigest ];',
+              '};',
+              '',
+              ''
+            ) -join "`r`n"
+            $anchor = 'struct CQ_Login : public CPacket'
+            if ($t -notmatch [regex]::Escape($anchor)) { throw 'CQ_Login anchor not found in Login.h' }
+            $t = $t.Replace($anchor, $struct + $anchor)
+            Set-Content -Path $lp.FullName -Value $t -Encoding UTF8
+            Note 'Login.h: CQ_LoginEx added'
+          } else { Note 'Login.h already has CQ_LoginEx' }
+
+          $nh = Get-ChildItem src -Recurse -Filter 'Network.h' -File | Select-Object -First 1
+          if (-not $nh) { throw 'Network.h not found' }
+          $t = Get-Content $nh.FullName -Raw
+          if ($t -notmatch 'CS_LoginEx') {
+            $anchor = 'void CS_LoginNetmarble();'
+            if ($t -notmatch [regex]::Escape($anchor)) { throw 'CS_LoginNetmarble anchor not found in Network.h' }
+            $t = $t.Replace($anchor, $anchor + "`r`n	void CS_LoginEx( const char * i_szAccount, const unsigned char * i_pDigest );")
+            Set-Content -Path $nh.FullName -Value $t -Encoding UTF8
+            Note 'Network.h: CS_LoginEx declared'
+          } else { Note 'Network.h already has CS_LoginEx' }
+
+          $nc = Get-ChildItem src -Recurse -Filter 'Network.cpp' -File | Select-Object -First 1
+          if (-not $nc) { throw 'Network.cpp not found' }
+          $t = Get-Content $nc.FullName -Raw
+          if ($t -notmatch 'CNetwork::CS_LoginEx') {
+            $fn = @(
+              'void CNetwork::CS_LoginEx( const char * i_szAccount, const unsigned char * i_pDigest )',
+              '{',
+              '	m_Packets.CS_LoginEx.SetCommand( __P_L::CQ_LoginEx::s_nCode );',
+              '	m_Packets.CS_LoginEx.Set( i_szAccount, i_pDigest );',
+              '	SendPacket( &m_Packets.CS_LoginEx );',
+              '	g_pLTClient->CPrint( "LoginEx sent" );',
+              '}',
+              '',
+              ''
+            ) -join "`r`n"
+            $anchor = 'void CNetwork::CS_LoginNetmarble()'
+            if ($t -notmatch [regex]::Escape($anchor)) { throw 'CNetwork::CS_LoginNetmarble anchor not found' }
+            $t = $t.Replace($anchor, $fn + $anchor)
+            Set-Content -Path $nc.FullName -Value $t -Encoding UTF8
+            Note 'Network.cpp: CNetwork::CS_LoginEx added'
+          } else { Note 'Network.cpp already has it' }
+
+          $t = Get-Content $nh.FullName -Raw
+          if ($t -notmatch 'CS_LoginEx CS_LoginEx') {
+            $anchor = '__P_L::CQ_LoginNetmarble CS_LoginNetmarble;'
+            if ($t -match [regex]::Escape($anchor)) {
+              $t = $t.Replace($anchor, $anchor + "`r`n	__P_L::CQ_LoginEx CS_LoginEx;")
+              Set-Content -Path $nh.FullName -Value $t -Encoding UTF8
+              Note 'Network.h: packet member added'
+            } else { Note 'WARN: packet struct anchor not found' }
+          }
+
+          foreach ($f in (Get-ChildItem src -Recurse -Filter 'LAYOUT*.TXT' -File)) {
+            $lines = Get-Content $f.FullName
+            $i = ($lines | Select-String -Pattern '^\s*\[ScreenLogin\]' | Select-Object -First 1)
+            Note ('LAYOUT ' + $f.FullName.Substring(4) + ' section at ' + ($i.LineNumber))
+            if ($i) {
+              $s0 = $i.LineNumber
+              for ($k = $s0 - 1; $k -lt [Math]::Min($s0 + 25, $lines.Count); $k++) { Note ('   ' + $lines[$k]) }
+              if (-not ($lines -join "`n").Contains('EdtIDRect')) {
+                $add = @('EdtIDRect', '=', '290', '205', '20', '290', '205', '200', '20', 'EdtPwRect', '=', '290', '235', '20', '290', '235', '200', '20')
+                $all = New-Object System.Collections.Generic.List[string]
+                foreach ($l in $lines) { $all.Add($l) }
+                $all.Insert($s0, ($add -join ' '))
+                Set-Content -Path $f.FullName -Value $all -Encoding UTF8
+                Note 'LAYOUT: EdtIDRect and EdtPwRect added (raw)'
+              }
+            }
+          }
+
+          } catch {
+            Note ('PATCH FAILED: ' + $_.Exception.Message)
+            exit 1
+          }
+
+      - name: Restore DirectX 8.1 SDK from cache
+        id: dx8cache
+        uses: actions/cache@v4
+        with:
+          path: .dx8
+          key: dx81sdk-full-v1
+
+      - name: Fetch and unpack the DirectX 8.1 SDK
+        if: steps.dx8cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP 'DX81SDK_FULL.exe'
+          Invoke-WebRequest -Uri $env:DX8_URL -OutFile $exe -MaximumRedirection 5
+          New-Item -ItemType Directory -Force -Path '.dx8' | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x $exe '-o.dx8' -y | Select-Object -Last 4 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+
+      - name: Locate the SDK headers and libraries
+        shell: pwsh
+        run: |
+          $inc = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'include' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $lib = Get-ChildItem '.dx8' -Recurse -Directory -Filter 'lib' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $inc) { throw 'DX8 include folder not found' }
+          "DX8_INC=$($inc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($lib) { "DX8_LIB=$($lib.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the project that owns ScreenInventory.cpp
+        shell: cmd
+        run: |
+          set INCLUDE=%DX8_INC%;%INCLUDE%
+          set LIB=%DX8_LIB%;%LIB%
+          msbuild "%PROJ%" /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == error lines
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" /C:"Command line error" build.log
+          echo == last 20 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 20"
+          if %RC% neq 0 goto buildfail
+          echo CLIENT_BUILD_OK
+          exit /b 0
+          :buildfail
+          echo CLIENT_BUILD_FAILED rc=%RC%
+          exit /b 1
