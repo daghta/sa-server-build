@@ -1,0 +1,29 @@
+name: readsrc13
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/readsrc13.yml'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Print the client packet Login.h and the network login send
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/client-src-v2/clientsrc2.zip') -OutFile 'cs.zip' -MaximumRedirection 5
+          Expand-Archive -Path 'cs.zip' -DestinationPath src -Force
+          $f = Get-ChildItem src -Recurse -Filter 'Login.h' -File | Where-Object { $_.FullName -like '*Lib_Packet*' } | Select-Object -First 1
+          if ($f) { Note ('FILE ' + $f.FullName.Substring(4) + ' ' + $f.Length); foreach ($l in (Get-Content $f.FullName)) { Note ($l) } }
+          $c = Get-ChildItem src -Recurse -Filter 'Network.cpp' -File | Select-Object -First 1
+          if ($c) {
+            Note ('SEND ' + $c.FullName.Substring(4))
+            $t = Get-Content $c.FullName
+            $idx = 0
+            for ($k = 0; $k -lt $t.Count; $k++) { if ($t[$k] -match 'CS_LoginNetmarble|SetPacketValue|CPacket::SetCommand') { Note ('  ' + ($k+1) + ': ' + $t[$k]); for ($m = 1; $m -le 8; $m++) { if ($k+$m -lt $t.Count) { Note ('      ' + $t[$k+$m]) } } } }
+          }
