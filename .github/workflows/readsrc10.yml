@@ -1,0 +1,27 @@
+name: readsrc10
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/readsrc10.yml'
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Print LayoutMgr and ScreenBase
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/client-src-v2/clientsrc2.zip') -OutFile 'cs.zip' -MaximumRedirection 5
+          Expand-Archive -Path 'cs.zip' -DestinationPath src -Force
+          $lm = Get-ChildItem src -Recurse -Filter 'LayoutMgr.h' | Select-Object -First 1
+          if ($lm) { Note ('===== ' + $lm.FullName.Substring(4)); foreach ($l in (Get-Content $lm.FullName)) { Note ($l) } }
+          $sb = Get-ChildItem src -Recurse -Filter 'ScreenBase.h' | Select-Object -First 1
+          if ($sb) { Note ('===== ' + $sb.FullName.Substring(4)); foreach ($l in (Get-Content $sb.FullName)) { Note ($l) } }
+          Note '===== CLTGUIEditBox API'
+          $eb = Get-ChildItem src -Recurse -Filter 'ltguieditbox.h' | Select-Object -First 1
+          if ($eb) { foreach ($l in (Get-Content $eb.FullName)) { Note ($l) } }
