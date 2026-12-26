@@ -1,0 +1,37 @@
+name: weapons3
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/weapons3.yml'
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract WEAPONS.TXT
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          try {
+            Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v2/full-v2.zip') -OutFile 'c.zip' -MaximumRedirection 5
+            Note ('downloaded ' + (Get-Item 'c.zip').Length)
+          } catch { Note ('DOWNLOAD FAILED: ' + $_.Exception.Message); exit 1 }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          $z = 'C:\Program Files\7-Zip\7z.exe'
+          & $z x 'c.zip' 'Game/SA_SCRIPTS/WEAPONS.TXT' '-oout' '-y' '-bso0' '-bsp1' 2>&1 | ForEach-Object { Note ('7z: ' + [string]$_) }
+          Note ('7z exit ' + $LASTEXITCODE)
+          $f = 'out\Game\SA_SCRIPTS\WEAPONS.TXT'
+          if (-not (Test-Path $f)) { $f = (Get-ChildItem out -Recurse -Filter 'WEAPONS.TXT' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+          if (-not $f -or -not (Test-Path $f)) { Note 'STOP: WEAPONS.TXT was not extracted'; exit 1 }
+          Note ('file ' + $f + ' ' + (Get-Item $f).Length)
+          Copy-Item $f 'WEAPONS.TXT' -Force
+          & gh release view data-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create data-v1 --repo $env:GITHUB_REPOSITORY --title 'The shipped game data files' --notes 'Data files exactly as they ship in full-v2.' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          & gh release upload data-v1 'WEAPONS.TXT' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ('upload: ' + [string]$_) }
+          Note ('upload exit ' + $LASTEXITCODE)
