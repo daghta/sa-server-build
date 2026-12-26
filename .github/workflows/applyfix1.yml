@@ -1,0 +1,43 @@
+name: applyfix1
+
+# The fixed ScreenInventory.cpp landed as "ScreenInventory (2).cpp" (GitHub's
+# upload page renames a file when the name repeats in one upload). This makes
+# the fixed copy the canonical shop-src/ScreenInventory.cpp and removes the
+# duplicate, byte for byte, so the EUC-KR encoding is not touched.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/applyfix1.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swap in the fixed file
+        run: |
+          set -e
+          echo "--- before"
+          ls -l shop-src/
+          test -f "shop-src/ScreenInventory (2).cpp"
+          cp -f "shop-src/ScreenInventory (2).cpp" shop-src/ScreenInventory.cpp
+          rm -f "shop-src/ScreenInventory (2).cpp"
+          echo "--- after"
+          ls -l shop-src/
+          md5sum shop-src/ScreenInventory.cpp
+          grep -c "AddShopCharTab( n, 1, 2" shop-src/ScreenInventory.cpp || echo "debug block gone (grep rc=$?)"
+
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "instinct-build"
+          git config user.email "instinct-build@users.noreply.github.com"
+          git add -A
+          git commit -m "ScreenInventory: the fixed copy is now the canonical file (debug block removed, original for( int i ) loops kept)"
+          git push
