@@ -28,3 +28,4 @@ jobs:
           exit $LASTEXITCODE
 # trigger 2026-12-26 09:45 (CPSSO stub lib)
 # trigger 2026-12-26 11:21 (record-server)
+# trigger 2026-12-26 11:26 (record OnInit by hand)
