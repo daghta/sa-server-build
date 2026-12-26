@@ -1,0 +1,121 @@
+name: srv1
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  srv:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Fetch both packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          function Get-Asset($tag, $name, $out) {
+            $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+            for ($i = 1; $i -le 4; $i++) {
+              try {
+                $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/" + $tag) -Headers $h
+                $a = $rel.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+                if (-not $a) { throw ('no ' + $name + ' on ' + $tag) }
+                Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $out
+                if ((Get-Item $out).Length -eq $a.size) { return }
+              } catch { Note ('try ' + $i + ' for ' + $name + ': ' + $_.Exception.Message); Start-Sleep -Seconds (5 * $i) }
+            }
+            throw ('could not fetch ' + $name)
+          }
+          Get-Asset 'full-v6' 'full-v6.zip' 'new.zip'
+          Note ('new package ' + (Get-Item 'new.zip').Length)
+          Get-Asset 'full-v3' 'full-v3.zip' 'old.zip'
+          Note ('old package ' + (Get-Item 'old.zip').Length)
+          & 'C:\Program Files\7-Zip\7z.exe' x 'new.zip' '-onew' -y '-bso0' '-bsp0'
+          & 'C:\Program Files\7-Zip\7z.exe' x 'old.zip' '-oold' -y '-bso0' '-bsp0'
+          Note ('new exe ' + (Get-Item 'new\Server\GameServer.exe').Length + ' sha ' + (Get-FileHash 'new\Server\GameServer.exe' -Algorithm SHA256).Hash)
+          Note ('old exe ' + (Get-Item 'old\Server\GameServer.exe').Length + ' sha ' + (Get-FileHash 'old\Server\GameServer.exe' -Algorithm SHA256).Hash)
+
+      - name: Local dumps on
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\GameServer.exe'
+          New-Item -Path $k -Force | Out-Null
+          Set-ItemProperty -Path $k -Name DumpFolder -Value 'C:\dumps' -Type ExpandString
+          Set-ItemProperty -Path $k -Name DumpType -Value 2 -Type DWord
+          New-Item -ItemType Directory -Force -Path 'C:\dumps' | Out-Null
+          Write-Host 'local dumps on'
+
+      - name: Five runs of the new server
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          for ($r = 1; $r -le 5; $r++) {
+            $wd = Join-Path $PWD 'new\Server'
+            $o = "newrun$r.out.txt"; $e = "newrun$r.err.txt"
+            $p = Start-Process -FilePath (Join-Path $wd 'GameServer.exe') -WorkingDirectory $wd -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+            Start-Sleep -Seconds 20
+            $p.Refresh()
+            if ($p.HasExited) {
+              $code = $p.ExitCode
+              Note ('new run ' + $r + ': EXITED code ' + $code + ' (0x' + ('{0:X8}' -f $code) + ')')
+            } else {
+              Note ('new run ' + $r + ': still running after 20s')
+              Stop-Process -Id $p.Id -Force
+              Start-Sleep -Seconds 3
+            }
+            if (Test-Path $o) { Get-Content $o -Tail 10 | ForEach-Object { Note ('  out: ' + [string]$_) } }
+            if (Test-Path $e) { Get-Content $e -Tail 10 | ForEach-Object { Note ('  err: ' + [string]$_) } }
+          }
+
+      - name: Five runs of the old server
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          for ($r = 1; $r -le 5; $r++) {
+            $wd = Join-Path $PWD 'old\Server'
+            $o = "oldrun$r.out.txt"; $e = "oldrun$r.err.txt"
+            $p = Start-Process -FilePath (Join-Path $wd 'GameServer.exe') -WorkingDirectory $wd -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+            Start-Sleep -Seconds 20
+            $p.Refresh()
+            if ($p.HasExited) {
+              $code = $p.ExitCode
+              Note ('old run ' + $r + ': EXITED code ' + $code + ' (0x' + ('{0:X8}' -f $code) + ')')
+            } else {
+              Note ('old run ' + $r + ': still running after 20s')
+              Stop-Process -Id $p.Id -Force
+              Start-Sleep -Seconds 3
+            }
+            if (Test-Path $o) { Get-Content $o -Tail 10 | ForEach-Object { Note ('  out: ' + [string]$_) } }
+            if (Test-Path $e) { Get-Content $e -Tail 10 | ForEach-Object { Note ('  err: ' + [string]$_) } }
+          }
+
+      - name: What the crash log says
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Note 'faulting module lines:'
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-20) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'GameServer' } |
+            Select-Object -First 8 | ForEach-Object { Note (($_.TimeCreated.ToString('HH:mm:ss')) + ' ' + $_.ProviderName + ' :: ' + ($_.Message -replace '\s+', ' ')) }
+          Note 'wer reports:'
+          Get-ChildItem 'C:\ProgramData\Microsoft\Windows\WER' -Recurse -Filter 'Report.wer' -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object {
+            Note ('REPORT ' + $_.FullName)
+            Get-Content $_.FullName | Where-Object { $_ -match 'Sig\[|AppName|AppPath|Fault|EventType' } | Select-Object -First 20 | ForEach-Object { Note ('  ' + [string]$_) }
+          }
+          Note 'dumps:'
+          Get-ChildItem 'C:\dumps' -ErrorAction SilentlyContinue | ForEach-Object { Note ($_.Name + ' ' + $_.Length) }
+
+      - name: Publish the logs
+        if: always()
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          & gh release view runtime-proof --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create runtime-proof --repo $env:GITHUB_REPOSITORY --title 'runtime proof' --notes 'runtime attempts' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          foreach ($f in (Get-ChildItem -Filter '*.txt' -File)) {
+            if ($f.Length -gt 0) { & gh release upload runtime-proof $f.Name --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ([string]$_) } }
+          }
+          Note ('done ' + $LASTEXITCODE)
