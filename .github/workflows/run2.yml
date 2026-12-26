@@ -1,0 +1,115 @@
+name: run2
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Fetch the package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $ok = $false
+          for ($i = 1; $i -le 4 -and -not $ok; $i++) {
+            try {
+              $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/full-v6") -Headers $h
+              $a = $rel.assets | Where-Object { $_.name -eq 'full-v6.zip' } | Select-Object -First 1
+              if (-not $a) { throw 'no full-v6.zip on the release' }
+              Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'pkg.zip'
+              $ok = ((Get-Item 'pkg.zip').Length -eq $a.size)
+              Note ('try ' + $i + ' size ' + (Get-Item 'pkg.zip').Length + ' want ' + $a.size)
+            } catch {
+              Note ('try ' + $i + ' failed: ' + $_.Exception.Message)
+              Start-Sleep -Seconds (10 * $i)
+            }
+          }
+          if (-not $ok) {
+            Note 'the API route did not work, trying the direct link'
+            for ($i = 1; $i -le 4 -and -not $ok; $i++) {
+              try {
+                Invoke-WebRequest -Uri ("https://github.com/" + $env:GITHUB_REPOSITORY + "/releases/download/full-v6/full-v6.zip") -OutFile 'pkg.zip' -MaximumRedirection 5
+                $ok = ((Get-Item 'pkg.zip').Length -gt 300000000)
+                Note ('direct try ' + $i + ' size ' + (Get-Item 'pkg.zip').Length)
+              } catch {
+                Note ('direct try ' + $i + ' failed: ' + $_.Exception.Message)
+                Start-Sleep -Seconds (10 * $i)
+              }
+            }
+          }
+          if (-not $ok) { throw 'could not download the package' }
+          & 'C:\Program Files\7-Zip\7z.exe' x 'pkg.zip' '-oapp' -y '-bso0' '-bsp0'
+          if ($LASTEXITCODE -ne 0) { throw ('7z failed: ' + $LASTEXITCODE) }
+          Note ('extracted, SuddenAttack.exe = ' + (Test-Path 'app\SuddenAttack.exe') + ', Server\GameServer.exe = ' + (Test-Path 'app\Server\GameServer.exe'))
+
+      - name: No crash dialogs
+        shell: pwsh
+        run: |
+          New-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -Force | Out-Null
+          Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -Name DontShowUI -Value 1
+          Write-Host 'WER dialogs off'
+
+      - name: Start the server
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $wd = Join-Path $PWD 'app\Server'
+          $p = Start-Process -FilePath (Join-Path $wd 'GameServer.exe') -WorkingDirectory $wd -PassThru -RedirectStandardOutput 'srv.out.txt' -RedirectStandardError 'srv.err.txt'
+          Start-Sleep -Seconds 20
+          $alive = -not $p.HasExited
+          Note ('server started, still running after 20s: ' + $alive)
+          if ($p.HasExited) { Note ('server exit code ' + $p.ExitCode) } else { Note 'server is up' }
+          if (Test-Path 'srv.out.txt') { Note 'server stdout:'; Get-Content 'srv.out.txt' -Tail 40 | ForEach-Object { Note ([string]$_) } }
+          if (Test-Path 'srv.err.txt') { Note 'server stderr:'; Get-Content 'srv.err.txt' -Tail 40 | ForEach-Object { Note ([string]$_) } }
+
+      - name: Start the client
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $wd = Join-Path $PWD 'app'
+          try {
+            $p = Start-Process -FilePath (Join-Path $wd 'SuddenAttack.exe') -WorkingDirectory $wd -PassThru -RedirectStandardOutput 'cli.out.txt' -RedirectStandardError 'cli.err.txt'
+          } catch {
+            Note ('client did not start: ' + $_.Exception.Message)
+            exit 0
+          }
+          Start-Sleep -Seconds 25
+          if ($p.HasExited) { Note ('client exited with code ' + $p.ExitCode) } else { Note 'client process is alive' }
+          if (Test-Path 'cli.out.txt') { Get-Content 'cli.out.txt' -Tail 40 | ForEach-Object { Note ('client out: ' + [string]$_) } }
+          if (Test-Path 'cli.err.txt') { Get-Content 'cli.err.txt' -Tail 40 | ForEach-Object { Note ('client err: ' + [string]$_) } }
+          Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Note ('window: ' + $_.ProcessName + ' :: ' + $_.MainWindowTitle) }
+          Note ('graphics adapters: ' + ((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name + ' / ' + $_.DriverVersion }) -join '; '))
+
+      - name: Screenshot
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            Note ('virtual screen ' + $b.Width + 'x' + $b.Height)
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $bmp.Save((Join-Path $PWD 'screen.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+            Note ('screenshot saved ' + (Get-Item 'screen.png').Length + ' bytes')
+          } catch {
+            Note ('screenshot failed: ' + $_.Exception.Message)
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-proof
+          path: |
+            screen.png
+            srv.out.txt
+            srv.err.txt
+            cli.out.txt
+            cli.err.txt
