@@ -1190,7 +1190,6 @@ void CScreenInventory::OnFocus(LTBOOL bFocus)
 		// SN_AddItem fills the inventory, so nothing is added here.
 		//
 		this->ShowSubWeapon(0);
-			AddShopCharTab( n, 1, 2, n*10, n*20, n*30, n*40 );
 		}
 		if( m_IsShop )
 		{
