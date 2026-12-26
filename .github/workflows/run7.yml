@@ -1,0 +1,124 @@
+name: run7
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  win:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Fetch the package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $ok = $false
+          for ($i = 1; $i -le 4 -and -not $ok; $i++) {
+            try {
+              $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/full-v6") -Headers $h
+              $a = $rel.assets | Where-Object { $_.name -eq 'full-v6.zip' } | Select-Object -First 1
+              Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'pkg.zip'
+              $ok = ((Get-Item 'pkg.zip').Length -eq $a.size)
+            } catch { Note ('try ' + $i + ': ' + $_.Exception.Message); Start-Sleep -Seconds (10 * $i) }
+          }
+          if (-not $ok) { throw 'no package' }
+          & 'C:\Program Files\7-Zip\7z.exe' x 'pkg.zip' '-oapp' -y '-bso0' '-bsp0'
+          Note ('extracted ' + (Get-Item 'app\SuddenAttack.exe').Length)
+
+      - name: The desktop session
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Note ('whoami: ' + (whoami))
+          Note ('session id: ' + (Get-Process -Id $PID).SessionId)
+          query session 2>&1 | ForEach-Object { Note ('session: ' + [string]$_) }
+          Get-CimInstance Win32_VideoController | ForEach-Object { Note ('gpu: ' + $_.Name + ' ' + $_.VideoModeDescription + ' driver ' + $_.DriverVersion) }
+          exit 0
+
+      - name: Server then client
+        if: always()
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $srvWd = Join-Path $PWD 'app\Server'
+          $srv = Start-Process -FilePath (Join-Path $srvWd 'GameServer.exe') -WorkingDirectory $srvWd -PassThru -RedirectStandardOutput 'srv.out.txt' -RedirectStandardError 'srv.err.txt'
+          Start-Sleep -Seconds 15
+          $srv.Refresh()
+          Note ('server alive: ' + (-not $srv.HasExited))
+          $wd = Join-Path $PWD 'app'
+          $before = Get-Date
+          $p = Start-Process -FilePath (Join-Path $wd 'SuddenAttack.exe') -WorkingDirectory $wd -PassThru -RedirectStandardOutput 'cli.out.txt' -RedirectStandardError 'cli.err.txt'
+          Note ('client pid ' + $p.Id + ' in session ' + $p.SessionId)
+          for ($i = 1; $i -le 9; $i++) {
+            Start-Sleep -Seconds 10
+            $p.Refresh()
+            if ($p.HasExited) { Note ('client exited after ' + (10 * $i) + 's with code ' + $p.ExitCode + ' (0x' + ('{0:X8}' -f $p.ExitCode) + ')'); break }
+            Note ('t=' + (10 * $i) + 's alive hwnd=' + $p.MainWindowHandle + ' title="' + $p.MainWindowTitle + '" threads=' + $p.Threads.Count + ' mem=' + [math]::Round($p.WorkingSet64 / 1MB) + 'MB responding=' + $p.Responding)
+          }
+          $cs = @(
+            'using System;',
+            'using System.Text;',
+            'using System.Runtime.InteropServices;',
+            'public class W {',
+            '  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);',
+            '  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);',
+            '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);',
+            '  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);',
+            '  [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int n);',
+            '  [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern int GetClassName(IntPtr hWnd, StringBuilder s, int n);',
+            '}'
+          ) -join "`n"
+          Add-Type $cs
+          $target = $p.Id
+          $found = New-Object System.Collections.Generic.List[string]
+          $cb = [W+EnumWindowsProc]{
+            param($h, $l)
+            $pid2 = 0
+            [void][W]::GetWindowThreadProcessId($h, [ref]$pid2)
+            if ($pid2 -eq $target) {
+              $sb = New-Object System.Text.StringBuilder 512
+              [void][W]::GetWindowText($h, $sb, 512)
+              $cn = New-Object System.Text.StringBuilder 256
+              [void][W]::GetClassName($h, $cn, 256)
+              $found.Add('hwnd ' + $h + ' visible=' + [W]::IsWindowVisible($h) + ' class=' + $cn.ToString() + ' title=' + $sb.ToString())
+            }
+            return $true
+          }
+          [void][W]::EnumWindows($cb, [IntPtr]::Zero)
+          Note ('windows of the client process: ' + $found.Count)
+          foreach ($f in $found) { Note ('  ' + $f) }
+          Note 'files written since the client started:'
+          Get-ChildItem 'app' -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $before } | Sort-Object LastWriteTime -Descending | Select-Object -First 15 | ForEach-Object { Note ('  ' + $_.FullName.Replace($PWD.Path, '') + ' ' + $_.Length) }
+          foreach ($f in @('cli.out.txt', 'cli.err.txt')) { if (Test-Path $f) { Get-Content $f -Tail 20 | ForEach-Object { Note ($f + ': ' + [string]$_) } } }
+
+      - name: Screenshot
+        if: always()
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $bmp.Save((Join-Path $PWD 'screen2.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+            Note ('screenshot ' + (Get-Item 'screen2.png').Length)
+          } catch { Note ('screenshot failed: ' + $_.Exception.Message) }
+
+      - name: Publish
+        if: always()
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          & gh release view runtime-proof --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create runtime-proof --repo $env:GITHUB_REPOSITORY --title 'runtime proof' --notes 'runtime attempts' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          foreach ($f in (Get-ChildItem -File | Where-Object { $_.Length -gt 0 -and ($_.Name -like '*.png' -or $_.Name -like '*.txt') })) {
+            & gh release upload runtime-proof $f.Name --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ([string]$_) }
+          }
+          Note ('done ' + $LASTEXITCODE)
