@@ -1,0 +1,63 @@
+{
+  "name": "unit3",
+  "on": {
+    "push": {
+      "branches": [
+        "main"
+      ],
+      "paths": [
+        ".github/workflows/unit3.yml",
+        "build-v*.ps1"
+      ]
+    },
+    "workflow_dispatch": null
+  },
+  "permissions": {
+    "contents": "write"
+  },
+  "jobs": {
+    "unit": {
+      "runs-on": "windows-2022",
+      "timeout-minutes": 60,
+      "env": {
+        "ASSET_TAG": "client-src-v2",
+        "DX8_URL": "https://archive.org/download/dx81sdk_full/dx81sdk_full.exe"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@v4"
+        },
+        {
+          "name": "Set up MSVC with vswhere",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference = 'Stop'\n$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\\Installer\\vswhere.exe'\nWrite-Host ('vswhere: ' + $vswhere)\n$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath\nif (-not $vs) { throw 'no Visual Studio with the C++ tools' }\nWrite-Host ('vs: ' + $vs)\n('VS: ' + $vs) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8\nImport-Module (Join-Path $vs 'Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll')\nEnter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x86'\nWrite-Host ('cl: ' + (Get-Command cl.exe -ErrorAction SilentlyContinue).Source)\nif (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) { throw 'cl.exe is not on the path' }\n('cl: ' + (Get-Command cl.exe).Source) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8\n"
+        },
+        {
+          "name": "Run the newest build script",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference = 'Stop'\n$scripts = @(Get-ChildItem -File -Filter 'build-v*.ps1' | Sort-Object { [int](($_.BaseName -replace '\\D','')) } -Descending)\nif ($scripts.Count -eq 0) { 'no build-v*.ps1 in this commit, nothing to build' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; exit 0 }\n$s = $scripts[0]\n('running ' + $s.Name + ' ' + $s.Length + ' bytes') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8\n$out = & pwsh -NoProfile -File $s.FullName 2>&1\n$code = $LASTEXITCODE\n$out | Out-File -FilePath 'build-out.txt' -Encoding utf8\n('build exit code: ' + $code) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8\n$tail = @($out | Select-Object -Last 40 | ForEach-Object { [string]$_ })\n$tail | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8\nexit $code\n"
+        },
+        {
+          "name": "Upload the built client",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "client-unit",
+            "path": "build-out.txt\nbuild.log\nbuild-demo.log\nbuild-test.log\ntest-shot.png\nclient-test/Game/error.log\nclient-full-*.zip\ndemo-client*.zip\nsrc/**/*.dll\nsrc/**/*.exe\n",
+            "if-no-files-found": "warn"
+          }
+        },
+        {
+          "name": "Upload the layout and data",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "client-data",
+            "path": "src/Game/SA_SCRIPTS/LAYOUT.TXT\nsrc/Game/sa_interface/**\n",
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    }
+  }
+}
