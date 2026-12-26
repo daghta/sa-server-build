@@ -30,14 +30,16 @@ try {
     $pt = $pt -replace "`n", "`r`n"
     [System.IO.File]::WriteAllText($pf, $pt)
     Say ('patch rewritten as CRLF: ' + $p)
-    & git apply -p1 --verbose --ignore-whitespace $pf 2>&1 | ForEach-Object { Say $_ }
+    $ex = @()
+    if ($p -match 'record') { $ex = @('--exclude=GameServer/Player/State/Play/CommonProcess/OnInit.cpp'); Say 'record: OnInit.cpp is skipped, it goes in by hand' }
+    & git apply -p1 --verbose --ignore-whitespace @ex $pf 2>&1 | ForEach-Object { Say $_ }
     if ($LASTEXITCODE -ne 0) {
       Say ('retry with less context: ' + $p)
-      & git apply -p1 --verbose --ignore-whitespace -C1 $pf 2>&1 | ForEach-Object { Say $_ }
+      & git apply -p1 --verbose --ignore-whitespace -C1 @ex $pf 2>&1 | ForEach-Object { Say $_ }
     }
     if ($LASTEXITCODE -ne 0) {
       Say ('retry with a 3 way merge: ' + $p)
-      & git apply -p1 --3way --ignore-whitespace $pf 2>&1 | ForEach-Object { Say $_ }
+      & git apply -p1 --3way --ignore-whitespace @ex $pf 2>&1 | ForEach-Object { Say $_ }
     }
     if ($LASTEXITCODE -ne 0) { Say ('WARN: ' + $p + ' did not apply, carrying on without it') } else { Say ('OK: ' + $p) }
   }
@@ -287,6 +289,9 @@ try {
   $exe = Get-ChildItem 'srv' -Recurse -Filter 'GameServer.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if (-not $exe) { throw 'GameServer.exe was not built' }
   Say ('built: ' + $exe.FullName + ' ' + $exe.Length)
+  $vcx = [System.IO.File]::ReadAllText('srv\GameServer\GameServer.vcxproj')
+  Say ('record in the project: ' + ($vcx -match 'Record\\Provider\.cpp'))
+  Say ('record obj built: ' + [bool](Get-ChildItem 'srv' -Recurse -Filter 'Provider.obj' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Record' } | Select-Object -First 1))
   Copy-Item $exe.FullName 'GameServer-loginex.exe' -Force
   if ($LASTEXITCODE -ne 0) { throw ('msbuild failed: ' + $LASTEXITCODE) }
   Say 'OK: build'
