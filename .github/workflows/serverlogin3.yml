@@ -1,0 +1,24 @@
+name: serverlogin3
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverlogin3.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the server with the password login
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          & pwsh -NoProfile -File .\server-run-loginex2.ps1
+          exit $LASTEXITCODE
