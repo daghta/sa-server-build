@@ -1,0 +1,479 @@
+diff -urN srv_orig/GameServer/GameServer.vcxproj srv/GameServer/GameServer.vcxproj
+--- srv_orig/GameServer/GameServer.vcxproj	2024-04-08 00:21:46.000000000 +0300
++++ srv/GameServer/GameServer.vcxproj	2026-12-26 11:55:15.060947742 +0300
+@@ -191,6 +191,7 @@
+     <ClInclude Include="NoneResponser\OnLogout.h" />
+     <ClInclude Include="NoneResponser\OnRank.h" />
+     <ClInclude Include="NoneResponser\OnResult.h" />
++    <ClInclude Include="NoneResponser\OnRespawnPay.h" />
+     <ClInclude Include="NoneResponser\OnServerConnections.h" />
+     <ClInclude Include="NoneResponser\OnServerStart.h" />
+     <ClInclude Include="NoneResponser\Provider.h" />
+@@ -237,6 +238,7 @@
+     <ClInclude Include="Player\State\Play\CommonProcess\OnKill.h" />
+     <ClInclude Include="Player\State\Play\CommonProcess\OnLoadComplate.h" />
+     <ClInclude Include="Player\State\Play\CommonProcess\OnNetLoss.h" />
++    <ClInclude Include="Player\State\Play\CommonProcess\OnInstantRespawn.h" />
+     <ClInclude Include="Player\State\Play\CommonProcess\OnRelay.h" />
+     <ClInclude Include="Player\State\Play\CommonProcess\OnSuicide.h" />
+     <ClInclude Include="Player\State\Play\RespawnRoom.h" />
+@@ -323,6 +325,7 @@
+     <ClCompile Include="NoneResponser\OnLogout.cpp" />
+     <ClCompile Include="NoneResponser\OnRank.cpp" />
+     <ClCompile Include="NoneResponser\OnResult.cpp" />
++    <ClCompile Include="NoneResponser\OnRespawnPay.cpp" />
+     <ClCompile Include="NoneResponser\OnServerConnections.cpp" />
+     <ClCompile Include="NoneResponser\OnServerStart.cpp" />
+     <ClCompile Include="NoneResponser\Provider.cpp">
+@@ -391,6 +394,7 @@
+     <ClCompile Include="Player\State\Play\CommonProcess\OnKill.cpp" />
+     <ClCompile Include="Player\State\Play\CommonProcess\OnLoadComplate.cpp" />
+     <ClCompile Include="Player\State\Play\CommonProcess\OnNetLoss.cpp" />
++    <ClCompile Include="Player\State\Play\CommonProcess\OnInstantRespawn.cpp" />
+     <ClCompile Include="Player\State\Play\CommonProcess\OnRelay.cpp" />
+     <ClCompile Include="Player\State\Play\CommonProcess\OnSuicide.cpp" />
+     <ClCompile Include="Player\State\Play\RespawnRoom.cpp" />
+diff -urN srv_orig/GameServer/GameServer.vcxproj.filters srv/GameServer/GameServer.vcxproj.filters
+--- srv_orig/GameServer/GameServer.vcxproj.filters	2024-04-07 23:16:54.000000000 +0300
++++ srv/GameServer/GameServer.vcxproj.filters	2026-12-26 11:55:15.061214033 +0300
+@@ -219,6 +219,9 @@
+     <ClInclude Include="Player\State\Play\CommonProcess\OnNetLoss.h">
+       <Filter>Player\State\Play\CommonProcess</Filter>
+     </ClInclude>
++    <ClInclude Include="Player\State\Play\CommonProcess\OnInstantRespawn.h">
++      <Filter>Player\State\Play\CommonProcess</Filter>
++    </ClInclude>
+     <ClInclude Include="Player\State\Play\CommonProcess\OnRelay.h">
+       <Filter>Player\State\Play\CommonProcess</Filter>
+     </ClInclude>
+@@ -258,6 +261,9 @@
+     <ClInclude Include="NoneResponser\OnResult.h">
+       <Filter>NoneResponser</Filter>
+     </ClInclude>
++    <ClInclude Include="NoneResponser\OnRespawnPay.h">
++      <Filter>NoneResponser</Filter>
++    </ClInclude>
+     <ClInclude Include="NoneResponser\OnServerConnections.h">
+       <Filter>NoneResponser</Filter>
+     </ClInclude>
+@@ -474,6 +480,9 @@
+     <ClCompile Include="Player\State\Play\CommonProcess\OnNetLoss.cpp">
+       <Filter>Player\State\Play\CommonProcess</Filter>
+     </ClCompile>
++    <ClCompile Include="Player\State\Play\CommonProcess\OnInstantRespawn.cpp">
++      <Filter>Player\State\Play\CommonProcess</Filter>
++    </ClCompile>
+     <ClCompile Include="Player\State\Play\CommonProcess\OnRelay.cpp">
+       <Filter>Player\State\Play\CommonProcess</Filter>
+     </ClCompile>
+@@ -513,6 +522,9 @@
+     <ClCompile Include="NoneResponser\OnResult.cpp">
+       <Filter>NoneResponser</Filter>
+     </ClCompile>
++    <ClCompile Include="NoneResponser\OnRespawnPay.cpp">
++      <Filter>NoneResponser</Filter>
++    </ClCompile>
+     <ClCompile Include="NoneResponser\OnServerConnections.cpp">
+       <Filter>NoneResponser</Filter>
+     </ClCompile>
+diff -urN srv_orig/GameServer/NoneResponser/OnRespawnPay.cpp srv/GameServer/NoneResponser/OnRespawnPay.cpp
+--- srv_orig/GameServer/NoneResponser/OnRespawnPay.cpp	1970-01-01 03:00:00.000000000 +0300
++++ srv/GameServer/NoneResponser/OnRespawnPay.cpp	2026-12-26 11:55:18.600353996 +0300
+@@ -0,0 +1,106 @@
++#include "StdAfx.h"
++
++#include "./OnRespawnPay.h"
++
++#include "../IPlayer.h"
++#include "../ICaster.h"
++#include "../Query.h"
++#include "../Player/Memento.h"
++
++#include "../../Share/Packet/Login.h"
++#include "../../Share/Packet/Builder.h"
++
++#include "../../Dispatcher/ITime.h"
++#include "../../Dispatcher/IConsole.h"
++
++namespace GameServer {		namespace NoneResponser {
++
++OnRespawnPay::OnRespawnPay()
++{
++}
++
++OnRespawnPay::~OnRespawnPay()
++{
++}
++
++void
++OnRespawnPay::OnResponse( IQUERY * i_pQuery )
++{
++	typedef					Query::Result
++							RESULT;
++	Assert( i_pQuery->GetCode() == RESULT::E_CODE::REQ_RESPAWN_PAY );
++
++	INT nResult				= -99;
++	typedef					String< ::LogicObject::Player::Type::s_nUserNo >
++							USERNO;
++	USERNO					strUserNo;
++
++	try
++	{
++		strUserNo			= USERNO( IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@i_user_no" ) ).GetCSTR() );
++		nResult				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_result" ) );
++	}
++	catch( _com_error &e )
++	{
++		::_bstr_t clsSource( e.Source() );
++		::_bstr_t clsDetail( e.Description() );
++
++		STRING strSource;
++		STRING strDetail;
++		strSource.Printf( "Dev\t[RESP_ERR] Source: %s\r\n", static_cast<CHAR *>( clsSource ) );
++		strDetail.Printf( "Dev\t[RESP_ERR] Detail: %s\r\n", static_cast<CHAR *>( clsDetail ) );
++
++		::Dispatcher::ICONSOLE()->Write( strSource );
++		::Dispatcher::ICONSOLE()->Write( strDetail );
++
++		nResult				= -99;
++	}
++	catch( ... )
++	{
++		nResult				= -99;
++	}
++
++	if( i_pQuery->GetResult() == IQUERY::E_RESULT::FAIL )
++	{
++		nResult				= -99;
++	}
++
++	IPlayer * pPlayer		= IPlayer::ICONTAINER()->FindUserNo( strUserNo );
++	if( pPlayer == NULL )
++	{
++		return;
++	}
++
++	typedef					::Packet::Login::SA_InstantRespawn
++							SA_RESPAWN;
++	SA_RESPAWN * pNoti		= ::Packet::Builder::Build<SA_RESPAWN>();
++
++	switch( nResult )
++	{
++	case 0 :
++		pNoti->m_byResult	= SA_RESPAWN::E_RESULT::SUCCESS;
++
++		/* Only a charge that really happened locks the rest of the round. */
++		if( pPlayer->GetMemento() != NULL )
++		{
++			pPlayer->GetMemento()->SetPaidRespawn( TRUE );
++		}
++		break;
++
++	case -1 :
++		pNoti->m_byResult	= SA_RESPAWN::E_RESULT::FAIL_NOT_ENOUGH_MONEY;
++		break;
++
++	case -2 :
++		pNoti->m_byResult	= SA_RESPAWN::E_RESULT::FAIL_NO_USER;
++		break;
++
++	default :
++		pNoti->m_byResult	= SA_RESPAWN::E_RESULT::FAIL_DB;
++		break;
++	}
++
++	ICASTER()->Cast( pPlayer, pNoti );
++}
++
++} /* NoneResponser */		} /* GameServer */
+diff -urN srv_orig/GameServer/NoneResponser/OnRespawnPay.h srv/GameServer/NoneResponser/OnRespawnPay.h
+--- srv_orig/GameServer/NoneResponser/OnRespawnPay.h	1970-01-01 03:00:00.000000000 +0300
++++ srv/GameServer/NoneResponser/OnRespawnPay.h	2026-12-26 11:55:18.600264456 +0300
+@@ -0,0 +1,23 @@
++#pragma once
++
++#include "../INoneResponser.h"
++
++namespace GameServer {		namespace NoneResponser {
++
++/* Answer of SP_GS_RESPAWN_PAY_U: tell the player whether the charge went
++   through, and mark the round as paid when it did. */
++class OnRespawnPay
++{
++public:
++	typedef					::Dispatcher::IQuery
++							IQUERY;
++
++public:
++							OnRespawnPay();
++	virtual					~OnRespawnPay();
++
++	static void				OnResponse( IQUERY * i_pQuery );
++
++};
++
++} /* NoneResponser */		} /* GameServer */
+diff -urN srv_orig/GameServer/NoneResponser/Provider.cpp srv/GameServer/NoneResponser/Provider.cpp
+--- srv_orig/GameServer/NoneResponser/Provider.cpp	2005-07-23 12:56:14.000000000 +0300
++++ srv/GameServer/NoneResponser/Provider.cpp	2026-12-26 11:54:38.588192029 +0300
+@@ -8,6 +8,7 @@
+ #include "./OnServerConnections.h"
+ #include "./OnLevel.h"
+ #include "./OnResult.h"
++#include "./OnRespawnPay.h"
+ #include "./OnGame.h"
+ #include "./OnLogout.h"
+ #include "./OnRank.h"
+@@ -49,6 +50,10 @@
+ 		OnResult::OnResponse( i_pQuery );
+ 		return;
+ 
++	case Query::Result::E_CODE::REQ_RESPAWN_PAY :
++		OnRespawnPay::OnResponse( i_pQuery );
++		return;
++
+ 	case Query::Result::E_CODE::REQ_GAME :
+ 		OnGame::OnResponse( i_pQuery );
+ 		return;
+diff -urN srv_orig/GameServer/Player/Memento.cpp srv/GameServer/Player/Memento.cpp
+--- srv_orig/GameServer/Player/Memento.cpp	2007-08-08 13:48:26.000000000 +0300
++++ srv/GameServer/Player/Memento.cpp	2026-12-26 11:54:33.975307266 +0300
+@@ -51,6 +51,7 @@
+ 	m_bSuperPeer			= TRUE;
+ 	m_bDead					= FALSE;
+ 	m_bSpectator			= FALSE;
++	m_bPaidRespawn			= FALSE;
+ 	m_bNewCharacter			= FALSE;
+ 	m_stStock.m_byGrade		= 0;
+ 
+@@ -516,4 +517,16 @@
+ 	return m_byNetLoss;
+ }
+ 
++void
++Memento::SetPaidRespawn( CBOOL i_bPaid )
++{
++	m_bPaidRespawn			= i_bPaid;
++}
++
++CBOOL
++Memento::IsPaidRespawn() const
++{
++	return m_bPaidRespawn;
++}
++
+ } /* Player */				} /* GameServer */
+\ No newline at end of file
+diff -urN srv_orig/GameServer/Player/Memento.h srv/GameServer/Player/Memento.h
+--- srv_orig/GameServer/Player/Memento.h	2007-08-08 13:48:28.000000000 +0300
++++ srv/GameServer/Player/Memento.h	2026-12-26 11:54:30.974994884 +0300
+@@ -117,6 +117,12 @@
+ 	void					SetNetLoss( CBYTE i_byLoss );
+ 	CBYTE					GetNetLoss();
+ 
++	/* True once this player has paid for an instant respawn in this round, so
++	   a second press or a duplicated packet cannot charge twice. Reset at the
++	   start of every round in Provider::InitPlay(). */
++	void					SetPaidRespawn( CBOOL i_bPaid );
++	CBOOL					IsPaidRespawn() const;
++
+ 
+ private:
+ 	IState *				m_pState;
+@@ -144,6 +150,7 @@
+ 	BOOL					m_bReplayReady;
+ 	BOOL					m_bDead;
+ 	BOOL					m_bSpectator;
++	BOOL					m_bPaidRespawn;
+ 
+ 	BYTE					m_byAge;
+ 	BOOL					m_bRealName;
+diff -urN srv_orig/GameServer/Player/Provider.cpp srv/GameServer/Player/Provider.cpp
+--- srv_orig/GameServer/Player/Provider.cpp	2007-08-20 13:44:28.000000000 +0300
++++ srv/GameServer/Player/Provider.cpp	2026-12-26 11:54:33.975505117 +0300
+@@ -622,6 +622,7 @@
+ 	m_pMemento->SetReplayReady( FALSE );
+ 	m_pMemento->SetReady( FALSE );
+ 	m_pMemento->SetDead( FALSE );
++	m_pMemento->SetPaidRespawn( FALSE );
+ 
+ 	m_pMemento->SetNetLoss( 0 );
+ 
+diff -urN srv_orig/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.cpp srv/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.cpp
+--- srv_orig/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.cpp	1970-01-01 03:00:00.000000000 +0300
++++ srv/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.cpp	2026-12-26 11:55:18.600243306 +0300
+@@ -0,0 +1,61 @@
++#include "StdAfx.h"
++
++#include "./OnInstantRespawn.h"
++
++#include "../../../../Query.h"
++#include "../../../../Room/IResult.h"
++
++#include "../../../../../Dispatcher/IQuery.h"
++#include "../../../../../Dispatcher/IConsole.h"
++
++namespace GameServer {		namespace Player {			namespace State {
++namespace Play {			namespace CommonProcess {
++
++void
++OnInstantRespawn::Execute( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	/* One paid respawn per round. A double click, or the same packet arriving
++	   twice, must not become a second purchase. */
++	if( i_pMemento->IsPaidRespawn() == TRUE )
++	{
++		return;
++	}
++
++	typedef					::Dispatcher::IQuery
++							IQUERY;
++	typedef					Query::Result
++							RESULT;
++
++	/* Cost comes from the console table so it can be changed without a build.
++	   The default is the retail value Hisham gave us. */
++	INT nCost				= atoi( ::Dispatcher::ICONSOLE()->ReadTable( STRING( "RESPAWN_PAY" ), STRING( "MONEY" ) ) );
++	if( nCost <= 0 )
++	{
++		nCost				= 25;
++	}
++
++	try
++	{
++		INT nInt			= -99;
++		__int64 nInt64		= 0;
++
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_RESPAWN_PAY );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_RESPAWN_PAY_U" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 12 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_cost" ), nCost, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_room_no" ), (INT)i_pMemento->GetRoom()->GetIndex(), TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_round" ), (INT)i_pMemento->GetRoom()->GetResult()->GetRound(), TRUE );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result" ), nInt, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_money" ), nInt64, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery );
++	}
++	catch( ... )
++	{
++	}
++}
++
++} /* CommonProcess */		} /* Play */
++} /* State */				} /* Player */				} /* GameServer */
+diff -urN srv_orig/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.h srv/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.h
+--- srv_orig/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.h	1970-01-01 03:00:00.000000000 +0300
++++ srv/GameServer/Player/State/Play/CommonProcess/OnInstantRespawn.h	2026-12-26 11:55:18.600145206 +0300
+@@ -0,0 +1,26 @@
++#pragma once
++
++#include "../../../Memento.h"
++
++namespace Application {		namespace Packets {
++struct CPacket;
++} /* Packets */				} /* Application */
++
++namespace GameServer {		namespace Player {			namespace State {
++namespace Play {			namespace CommonProcess {
++
++/* Occupation mode: the player pressed the key for an instant respawn. The
++   charge happens in the database, never on the client. */
++class OnInstantRespawn
++{
++public:
++	typedef					::Application::Packets::CPacket
++							PACKET;
++
++public:
++	static void				Execute( Memento * i_pMemento, PACKET * i_pPacket );
++
++};
++
++} /* CommonProcess */		} /* Play */
++} /* State */				} /* Player */				} /* GameServer */
+diff -urN srv_orig/GameServer/Player/State/Play/RespawnRoom.cpp srv/GameServer/Player/State/Play/RespawnRoom.cpp
+--- srv_orig/GameServer/Player/State/Play/RespawnRoom.cpp	2005-07-22 21:50:52.000000000 +0300
++++ srv/GameServer/Player/State/Play/RespawnRoom.cpp	2026-12-26 11:54:38.588104559 +0300
+@@ -9,6 +9,7 @@
+ #include "./CommonProcess/OnLoadComplate.h"
+ #include "./CommonProcess/OnRelay.h"
+ #include "./CommonProcess/OnNetLoss.h"
++#include "./CommonProcess/OnInstantRespawn.h"
+ #include "../CommonProcess/OnWhisper.h"
+ #include "../CommonProcess/OnFind.h"
+ #include "../Buff/BuffRoom.h"
+@@ -27,6 +28,7 @@
+ #include "../../../../Share/Packet/Service/Play.h"
+ #include "../../../../Share/Packet/Service/Player.h"
+ #include "../../../../Share/Packet/Service/Room.h"
++#include "../../../../Share/Packet/Login.h"
+ 
+ #include "../../../../Dispatcher/IConsole.h"
+ #include "../../../../Dispatcher/ITime.h"
+@@ -50,6 +52,7 @@
+ 	namespace				G = ::Packet::Service::Game;
+ 	namespace				P = ::Packet::Service::Player;
+ 	namespace				R = ::Packet::Service::Room;
++	namespace				L = ::Packet::Login;
+ 
+ 	switch( i_pPacket->GetCommand() )
+ 	{
+@@ -122,6 +125,10 @@
+ 		CommonProcess::OnNetLoss::Execute( i_pMemento, i_pPacket );
+ 		break;
+ 
++	case L::CS_InstantRespawn::s_nCode :
++		CommonProcess::OnInstantRespawn::Execute( i_pMemento, i_pPacket );
++		break;
++
+ 	default :
+ 		break;
+ 	}
+diff -urN srv_orig/GameServer/Query.h srv/GameServer/Query.h
+--- srv_orig/GameServer/Query.h	2005-07-23 12:54:02.000000000 +0300
++++ srv/GameServer/Query.h	2026-12-26 11:54:30.974940084 +0300
+@@ -22,6 +22,7 @@
+ 		REQ_READ			= 200,
+ 		REQ_RECORD,
+ 		REQ_GAME,
++		REQ_RESPAWN_PAY,
+ 
+ 	}; /* ENUM */			}; /* E_CODE */
+ };
+diff -urN srv_orig/Share/Packet/Login.h srv/Share/Packet/Login.h
+--- srv_orig/Share/Packet/Login.h	2007-08-15 11:26:32.000000000 +0300
++++ srv/Share/Packet/Login.h	2026-12-26 11:54:30.974856324 +0300
+@@ -366,4 +366,30 @@
+ 
+ };
+ 
++/* Occupation mode: the player asked for an instant respawn and accepted the
++   charge. No payload: the server knows who asked and what it costs. */
++struct CS_InstantRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nLoginCode + 11, };
++};
++
++/* Answer to CS_InstantRespawn. The new balance is not sent here; the client
++   reads it from the property packet it already gets from the shop. */
++struct SA_InstantRespawn
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nLoginCode + 12, };
++
++	struct E_RESULT {		enum ENUM {
++		SUCCESS					= 0,
++		FAIL_NOT_ENOUGH_MONEY,
++		FAIL_NO_USER,
++		FAIL_DB,
++
++	}; /* ENUM */			}; /* E_RESULT */
++
++	unsigned char			m_byResult;
++};
++
+ } /* Login */				} /* Packet */
