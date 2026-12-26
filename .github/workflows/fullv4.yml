@@ -1,0 +1,22 @@
+name: fullv4
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fullv4.yml'
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every CShell.dll in the shipped client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Invoke-WebRequest -Uri ('https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/download/full-v2/full-v2.zip') -OutFile 'c.zip' -MaximumRedirection 5
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          $out = & $sevenZip l 'c.zip' '-r' 'CShell.dll' '-bso0' '-bsp1'
+          foreach ($l in $out) { Note ([string]$l) }
