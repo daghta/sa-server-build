@@ -1,0 +1,50 @@
+name: applyfix3
+
+# The shop now goes out in several SN_Shop packets: the server builds the
+# table from a row offset, and the client clears its list once (on
+# SN_EnterShop) instead of on every packet. The three files landed under
+# temporary names; this puts them in place byte for byte.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/applyfix3.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the three files in place
+        run: |
+          set -e
+          test -f shop-src/ShopList-chunk.h
+          test -f shop-src/Lobby-chunk.cpp
+          test -f shop-src/Network-shop.cpp
+          cp -f shop-src/ShopList-chunk.h shop-src/ShopList.h
+          cp -f shop-src/Lobby-chunk.cpp shop-src/Lobby.cpp
+          cp -f shop-src/Network-shop.cpp shop-src/Network.cpp
+          rm -f shop-src/ShopList-chunk.h shop-src/Lobby-chunk.cpp shop-src/Network-shop.cpp
+          ls -l shop-src/
+          grep -qF 's_nMaxRows = 1024' shop-src/ShopList.h
+          grep -qF 'i_nFromRow' shop-src/ShopList.h
+          grep -qF 'Shop\tchunk' shop-src/Lobby.cpp
+          grep -qF 'SHOPROW' shop-src/Network.cpp
+          n=$(grep -c 'RemoveAllShop()' shop-src/Network.cpp)
+          echo "RemoveAllShop occurrences: $n"
+          test "$n" = "1"
+          echo "OK: chunked shop in place"
+
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "instinct-build"
+          git config user.email "instinct-build@users.noreply.github.com"
+          git add -A
+          git commit -m "Shop: send the catalogue in several SN_Shop packets (server builds from a row offset, client clears once on SN_EnterShop)"
+          git push
