@@ -1,0 +1,75 @@
+--- a/GameServer/Manager/Process/Login.cpp
++++ b/GameServer/Manager/Process/Login.cpp
+@@ -4,6 +4,9 @@
+ 
+ #include "../../ICaster.h"
+ 
++#include <string.h>
++#include "../../../Dispatcher/IConsole.h"
++
+ #include "../../../Share/Packet/Builder.h"
+ #include "../../../Share/Packet/Manager.h"
+ 
+@@ -27,10 +30,61 @@
+ 	M::CQ_Login * pReq		= static_cast<M::CQ_Login *>( i_pPacket );
+ 
+ 	M::SA_Login * pAck		= ::Packet::Builder::Build<M::SA_Login>();
+-	pAck->m_byResult		= M::SA_Login::E_RESULT::SUCCESS;
++	pAck->m_byResult		= M::SA_Login::E_RESULT::FAIL_PASS;
++
++	// -------------------------------------------------------------------
++	//  The manager talks on the same port as the players, so it needs a
++	//  password.  ManagerPass (and optional ManagerID) are read from
++	//  Config.ini -> [SERVER].
++	//
++	//  If ManagerPass is missing or empty every manager connection is
++	//  rejected and a line is written to the console.  There is no
++	//  "accept everything" default: a missing key must not open the door.
++	// -------------------------------------------------------------------
++	STRING strKeyPass( "ManagerPass" );
++	STRING strKeyID( "ManagerID" );
++
++	STRING strPass;
++	STRING strID;
++
++	strPass					= ::Dispatcher::ICONSOLE()->Read( strKeyPass );
++	strID					= ::Dispatcher::ICONSOLE()->Read( strKeyID );
++
++	if( strPass.GetCSTR()[ 0 ] == '\0' )
++	{
++		STRING strLog;
++		strLog.Printf( "Manager login rejected: ManagerPass is not set in Config.ini [SERVER]\r\n" );
++		::Dispatcher::ICONSOLE()->Write( strLog );
++
++		ICASTER()->Cast( i_pManager, pAck );
++		return FALSE;
++	}
++
++	CBOOL bPassOK			= ( ::strncmp( pReq->m_strPass, strPass.GetCSTR(), 20 ) == 0 ) ? TRUE : FALSE;
++	CBOOL bIDOK				= TRUE;
++
++	if( strID.GetCSTR()[ 0 ] != '\0' )
++	{
++		bIDOK				= ( ::strncmp( pReq->m_strID, strID.GetCSTR(), 20 ) == 0 ) ? TRUE : FALSE;
++	}
++
++	if( bPassOK == FALSE || bIDOK == FALSE )
++	{
++		STRING strLog;
++		strLog.Printf( "Manager login rejected: wrong %s\r\n", ( bIDOK == FALSE ) ? "id" : "password" );
++		::Dispatcher::ICONSOLE()->Write( strLog );
++
++		ICASTER()->Cast( i_pManager, pAck );
++		return FALSE;
++	}
+ 
++	pAck->m_byResult		= M::SA_Login::E_RESULT::SUCCESS;
+ 	ICASTER()->Cast( i_pManager, pAck );
+ 
++	STRING strOk;
++	strOk.Printf( "Manager login accepted\r\n" );
++	::Dispatcher::ICONSOLE()->Write( strOk );
++
+ 	return TRUE;
+ }
+ 
