@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudden Attack - register</title>
+<style>
+  body { margin:0; font-family: system-ui, sans-serif; background:#0d1117; color:#e6edf3; }
+  .card { max-width: 420px; margin: 8vh auto; background:#161b22; border:1px solid #30363d; border-radius:10px; padding:24px; }
+  h1 { font-size: 20px; margin:0 0 4px; }
+  p.hint { color:#8b949e; font-size:13px; margin:0 0 20px; }
+  label { display:block; font-size:13px; margin:14px 0 6px; color:#c9d1d9; }
+  input { width:100%; box-sizing:border-box; padding:10px; border-radius:6px; border:1px solid #30363d; background:#0d1117; color:#e6edf3; font-size:14px; }
+  button { margin-top:18px; width:100%; padding:11px; border:0; border-radius:6px; background:#238636; color:#fff; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:default; }
+  .msg { margin-top:14px; font-size:13px; line-height:1.5; }
+  .ok { color:#3fb950; } .bad { color:#f85149; }
+  a { color:#58a6ff; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Create your account</h1>
+    <p class="hint">Email or phone number, plus a password of at least 8 characters. The activation link arrives by email and works for 24 hours.</p>
+    <form id="f">
+      <label for="account">Email or phone</label>
+      <input id="account" name="account" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="password2">Password again</label>
+      <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="8" required>
+      <button id="go" type="submit">Register</button>
+      <div class="msg" id="msg"></div>
+    </form>
+  </div>
+<script>
+const f = document.getElementById('f');
+const msg = document.getElementById('msg');
+const go = document.getElementById('go');
+f.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  msg.className = 'msg';
+  msg.textContent = '';
+  const account = document.getElementById('account').value.trim();
+  const password = document.getElementById('password').value;
+  const again = document.getElementById('password2').value;
+  if (password !== again) { msg.className = 'msg bad'; msg.textContent = 'The two passwords are not the same.'; return; }
+  go.disabled = true;
+  try {
+    const r = await fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account, password }) });
+    const j = await r.json();
+    msg.className = 'msg ' + (r.ok ? 'ok' : 'bad');
+    msg.textContent = j.message || (r.ok ? 'Done.' : 'That did not work.');
+  } catch (err) {
+    msg.className = 'msg bad';
+    msg.textContent = 'The site could not be reached.';
+  }
+  go.disabled = false;
+});
+</script>
+</body>
+</html>
