@@ -1,0 +1,91 @@
+name: winetest1
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/winetest1.yml'
+permissions:
+  contents: read
+jobs:
+  wine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install wine
+        run: |
+          set -x
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wine wine32:i386 wine64 2>&1 | tail -20
+          wine --version || true
+          which wine wine64 wine32 || true
+      - name: Fetch the server package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -x
+          gh release download server-full-v1 --repo "$GITHUB_REPOSITORY" --pattern 'server-full-v1.zip' --clobber
+          ls -l server-full-v1.zip
+          mkdir -p srv && unzip -o -q server-full-v1.zip -d srv
+          find srv -type f -printf '%p %s\n'
+      - name: Run the server under wine for 60 seconds
+        run: |
+          set +e
+          export WINEPREFIX=$PWD/wineprefix
+          export WINEDEBUG=-all
+          cd srv
+          echo "=== first run: plain"
+          timeout 60 wine GameServer.exe > wine-out.txt 2> wine-err.txt &
+          WPID=$!
+          sleep 20
+          echo "=== processes after 20s" > ../report.txt
+          ps aux | grep -i -E 'gameserver|wine' | grep -v grep >> ../report.txt
+          ss -tlnp 2>/dev/null | grep -E '12000|LISTEN' >> ../report.txt
+          sleep 40
+          echo "=== after 60s" >> ../report.txt
+          ps aux | grep -i -E 'gameserver|wine' | grep -v grep >> ../report.txt
+          ss -tlnp 2>/dev/null | grep -E '12000' >> ../report.txt
+          echo "=== wine-out.txt" >> ../report.txt
+          head -60 wine-out.txt >> ../report.txt 2>&1
+          echo "=== wine-err.txt" >> ../report.txt
+          head -60 wine-err.txt >> ../report.txt 2>&1
+          echo "=== any logs the server wrote" >> ../report.txt
+          for f in *.log *.txt; do
+            case "$f" in wine-out.txt|wine-err.txt) continue;; esac
+            [ -f "$f" ] || continue
+            echo "--- $f" >> ../report.txt
+            head -40 "$f" >> ../report.txt 2>&1
+          done
+          cat ../report.txt
+      - name: Second run with the wine debug channel if the first died
+        if: always()
+        run: |
+          set +e
+          export WINEPREFIX=$PWD/wineprefix
+          cd srv
+          if ps aux | grep -i gameserver | grep -v grep > /dev/null; then
+            echo "=== server still alive, no debug run needed" >> ../report.txt
+          else
+            echo "=== second run with WINEDEBUG=+err (25s)" >> ../report.txt
+            WINEDEBUG=+err timeout 25 wine GameServer.exe > wine2-out.txt 2> wine2-err.txt
+            echo "--- exit code $?" >> ../report.txt
+            grep -iE 'err:|error|fail|missing|dll|\.net|mscoree|dx|d3d' wine2-err.txt | head -60 >> ../report.txt
+            echo "--- wine2-out.txt" >> ../report.txt
+            head -40 wine2-out.txt >> ../report.txt
+          fi
+          echo "=== which wine packages are installed" >> ../report.txt
+          dpkg -l | grep -i wine | awk '{print $2, $3}' >> ../report.txt
+          cat ../report.txt
+      - name: Put the report in the job summary
+        if: always()
+        run: |
+          if [ -f report.txt ]; then
+            {
+              echo '```'
+              head -200 report.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "no report.txt was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
