@@ -1,0 +1,94 @@
+name: heap5
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  hunt:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Fetch the server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          for ($i = 1; $i -le 4; $i++) {
+            try {
+              $rel = Invoke-RestMethod -Uri ("https://api.github.com/repos/" + $env:GITHUB_REPOSITORY + "/releases/tags/full-v6") -Headers $h
+              $a = $rel.assets | Where-Object { $_.name -eq 'full-v6.zip' } | Select-Object -First 1
+              Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile 'pkg.zip'
+              if ((Get-Item 'pkg.zip').Length -eq $a.size) { break }
+            } catch { Note ('try ' + $i + ': ' + $_.Exception.Message); Start-Sleep -Seconds (5 * $i) }
+          }
+          & 'C:\Program Files\7-Zip\7z.exe' x 'pkg.zip' '-oapp' -y '-bso0' '-bsp0'
+          $cfg = 'app\Server\Config.ini'
+          if (Test-Path $cfg) { Move-Item $cfg ($cfg + '.off') -Force }
+          Note ('config moved away: ' + (-not (Test-Path $cfg)))
+          Note ('server exe ' + (Get-Item 'app\Server\GameServer.exe').Length)
+
+      - name: Postmortem dump tools
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          if (-not (Test-Path 'pd\procdump.exe')) {
+            Invoke-WebRequest -Uri 'https://download.sysinternals.com/files/Procdump.zip' -OutFile 'pd.zip'
+            & 'C:\Program Files\7-Zip\7z.exe' x 'pd.zip' '-opd' -y '-bso0' '-bsp0'
+          }
+          $pd = Join-Path $PWD 'pd\procdump.exe'
+          New-Item -ItemType Directory -Force -Path 'C:\dumps' | Out-Null
+          & $pd -accepteula -i 'C:\dumps' 2>&1 | ForEach-Object { Note ([string]$_) }
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\GameServer.exe'
+          New-Item -Path $k -Force | Out-Null
+          Set-ItemProperty -Path $k -Name DumpFolder -Value 'C:\dumps' -Type ExpandString
+          Set-ItemProperty -Path $k -Name DumpType -Value 2 -Type DWord
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -Name DontShowUI -PropertyType DWord -Value 1 -Force | Out-Null
+          Note ('procdump postmortem installed: ' + (Test-Path 'pd\procdump.exe'))
+
+      - name: Forty bare runs
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $wd = Join-Path $PWD 'app\Server'
+          $exe = Join-Path $wd 'GameServer.exe'
+          $crashes = 0
+          for ($i = 1; $i -le 40; $i++) {
+            $p = Start-Process -FilePath $exe -WorkingDirectory $wd -PassThru -RedirectStandardOutput "b$i.out.txt" -RedirectStandardError "b$i.err.txt"
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            $exited = $false
+            while ($sw.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Seconds 2; $p.Refresh(); if ($p.HasExited) { $exited = $true; break } }
+            $sw.Stop()
+            if ($exited) {
+              $crashes++
+              Note ('run ' + $i + ': EXITED after ' + [math]::Round($sw.Elapsed.TotalSeconds,1) + 's 0x' + ('{0:X8}' -f $p.ExitCode))
+            } else {
+              Note ('run ' + $i + ': alive at 30s')
+              Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            }
+            Start-Sleep -Seconds 2
+            $d = Get-ChildItem 'C:\dumps' -Filter '*.dmp' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($d) { Copy-Item $d.FullName 'the.dmp' -Force; Note ('dump ' + $d.Name + ' ' + $d.Length + ' on run ' + $i); break }
+          }
+          Note ('crashes seen: ' + $crashes)
+
+      - name: Faulting module from the event log
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-40) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'GameServer' } | Select-Object -First 6 |
+            ForEach-Object { Note (($_.TimeCreated.ToString('HH:mm:ss')) + ' ' + $_.ProviderName + ' :: ' + ($_.Message -replace '\s+', ' ')) }
+
+      - name: Publish
+        if: always()
+        shell: pwsh
+        run: |
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          & gh release view runtime-proof --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { & gh release create runtime-proof --repo $env:GITHUB_REPOSITORY --title 'runtime proof' --notes 'runtime attempts' 2>&1 | ForEach-Object { Note ([string]$_) } }
+          if (Test-Path 'the.dmp') { Note ('dump size ' + (Get-Item 'the.dmp').Length) }
+          Note ('done ' + $LASTEXITCODE)
