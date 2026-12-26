@@ -1,0 +1,27 @@
+name: renameasset
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/renameasset.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The fixed zip gets the full-v3.zip name
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          R=$GITHUB_REPOSITORY
+          gh api "/repos/$R/releases/tags/full-v3" > /tmp/rel.json
+          jq -r '.assets[] | "\(.id) \(.name) \(.size)"' /tmp/rel.json
+          NEW=$(jq -r '.assets[] | select(.name=="c.zip") | .id' /tmp/rel.json)
+          OLD=$(jq -r '.assets[] | select(.name=="full-v3.zip") | .id' /tmp/rel.json)
+          echo "new=$NEW old=$OLD"
+          if [ -n "$OLD" ]; then gh api -X DELETE "/repos/$R/releases/assets/$OLD"; fi
+          gh api -X PATCH "/repos/$R/releases/assets/$NEW" -f name=full-v3.zip | jq -r '"renamed: \(.name) \(.size)"'
+          gh api "/repos/$R/releases/tags/full-v3" | jq -r '.assets[] | "\(.name) \(.size)"'
