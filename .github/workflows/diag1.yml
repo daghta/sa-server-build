@@ -1,0 +1,66 @@
+name: diag1
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/diag1.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  diag:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Try the downloads and write what happened
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $ErrorActionPreference = 'Continue'
+          $lines = New-Object System.Collections.Generic.List[string]
+          $lines.Add('diag ' + (Get-Date).ToUniversalTime().ToString('s'))
+          $lines.Add('python: ' + (& python --version 2>&1 | Out-String).Trim())
+          $lines.Add('7z: ' + (& (Get-Command 7z).Source))
+          $lines.Add((& 7z 2>&1 | Select-Object -First 3 | Out-String).Trim())
+
+          $url1 = 'https://drive.usercontent.google.com/download?id=1Vz5n_XqBKwIQcLZRLc1r8xxpl_alSEG0&export=download&confirm=t'
+          $lines.Add('--- curl plain')
+          & curl.exe -sS -L --max-time 120 -r 0-1048575 -o c1.bin -w 'code=%{http_code} size=%{size_download} type=%{content_type}' $url1 2>&1 | ForEach-Object { $lines.Add($_) }
+          if (Test-Path c1.bin) {
+            $b = [System.IO.File]::ReadAllBytes('c1.bin')
+            $lines.Add('c1 bytes=' + $b.Length + ' sig=' + (-join ($b[0..3] | ForEach-Object { [char]$_ })))
+          } else { $lines.Add('c1 missing') }
+
+          $lines.Add('--- curl with a browser user agent')
+          & curl.exe -sS -L --max-time 120 -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' -r 0-1048575 -o c2.bin -w 'code=%{http_code} size=%{size_download} type=%{content_type}' $url1 2>&1 | ForEach-Object { $lines.Add($_) }
+          if (Test-Path c2.bin) {
+            $b = [System.IO.File]::ReadAllBytes('c2.bin')
+            $lines.Add('c2 bytes=' + $b.Length + ' sig=' + (-join ($b[0..3] | ForEach-Object { [char]$_ })))
+          } else { $lines.Add('c2 missing') }
+
+          $lines.Add('--- gdown')
+          & python -m pip install --quiet --disable-pip-version-check gdown 2>&1 | ForEach-Object { $lines.Add($_) }
+          $lines.Add('pip rc=' + $LASTEXITCODE)
+          & python -m gdown 1Vz5n_XqBKwIQcLZRLc1r8xxpl_alSEG0 -O g1.rar 2>&1 | Select-Object -Last 6 | ForEach-Object { $lines.Add($_) }
+          $lines.Add('gdown rc=' + $LASTEXITCODE)
+          if (Test-Path g1.rar) {
+            $f = Get-Item g1.rar
+            $b = [System.IO.File]::ReadAllBytes($f.FullName)
+            $lines.Add('g1 bytes=' + $f.Length + ' sig=' + (-join ($b[0..3] | ForEach-Object { [char]$_ })))
+          } else { $lines.Add('g1 missing') }
+
+          $lines | Set-Content -Path diag.txt -Encoding UTF8
+          Get-Content diag.txt | ForEach-Object { Write-Host $_ }
+
+      - name: Commit the result so it can be read back
+        shell: pwsh
+        run: |
+          git config user.name "instinct-build"
+          git config user.email "instinct-build@users.noreply.github.com"
+          git add diag.txt
+          git commit -m "diag1: what the runner got from Google Drive"
+          git push
