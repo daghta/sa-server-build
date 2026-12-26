@@ -1,0 +1,99 @@
+name: server-full-v1
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/serverfull4.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  pack:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Take the server from the shopbuild3 run
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          New-Item -ItemType Directory -Force -Path art | Out-Null
+          & gh api "/repos/$env:GITHUB_REPOSITORY/actions/runs/51871687608/artifacts" --jq '.artifacts[] | .name + \" \" + (.size_in_bytes|tostring)' 2>&1 | ForEach-Object { Note ('artifact list: ' + $_) }
+          $out = & gh run download 51871687608 -D art 2>&1
+          foreach ($l in $out) { Note ('download: ' + [string]$l) }
+          Note ('download exit code: ' + $LASTEXITCODE)
+          foreach ($f in (Get-ChildItem art -Recurse -Include *.exe,*.dll,*.ini,*.sql -ErrorAction SilentlyContinue)) { Note ('artifact file: ' + $f.FullName + ' ' + $f.Length) }
+      - name: Assemble server-full-v1.zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $o = 'pkg\server-full-v1'
+          New-Item -ItemType Directory -Force -Path $o | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $o 'SA_SCRIPTS') | Out-Null
+          $srv = Get-ChildItem art -Recurse -Filter 'GameServer.exe' | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $srv) { Note 'STOP: GameServer.exe is not in the artifact'; exit 1 }
+          Copy-Item $srv.FullName (Join-Path $o 'GameServer.exe') -Force
+          Note ('GameServer.exe ' + (Get-Item (Join-Path $o 'GameServer.exe')).Length)
+          $dbg = Get-ChildItem art -Recurse -Filter 'GameServerDebug.exe' | Select-Object -First 1
+          if (-not $dbg) { $dbg = Get-ChildItem src -Recurse -Filter 'GameServerDebug.exe' | Select-Object -First 1 }
+          if ($dbg) { Copy-Item $dbg.FullName (Join-Path $o 'GameServerDebug.exe') -Force; Note ('GameServerDebug.exe ' + $dbg.Length) } else { Note 'GameServerDebug.exe: not found' }
+          foreach ($n in @('Table.ini', 'Shop.ini', 'clan3.sql')) {
+            $f = Get-ChildItem art -Recurse -Filter $n | Select-Object -First 1
+            if (-not $f) { $f = Get-ChildItem src -Recurse -Filter $n | Select-Object -First 1 }
+            if ($f) { Copy-Item $f.FullName (Join-Path $o $n) -Force; Note ($n + ' ' + $f.Length) } else { Note ($n + ': not found') }
+          }
+          $scripts = @(Get-ChildItem src -Recurse -Filter '*.TXT' | Where-Object { $_.DirectoryName -match 'SA_SCRIPTS' })
+          Note ('SA_SCRIPTS candidates: ' + $scripts.Count)
+          foreach ($n in @('WEAPONS.TXT', 'LAYOUT.TXT', 'VAMPIRE.TXT', 'SHOP.TXT', 'GAMETEXT.TXT', 'STRING.TXT')) {
+            $f = $scripts | Where-Object { $_.Name -ieq $n } | Select-Object -First 1
+            if ($f) { Copy-Item $f.FullName (Join-Path $o ('SA_SCRIPTS\' + $f.Name)) -Force; Note ('SA_SCRIPTS\' + $f.Name + ' ' + $f.Length) }
+          }
+          $rd = @(
+            'server-full-v1 - Sudden Attack server build',
+            '',
+            'GameServer.exe   the server that goes with the full-v2 client',
+            'GameServerDebug.exe   the same build with the debug console',
+            'Table.ini / Shop.ini / clan3.sql   the tables the server reads',
+            'SA_SCRIPTS\*.TXT   the data files that must match the client',
+            '',
+            'Run GameServer.exe from this folder. The shop list comes from the server:',
+            'the client adds nothing for free, and the row log is written to shop.log.',
+            '',
+            'Not in this package: the occupation / snow mode (not built yet),',
+            'the character (boy/girl) work, and the clan banner art.'
+          )
+          Set-Content -Path (Join-Path $o 'README.txt') -Value $rd -Encoding UTF8
+          if (Test-Path 'pkg\server-full-v1.zip') { Remove-Item 'pkg\server-full-v1.zip' -Force }
+          Compress-Archive -Path (Join-Path $o '*') -DestinationPath 'pkg\server-full-v1.zip' -Force
+          $z = Get-Item 'pkg\server-full-v1.zip'
+          Note ('server-full-v1.zip ' + $z.Length + ' bytes')
+          foreach ($f in (Get-ChildItem $o -Recurse -File)) { Note ('zip member: ' + $f.FullName.Substring((Resolve-Path $o).Path.Length + 1) + ' ' + $f.Length) }
+          if ($z.Length -lt 200000) { Note ('STOP: zip too small ' + $z.Length); exit 1 }
+      - name: Publish server-full-v1 and fix the full-v2 notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          $notes = @(
+            'One client with the bighead mode, the level bar HUD, the vampire module, the clan screens and the server driven shop.',
+            '',
+            'The client WEAPONS.TXT carries 75 weapon sections and 29 ammo sections: the 29 base weapons, the three vampire weapons, and 46 skin weapons. Every skin weapon takes the ammo of the weapon it is based on, so the ammo list does not change.',
+            '',
+            'The shop list is sent by the server (SN_Shop / SN_AddItem); the client adds nothing for free, and SC_EnterShop clears only the shop weapons and shop characters, not the whole inventory.',
+            '',
+            'Not in the client yet: the Big_*.ltb / Fat_*.ltb models and the skin models, so a missing model falls back to the normal one. Occupation / snow mode, the character work and the clan banner art are not in this build.'
+          )
+          Set-Content -Path 'pkg\notes.txt' -Value $notes -Encoding UTF8
+          & gh release edit full-v2 --repo $env:GITHUB_REPOSITORY --notes-file 'pkg\notes.txt' 2>&1 | ForEach-Object { Note ('notes: ' + $_) }
+          & gh release view server-full-v1 --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create server-full-v1 --repo $env:GITHUB_REPOSITORY --title 'Server full v1' --notes 'The server that goes with the full-v2 client: GameServer.exe and GameServerDebug.exe, Table.ini, Shop.ini, clan3.sql and the SA_SCRIPTS data files. The shop list is driven by the server.' 2>&1 | ForEach-Object { Note ('create: ' + $_) }
+          }
+          & gh release upload server-full-v1 'pkg\server-full-v1.zip' --repo $env:GITHUB_REPOSITORY --clobber 2>&1 | ForEach-Object { Note ('upload: ' + $_) }
+          Note ('upload exit code: ' + $LASTEXITCODE)
