@@ -1,0 +1,67 @@
+name: winetest2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/winetest2.yml'
+permissions:
+  contents: read
+jobs:
+  wine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install wine and a virtual display
+        run: |
+          set -x
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wine wine32:i386 wine64 xvfb 2>&1 | tail -5
+          wine --version
+          which xvfb-run
+      - name: Fetch the server package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download server-full-v1 --repo "$GITHUB_REPOSITORY" --pattern 'server-full-v1.zip' --clobber
+          mkdir -p srv && unzip -o -q server-full-v1.zip -d srv
+          find srv -type f -printf '%p %s\n'
+      - name: Run it under a virtual display
+        run: |
+          set +e
+          export WINEPREFIX=$PWD/wineprefix
+          export WINEDEBUG=-all
+          cd srv
+          echo "=== run under xvfb, 90 seconds" > ../report2.txt
+          xvfb-run -a -s "-screen 0 1024x768x24" timeout 90 wine GameServer.exe > wine-out.txt 2> wine-err.txt &
+          sleep 25
+          echo "--- at 25s" >> ../report2.txt
+          ps aux | grep -i gameserver | grep -v grep >> ../report2.txt
+          ss -tlnp 2>/dev/null | grep -E '12000' >> ../report2.txt
+          ss -tlnp 2>/dev/null | grep LISTEN >> ../report2.txt
+          sleep 30
+          echo "--- at 55s" >> ../report2.txt
+          ps aux | grep -i gameserver | grep -v grep >> ../report2.txt
+          ss -tlnp 2>/dev/null | grep -E '12000' >> ../report2.txt
+          sleep 40
+          echo "--- at 95s" >> ../report2.txt
+          ps aux | grep -i gameserver | grep -v grep >> ../report2.txt
+          ss -tlnp 2>/dev/null | grep -E '12000' >> ../report2.txt
+          echo "--- wine-out.txt" >> ../report2.txt
+          head -30 wine-out.txt >> ../report2.txt
+          echo "--- wine-err.txt (first 30)" >> ../report2.txt
+          head -30 wine-err.txt >> ../report2.txt
+          echo "--- Event.txt" >> ../report2.txt
+          [ -f Event.txt ] && tail -40 Event.txt >> ../report2.txt
+          echo "--- other files the server wrote" >> ../report2.txt
+          ls -la >> ../report2.txt
+          cat ../report2.txt
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f report2.txt ]; then
+            { echo '```'; head -160 report2.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "no report2.txt" >> "$GITHUB_STEP_SUMMARY"
+          fi
