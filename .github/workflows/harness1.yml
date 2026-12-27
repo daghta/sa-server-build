@@ -160,6 +160,11 @@ jobs:
           foreach ($l in $o) { Note ('salogdb: ' + $l) }
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the SALOGDB stub failed'; exit 1 }
 
+          # the migrations in sql/migrations, so the packet tests run against the
+          # same schema a real database would have
+          & .\harness\apply-migrations.ps1 -Server '.\SQLEXPRESS' -Database 'SA2009' -Dir 'sql/migrations'
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: a migration failed'; exit 1 }
+
           # the call lives in a .sql file: passing it through -Q mangles the quoting
           $out = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -i 'harness\register-account.sql' 2>&1
           $rc = $LASTEXITCODE

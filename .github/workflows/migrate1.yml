@@ -1,0 +1,118 @@
+# The database half of the harness: bring SQL Express up on the runner, apply the
+# base schema from sql/ and then every migration in sql/migrations/, and print what
+# the schema actually contains. One dispatch (or one push that touches
+# sql/migrations/) proves a migration the same way a harness1 run proves a packet.
+#
+# The migrations are additive and idempotent by design, and the ledger
+# dbo.SA_MIGRATIONS records what ran, so his existing database can be brought
+# forward without losing anything.
+name: migrate1
+
+on:
+  workflow_dispatch:
+    inputs:
+      migration:
+        description: 'apply only the migration files whose name contains this (empty = all)'
+        default: ''
+        required: false
+        type: string
+      base:
+        description: 'apply the base schema from sql/*.sql first'
+        type: choice
+        options:
+          - 'yes'
+          - 'no'
+        default: 'yes'
+  push:
+    paths:
+      - '.github/workflows/migrate1.yml'
+      - 'sql/migrations/**'
+      - 'harness/apply-migrations.ps1'
+      - 'harness/schema-report.sql'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrate:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      MIGRATION: ${{ inputs.migration || '' }}
+      BASE: ${{ inputs.base || 'yes' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SQL Server Express
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $installed = $false
+          for ($try = 1; $try -le 3; $try++) {
+            Note ('choco attempt ' + $try)
+            & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
+            Note ('choco rc=' + $LASTEXITCODE)
+            $s = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+            if ($s) { $installed = $true; break }
+            Start-Sleep -Seconds 30
+          }
+          Note ('service present: ' + $installed)
+          if (-not $installed) { exit 1 }
+          if ((Get-Service 'MSSQL$SQLEXPRESS').Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 8 }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT @@VERSION" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          exit 0
+
+      - name: Create the database and apply the base schema
+        if: env.BASE == 'yes'
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          # sql/*.sql only: the nested sql/sql folder is not part of the base
+          $files = Get-ChildItem 'sql' -Filter *.sql -File | Sort-Object Name
+          foreach ($f in $files) {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -i $f.FullName 2>&1
+            Note ($f.Name + ' rc=' + $LASTEXITCODE)
+            if ($LASTEXITCODE -ne 0) { foreach ($l in $o) { Note ('  ' + $l) }; Note 'STOP: the base schema failed'; exit 1 }
+          }
+          # SP_GS_MB_LOGIN calls SALOGDB.dbo.SP_GM_CONN_LOG_C, and SALOGDB is not in sql/
+          $o = & sqlcmd -S '.\SQLEXPRESS' -E -b -l 30 -i 'harness\salogdb-stub.sql' 2>&1
+          foreach ($l in $o) { Note ('salogdb: ' + $l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the SALOGDB stub failed'; exit 1 }
+          exit 0
+
+      - name: Apply the migrations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          & .\harness\apply-migrations.ps1 -Server '.\SQLEXPRESS' -Database 'SA2009' -Dir 'sql/migrations' -Only $env:MIGRATION
+          if ($LASTEXITCODE -ne 0) { Write-Host 'STOP: a migration failed'; exit 1 }
+          exit 0
+
+      - name: Report what the schema contains
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i 'harness\schema-report.sql' 2>&1
+          $rc = $LASTEXITCODE
+          $lines = @()
+          foreach ($l in $o) { $t = ([string]$l).TrimEnd(); $lines += $t; Note ($t) }
+          $lines -join "`r`n" | Out-File -FilePath 'schema-report.txt' -Encoding utf8
+          if ($rc -ne 0) { Note ('STOP: the schema report failed, rc=' + $rc); exit 1 }
+          exit 0
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migrate1-schema-report
+          path: schema-report.txt
+          if-no-files-found: warn
