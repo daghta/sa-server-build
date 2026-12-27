@@ -663,6 +663,10 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 		nRtn				= -99;
 	}
 
+	ClanTrace( "Clan\tresponse\t%s\tcode=%d\trtn=%d\tresult=%d\trows=%s\tfirst=[%.40s]",
+				i_pMemento->GetUserNo().GetCSTR(), (int)i_pQuery->GetCode(), nRtn,
+				(int)i_pQuery->GetResult(), pRows == NULL ? "null" : "set", pRows == NULL ? "" : pRows );
+
 	switch( i_pQuery->GetCode() )
 	{
 	case Q::Clan::E_CODE::REQ_CREATE :
@@ -686,7 +690,12 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 
 	case Q::Clan::E_CODE::REQ_INFO :
 		{
-			if( nRtn != 0 || pRows == NULL )	{ this->sendClanResult( i_pMemento, 1 ); return; }
+			//
+			// No clan and an empty table are the same answer here: the procedure
+			// reports -5 when the account is in no clan, but an empty result string
+			// with rtn 0 means the same thing, and 9 is reserved for a real fault.
+			//
+			if( nRtn != 0 || pRows == NULL || pRows[ 0 ] == '\0' )	{ this->sendClanResult( i_pMemento, 1 ); return; }
 
 			//
 			// clanNo|name|leader|notice|mark|maxMember|myRank
