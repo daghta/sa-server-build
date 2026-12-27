@@ -35,7 +35,12 @@ readall 3000
 send 06 00 bc 02 00 00
 readall 4000
 
-# 5. leave the shop: 704, 32 bytes, result 0, everything else zero.
+# 5. discard the item that was just bought: 709, 10 bytes, w|KN index 0.
+#    The answer is 710 (result 0) and then 712, the item leaving the inventory.
+send 0a 00 c5 02 77 4b 4e 00 00 00
+readall 3000
+
+# 6. leave the shop: 704, 32 bytes, result 0, everything else zero.
 #    704 is 0x02C0, so the command bytes are c0 02 (c4 02 is 708, the answer).
 sendpad 32 20 00 c0 02
 readall 2000
