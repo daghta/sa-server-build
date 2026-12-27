@@ -403,7 +403,7 @@ Lobby::onClanInfo( Memento * i_pMemento )
 {
 	namespace				Q = ::GameServer::Query;
 
-	ClanTrace( "Clan\tinfo\t%s\tclans=%d\tcode=%d", i_pMemento->GetUserNo().GetCSTR(), s_nClanCount,
+	ClanTrace( "Clan\tinfo\t%s\tclans=%d\tcode=%d", i_pMemento->GetUserNo().GetCSTR(), ::GameServer::Clan::s_nClanCount,
 				(int)Q::Clan::E_CODE::REQ_INFO );
 
 	try
