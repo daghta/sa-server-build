@@ -96,6 +96,18 @@ Note ('client exit code: ' + $clientRc)
 
 # the 106 laid out field by field at the offsets the SAREVO client parses, so a
 # field that landed in the wrong place is visible instead of hidden in the hex
+
+# the shop transcript, when the branch carries one: login, open the shop, buy
+# and discard, so the integrated run proves the item namespace as well as the 106
+$shopSteps = Join-Path (Resolve-Path 'harness').Path 'steps-shop.txt'
+if (Test-Path $shopSteps) {
+  Note '--- shop transcript (harness/steps-shop.txt) ---'
+  $shopArgs = @('-NoProfile', '-File', (Join-Path (Resolve-Path 'harness').Path 'packet-client.ps1'),
+    '-Port', $Port, '-Server', '127.0.0.1', '-StepsFile', $shopSteps, '-TranscriptPath', ($TranscriptPath + '.shop'), '-NoSummary')
+  $shopOut = & pwsh @shopArgs 2>&1
+  foreach ($l in $shopOut) { Note ([string]$l) }
+  Note ('shop client exit code: ' + $LASTEXITCODE)
+}
 $dump = Join-Path (Resolve-Path 'harness').Path 'dump-106.ps1'
 # the child must not touch the summary file: the parent is the only writer,
 # and a second writer fails with "being used by another process"

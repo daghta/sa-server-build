@@ -1,0 +1,253 @@
+name: shop1
+
+# The shop proof: build the server with the item-service handlers (700-738),
+# bring SQL Express up with the schema and the migrations, register an account,
+# then drive the packet-level client through 700 (open the shop), 707 (buy) and
+# 704 (leave) and print every byte that comes back.
+#
+# This is harness1's pipeline with two changes: it applies
+# harness/patch-shop.patch (the shop handlers) before the final build, and it
+# credits the test account so a purchase can succeed rather than only fail.
+# It does not touch harness1.yml, which belongs to the handshake work.
+on:
+  workflow_dispatch:
+    inputs:
+      port:
+        description: 'TCP port the server listens on'
+        default: '12000'
+        required: false
+        type: string
+      steps_file:
+        description: 'client step list in the repo'
+        default: 'harness/steps-shop.txt'
+        required: false
+        type: string
+      steps_inline:
+        description: 'inline steps, ; separated (overrides steps_file)'
+        default: ''
+        required: false
+        type: string
+      alive_seconds:
+        description: 'seconds the server must stay up before the client runs'
+        default: '20'
+        required: false
+        type: string
+      credit:
+        description: 'money the test account starts with (0 = leave it at zero)'
+        default: '10000'
+        required: false
+        type: string
+  push:
+    paths:
+      - '.github/workflows/shop1.yml'
+      - 'harness/patch-shop.patch'
+      - 'harness/steps-shop.txt'
+      - 'sql/migrations/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shop1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shop:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      PORT: ${{ inputs.port || '12000' }}
+      STEPS_FILE: ${{ inputs.steps_file || 'harness/steps-shop.txt' }}
+      STEPS_INLINE: ${{ inputs.steps_inline || '' }}
+      ALIVE_SECONDS: ${{ inputs.alive_seconds || '20' }}
+      CREDIT: ${{ inputs.credit || '10000' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Install SQL Server Express
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          function SqlOk {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT 1" 2>&1
+            return ($LASTEXITCODE -eq 0)
+          }
+          $ok = $false
+          for ($try = 1; $try -le 3; $try++) {
+            Note ('choco attempt ' + $try)
+            & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
+            Note ('choco rc=' + $LASTEXITCODE + ' (ignored, the sqlcmd probe decides)')
+            $s = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+            if ($s -and $s.Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue; Start-Sleep -Seconds 10 }
+            if (SqlOk) { $ok = $true; break }
+            Note 'sqlcmd cannot reach the instance yet'
+            Start-Sleep -Seconds 30
+          }
+          Note ('sql express usable: ' + $ok)
+          if (-not $ok) { exit 1 }
+          $inst = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue).SQLEXPRESS
+          if ($inst) {
+            $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$inst\MSSQLServer\SuperSocketNetLib\Tcp"
+            Set-ItemProperty -Path $tcp -Name Enabled -Value 1 -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path (Join-Path $tcp 'IPAll') -Name TcpPort -Value '1433' -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path (Join-Path $tcp 'IPAll') -Name TcpDynamicPorts -Value '' -ErrorAction SilentlyContinue
+            Restart-Service 'MSSQL$SQLEXPRESS' -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 8
+          }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT @@VERSION" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          exit 0
+
+      - name: Create the database, the schema, the migrations and the test account
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          $files = Get-ChildItem 'sql' -Filter *.sql -File | Sort-Object Name
+          foreach ($f in $files) {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -i $f.FullName 2>&1
+            Note ($f.Name + ' rc=' + $LASTEXITCODE)
+            if ($LASTEXITCODE -ne 0) { foreach ($l in $o) { Note ('  ' + $l) }; Note 'STOP: schema failed'; exit 1 }
+          }
+          $o = & sqlcmd -S '.\SQLEXPRESS' -E -b -l 30 -i 'harness\salogdb-stub.sql' 2>&1
+          foreach ($l in $o) { Note ('salogdb: ' + $l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the SALOGDB stub failed'; exit 1 }
+
+          # the migrations, so the shop tables and procedures are what a real
+          # database would have
+          & .\harness\apply-migrations.ps1 -Server '.\SQLEXPRESS' -Database 'SA2009' -Dir 'sql/migrations'
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: a migration failed'; exit 1 }
+
+          $out = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -i 'harness\register-account.sql' 2>&1
+          $rc = $LASTEXITCODE
+          foreach ($l in $out) { Note ('register: ' + $l) }
+          if ($rc -ne 0) { Note 'STOP: the account registration failed'; exit 1 }
+          $row = @($out | Where-Object { $_ -match '^\s*[0-9]+\s+[0-9]+\s*$' } | Select-Object -First 1)
+          if (-not $row) { Note 'STOP: no result row from the registration'; exit 1 }
+          $f = ($row[0].Trim() -split '\s+')
+          $resultCode = $f[0]; $userNo = $f[1]
+          Note ('register result_code=' + $resultCode + ' user_no=' + $userNo)
+          if ($resultCode -ne '0' -and $resultCode -ne '3') { Note 'STOP: the registration was refused'; exit 1 }
+          "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          # the shop proof buys something, and a fresh GM_RESULT row carries a
+          # zero balance. This is test setup, not server behaviour: the runner's
+          # database holds one account.
+          if ($env:CREDIT -ne '0') {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -Q "UPDATE dbo.GM_RESULT SET user_money = $env:CREDIT; SELECT COUNT(*) AS accounts, MIN(user_money) AS money FROM dbo.GM_RESULT;" 2>&1
+            foreach ($l in $o) { Note ('credit: ' + [string]$l) }
+            if ($LASTEXITCODE -ne 0) { Note 'STOP: the credit failed'; exit 1 }
+          }
+
+          # what the shop procedures answer for that account, straight from
+          # sqlcmd, so a zero in the packet can be told from a zero in the DB
+          $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -Q "DECLARE @shop VARCHAR(MAX), @inven VARCHAR(MAX), @money BIGINT, @y INT, @m INT, @d INT, @h INT, @mi INT, @r INT; EXEC dbo.SP_GM_SHOP_STATE_R @i_user_no=N'$userNo', @o_shop_table=@shop OUTPUT, @o_inven_table=@inven OUTPUT, @o_user_money=@money OUTPUT, @o_srv_year=@y OUTPUT, @o_srv_month=@m OUTPUT, @o_srv_date=@d OUTPUT, @o_srv_hour=@h OUTPUT, @o_srv_min=@mi OUTPUT, @o_sp_rtn=@r OUTPUT; SELECT @r AS rtn, @money AS money, LEN(@shop) AS shop_len, LEN(@inven) AS inven_len; SELECT LEFT(@shop, 200) AS shop_head;" 2>&1
+          foreach ($l in $o) { Note ('shop-state: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: SP_GM_SHOP_STATE_R failed'; exit 1 }
+          exit 0
+
+      - name: Build the server
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File 'sap/server-run-revo1.ps1'
+          if ($LASTEXITCODE -ne 0) { Write-Host ('BUILD FAILED, exit ' + $LASTEXITCODE); exit $LASTEXITCODE }
+          if (-not (Test-Path 'GameServer.exe')) { Write-Host 'BUILD OK but no GameServer.exe at the repo root'; exit 1 }
+          Write-Host ('GameServer.exe: ' + (Get-Item 'GameServer.exe').Length + ' bytes')
+
+      - name: Add the shop handlers (700-738) and rebuild
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $patch = 'harness/patch-shop.patch'
+          if (-not (Test-Path $patch)) { Note 'STOP: harness/patch-shop.patch is missing'; exit 1 }
+          # the harness applies patches with CRLF line endings, whatever the file has
+          $enc = [System.Text.Encoding]::GetEncoding(28591)
+          $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
+          $t = $t -replace "`n", "`r`n"
+          [System.IO.File]::WriteAllBytes($patch, $enc.GetBytes($t))
+          Push-Location 'srv'
+          & git apply -p1 --ignore-whitespace (Join-Path (Get-Location).Path ('..\' + $patch)) 2>&1 | ForEach-Object { Note ([string]$_) }
+          $rc = $LASTEXITCODE
+          Pop-Location
+          if ($rc -ne 0) { Note ('STOP: ' + $patch + ' did not apply'); exit 1 }
+          Note ('applied ' + $patch)
+
+          $out = & msbuild 'srv\GameServer\GameServer.vcxproj' /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /t:Build /v:minimal /nologo 2>&1
+          $errors = @($out | Where-Object { [string]$_ -match 'error [A-Z]+[0-9]+|error LNK|error MSB|fatal error' })
+          foreach ($l in $errors) { Note ('ERR ' + [string]$l) }
+          if ($errors.Count -gt 0) { Note 'STOP: the shop rebuild failed'; exit 1 }
+          $exe = Get-ChildItem 'srv' -Recurse -Filter 'GameServer.exe' | Select-Object -First 1
+          if (-not $exe) { Note 'STOP: no GameServer.exe after the shop rebuild'; exit 1 }
+          Copy-Item $exe.FullName 'GameServer.exe' -Force
+          Note ('shop GameServer.exe: ' + $exe.Length + ' bytes, sha256 ' + (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower())
+
+      - name: Config.ini and the table files
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $run = 'run'
+          New-Item -ItemType Directory -Force -Path $run | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $run 'log') | Out-Null
+          Copy-Item 'GameServer.exe' (Join-Path $run 'GameServer.exe') -Force
+          foreach ($f in @('Table.ini','Shop.ini')) {
+            $src = Join-Path 'srvcfg' $f
+            if (Test-Path $src) { Copy-Item $src (Join-Path $run $f) -Force; Note ('copied srvcfg\' + $f) }
+            else { Note ('MISSING srvcfg\' + $f) }
+          }
+          $conn = 'Provider=SQLOLEDB;Data Source=.\SQLEXPRESS;Initial Catalog=SA2009;Integrated Security=SSPI;'
+          $cfg = @(
+            '[SERVER]',
+            'IP=127.0.0.1',
+            ('Port=' + $env:PORT),
+            'GamehiLogin=1',
+            'NetmarbleLogin=1',
+            'RankTick=60',
+            'ChannelCount=1',
+            'ChannelMaxUser00=200',
+            'DB_ConnCount=4',
+            "DB_Conn=$conn",
+            'RECORD_FAIL_PATH=.\log',
+            'CHATTING_PATH=.\log',
+            'channels=1|Channel 1',
+            'Name=CI-Server',
+            'revo_enable=0'
+          )
+          Set-Content -Path (Join-Path $run 'Config.ini') -Value $cfg -Encoding ascii
+          Note ('Config.ini written: Port=' + $env:PORT)
+
+      - name: Start the server, prove it stays up, run the packet client
+        shell: pwsh
+        run: |
+          $a = @('-NoProfile', '-File', '.\harness\run-harness.ps1',
+                 '-RunDir', 'run',
+                 '-Port', [int]$env:PORT,
+                 '-AliveSeconds', [int]$env:ALIVE_SECONDS,
+                 '-TranscriptPath', 'harness/transcript.txt',
+                 '-ServeMinutes', 0)
+          if ($env:STEPS_INLINE) { $a += @('-Steps', $env:STEPS_INLINE) }
+          else { $a += @('-StepsFile', $env:STEPS_FILE) }
+          & pwsh @a
+          exit $LASTEXITCODE
+
+      - name: Keep the logs and the transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shop1-out
+          path: |
+            run/Config.ini
+            run/stdout.txt
+            run/stderr.txt
+            run/Event.txt
+            run/log
+            harness/transcript.txt
+          if-no-files-found: ignore

@@ -164,6 +164,23 @@ jobs:
           $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $chk 2>&1
           foreach ($l in $o) { Note ('result-proc: ' + [string]$l) }
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the result-procedure check failed'; exit 1 }
+
+      - name: Seed the account fields the 106 carries
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # a fresh account legitimately carries zeros in cash, the emblems, the
+          # clan and the type, so the dump would prove nothing. These are ordinary
+          # rows in the tables the login path reads; the server is not told about
+          # them, it reads them the same way it reads any account's.
+          $f = Join-Path $PWD 'harness\seed-106-fields.sql'
+          $txt = (Get-Content $f -Raw) -replace '\$\(USER_NO\)', $env:REVO_USER_NO
+          Set-Content -Path $f -Value $txt -NoNewline
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $f 2>&1
+          foreach ($l in $o) { Note ('seed: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the field seed failed'; exit 1 }
+          exit 0
           "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           exit 0
 
@@ -199,7 +216,12 @@ jobs:
           $prov = 'harness/sg-trace-provider.patch'
           $zero = 'harness/patch-zero-buffers.patch'
           $prop = 'harness/patch-106-sarevo.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop)) {
+          # the 106 fields that had no source (cash, the five emblems, the clan,
+          # the account type) read from the columns migration 005 adds
+          $prop2 = 'harness/patch-106-db-fields.patch'
+          # the shop namespace, migration 006
+          $shop = 'harness/patch-shop.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"

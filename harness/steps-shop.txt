@@ -1,0 +1,52 @@
+# harness/steps-shop.txt
+#
+# The shop, end to end, at the packet level.
+#
+# Frame on this wire (Jolyo/NJean/Application/Packet.h and PacketCheckSum.h):
+#   [length:2 LE][command:2 LE][body][0x10 0x10]
+# The length counts the packet WITHOUT the 2-byte trailer, and the sizes below
+# are the client's own struct sizes, which include the 4-byte header.
+#
+# 700 CN_EnterShop  6 bytes : length 6, command 700, body 2 bytes
+# 704 SN_ExitShop  32 bytes : both ways
+# 707 CQ_Buy       28 bytes : class chars, WORD index, DWORD period, flags, price, cash
+# 709 CQ_Discard   10 bytes : class chars, WORD index
+#
+# {PORT} and {USER_NO} are substituted by the run.
+
+# 1. the login chain: 100 -> 101 + 106, and the server ends up in the Ready
+#    state, which is where the client is when it opens the shop
+sendlogin 127.0.0.1 {USER_NO}
+readall 4000
+
+# 2. open the shop with nothing owned: 701 (the catalogue), 702, and 705 with
+#    count 0
+send 06 00 bc 02 00 00
+readall 4000
+
+# 3. buy w|KN index 0, period 1 (300 points). The answer is 708.
+send 1c 00 c3 02 77 4b 4e 00 00 00 00 00 01 00 00 00 4e 59 00 00 00 00 00 00 4e 00 00 00
+readall 3000
+
+# 4. buy w|SW index 1, period 1 (450 points). The answer is 708.
+send 1c 00 c3 02 77 53 57 00 01 00 00 00 01 00 00 00 4e 59 00 00 00 00 00 00 4e 00 00 00
+readall 3000
+
+# 5. open again: 705 must say count 2, then one 711 per owned item - the KN at
+#    index 0 and the SW at index 1
+send 06 00 bc 02 00 00
+readall 4000
+
+# 6. discard w|KN index 0: the answer is 710 (result 0) and then 712, the item
+#    leaving the inventory
+send 0a 00 c5 02 77 4b 4e 00 00 00
+readall 3000
+
+# 7. open once more: 705 must now say count 1, with only the SW row left
+send 06 00 bc 02 00 00
+readall 4000
+
+# 8. leave the shop: 704, 32 bytes, result 0, everything else zero.
+#    704 is 0x02C0, so the command bytes are c0 02 (c4 02 is 708, the answer).
+sendpad 32 20 00 c0 02
+readall 2000
