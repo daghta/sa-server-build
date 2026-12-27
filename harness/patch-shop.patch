@@ -21,10 +21,10 @@ index b63b060..112c962 100644
      <ClCompile Include="Player\State\Login\Character.cpp" />
 diff --git a/GameServer/Player/State/CommonProcess/OnShop.cpp b/GameServer/Player/State/CommonProcess/OnShop.cpp
 new file mode 100755
-index 0000000..f1609f8
+index 0000000..fa37bdf
 --- /dev/null
 +++ b/GameServer/Player/State/CommonProcess/OnShop.cpp
-@@ -0,0 +1,548 @@
+@@ -0,0 +1,540 @@
 +#include "StdAfx.h"
 +
 +#include "./OnShop.h"
@@ -182,16 +182,6 @@ index 0000000..f1609f8
 +}
 +
 +CBOOL
-+OnShop::HandlesQuery( DWORD i_dwCode )
-+{
-+	typedef					Query::Shop
-+							SHOP;
-+
-+	return ( i_dwCode == SHOP::E_CODE::REQ_STATE ||
-+			 i_dwCode == SHOP::E_CODE::REQ_BUY ) ? TRUE : FALSE;
-+}
-+
-+void
 +OnShop::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 +{
 +	typedef					Query::Shop
@@ -201,15 +191,17 @@ index 0000000..f1609f8
 +	{
 +	case SHOP::E_CODE::REQ_STATE :
 +		OnShop::onStateResponse( i_pMemento, i_pQuery );
-+		break;
++		return TRUE;
 +
 +	case SHOP::E_CODE::REQ_BUY :
 +		OnShop::onBuyResponse( i_pMemento, i_pQuery );
-+		break;
++		return TRUE;
 +
 +	default :
 +		break;
 +	}
++
++	return FALSE;
 +}
 +
 +void
@@ -575,10 +567,10 @@ index 0000000..f1609f8
 +} /* State */				} /* Player */				} /* GameServer */
 diff --git a/GameServer/Player/State/CommonProcess/OnShop.h b/GameServer/Player/State/CommonProcess/OnShop.h
 new file mode 100755
-index 0000000..a86be8d
+index 0000000..454b11b
 --- /dev/null
 +++ b/GameServer/Player/State/CommonProcess/OnShop.h
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,62 @@
 +#pragma once
 +
 +#include "../../Memento.h"
@@ -615,8 +607,13 @@ index 0000000..a86be8d
 +	static CBOOL			Handles( SHORT i_nCommand );
 +	static void				Execute( Memento * i_pMemento, PACKET * i_pPacket );
 +
-+	static CBOOL			HandlesQuery( DWORD i_dwCode );
-+	static void				OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
++	//
++	// TRUE when the response belonged to the item service and has been dealt
++	// with. The states call this first and fall through to their own handler
++	// (or their DEBUG_BREAK) when it is FALSE, so they never have to name
++	// Dispatcher::IQuery themselves.
++	//
++	static CBOOL			OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
 +
 +private:
 +	static void				onEnter( Memento * i_pMemento, PACKET * i_pPacket );
@@ -637,7 +634,7 @@ index 0000000..a86be8d
 +} /* CommonProcess */
 +} /* State */				} /* Player */				} /* GameServer */
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index db85763..31c5d5e 100644
+index db85763..3ed6c41 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
 @@ -6,6 +6,7 @@
@@ -661,13 +658,12 @@ index db85763..31c5d5e 100644
  	switch( i_pPacket->GetCommand() )
  	{
  	case C::CN_Away::s_nCode :
-@@ -98,6 +105,12 @@ Lobby::OnClose( Memento * i_pMemento )
+@@ -98,6 +105,11 @@ Lobby::OnClose( Memento * i_pMemento )
  void
  Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  {
-+	if( CommonProcess::OnShop::HandlesQuery( i_pQuery->GetCode() ) == TRUE )
++	if( CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery ) == TRUE )
 +	{
-+		CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery );
 +		return;
 +	}
 +
@@ -675,7 +671,7 @@ index db85763..31c5d5e 100644
  }
  
 diff --git a/GameServer/Player/State/Login/Ready.cpp b/GameServer/Player/State/Login/Ready.cpp
-index 0ffbed3..4c029b0 100644
+index 0ffbed3..8f87d41 100644
 --- a/GameServer/Player/State/Login/Ready.cpp
 +++ b/GameServer/Player/State/Login/Ready.cpp
 @@ -3,6 +3,7 @@
@@ -705,13 +701,12 @@ index 0ffbed3..4c029b0 100644
  	switch( i_pPacket->GetCommand() )
  	{
  	case C::CQ_Join::s_nCode :
-@@ -60,6 +73,12 @@ Ready::OnClose( Memento * i_pMemento )
+@@ -60,6 +73,11 @@ Ready::OnClose( Memento * i_pMemento )
  void
  Ready::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  {
-+	if( CommonProcess::OnShop::HandlesQuery( i_pQuery->GetCode() ) == TRUE )
++	if( CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery ) == TRUE )
 +	{
-+		CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery );
 +		return;
 +	}
 +
