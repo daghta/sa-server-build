@@ -165,6 +165,17 @@ jobs:
           foreach ($l in $o) { Note ('result-proc: ' + [string]$l) }
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the result-procedure check failed'; exit 1 }
           "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # the second player: the lobby rows, the invite and the chat echo all
+          # need somebody else on the server
+          $out2 = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -i 'harness\register-account2.sql' 2>&1
+          $rc2 = $LASTEXITCODE
+          foreach ($l in $out2) { Note ('register2: ' + $l) }
+          if ($rc2 -ne 0) { Note 'STOP: the second account registration failed'; exit 1 }
+          $row2 = @($out2 | Where-Object { $_ -match '^\s*[0-9]+\s+[0-9]+\s*$' } | Select-Object -First 1)
+          if (-not $row2) { Note 'STOP: no result row from the second registration'; exit 1 }
+          $f2 = ($row2[0].Trim() -split '\s+')
+          Note ('register2 result_code=' + $f2[0] + ' user_no=' + $f2[1])
+          "REVO_USER_NO2=$($f2[1])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           exit 0
 
       - name: Seed the account fields the 106 carries
@@ -221,7 +232,12 @@ jobs:
           $prop2 = 'harness/patch-106-db-fields.patch'
           # the shop namespace, migration 006
           $shop = 'harness/patch-shop.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop)) {
+          # equip and unequip: adds 706, 713 and 715-718 to the header the shop
+          # patch creates, so it has to come after it
+          $inv = 'inv/inventory-equip.patch'
+          # the lobby rows, the invite and the SAREVO chat shape
+          $room = 'room/room-413-416-620.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"

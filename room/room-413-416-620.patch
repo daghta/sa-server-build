@@ -1,0 +1,174 @@
+diff --git a/GameServer/Player/State/Buff/BuffRoom.cpp b/GameServer/Player/State/Buff/BuffRoom.cpp
+index 63d6d5e..576731c 100644
+--- a/GameServer/Player/State/Buff/BuffRoom.cpp
++++ b/GameServer/Player/State/Buff/BuffRoom.cpp
+@@ -16,6 +16,7 @@
+ #include "./BuffRoomProcess/OnStart.h"
+ #include "./BuffRoomProcess/OnChat.h"
+ 
++#include "../../../IPlayer.h"
+ #include "../../../IChannel.h"
+ #include "../../../IRoom.h"
+ #include "../../../Room/IProcess.h"
+@@ -126,6 +127,10 @@ BuffRoom::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ 		OnViewLobby(i_pMemento );
+ 		break;
+ 
++	case P::CN_Invite::s_nCode :
++		this->onInvite( i_pMemento, i_pPacket );
++		break;
++
+ 	default:
+ 		return TRUE;
+ 	}
+@@ -512,18 +517,117 @@ BuffRoom::onChangeCaptain( Memento * i_pMemento, PACKET * i_pPacket )
+ 	ICASTER()->Cast( i_pMemento->GetChannel()->GetLobby(), pNotiLobby );
+ }
+ 
++void
++BuffRoom::onInvite( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				P = ::Packet::Service::Play;
++
++	P::CN_Invite * pReq		= static_cast< P::CN_Invite * >( i_pPacket );
++
++	IRoom * pRoom			= i_pMemento->GetRoom();
++	if( pRoom == NULL )
++	{
++		return;
++	}
++
++	if( pReq->m_strNick[ 0 ] == '\0' )
++	{
++		return;
++	}
++
++	typedef					IPlayer::IContainer::NICK
++							NICK;
++
++	IPlayer * pTarget		= IPlayer::ICONTAINER()->Find( NICK( pReq->m_strNick ) );
++	if( pTarget == NULL )
++	{
++		return;
++	}
++
++	if( pTarget == i_pMemento->GetPlayer() )
++	{
++		return;
++	}
++
++	//
++	// Only a player who is sitting in the lobby can be invited. Somebody already
++	// in a room or in a game has nothing to join, and an invite put on their
++	// screen could not be accepted.
++	//
++	if( pTarget->GetState() != IPlayer::E_STATE::LOBBY )
++	{
++		return;
++	}
++
++	//
++	// SN_Invite is 91 bytes at full width and Set trims it to 10 + nick + pass,
++	// so an invite is a few dozen bytes on the wire: far inside the 300-byte
++	// trailer ceiling, no fragmentation. The password travels with the invite
++	// because a private room cannot be joined without it, and the invited client
++	// shows it in the popup.
++	//
++	P::SN_Invite * pNoti	= ::Packet::Builder::Build<P::SN_Invite>();
++	pNoti->m_nRoomIndex		= pRoom->GetIndex();
++	pNoti->Set( i_pMemento->GetStock().GetNick(), pRoom->GetPass().GetCSTR() );
++
++	ICASTER()->Cast( pTarget, pNoti );
++}
++
+ inline void
+ BuffRoom::OnViewLobby( Memento * i_pMemento)
+ {
+ 	namespace				P = ::Packet::Service::Play;
+ 
++	IRoom * pLobby			= i_pMemento->GetChannel()->GetLobby();
++	if( pLobby == NULL )
++	{
++		P::SA_ViewLobby * pFail	= ::Packet::Builder::Build<P::SA_ViewLobby>();
++		pFail->m_byResult		= P::SA_ViewLobby::E_RESULT::FAIL;
++		pFail->m_nCount			= 0;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pFail );
++		return;
++	}
++
++	//
++	// The client counts the rows down as they arrive and closes the invite
++	// window when the counter reaches zero, so the number in SA_ViewLobby has to
++	// be exactly the number of SN_LobbyPlayer frames that follow. The requesting
++	// player is in a room and not in the lobby, but skip them anyway: a stale
++	// lobby entry would make the count and the rows disagree.
++	//
++	int nCount				= 0;
++	IPlayer * pLobbyPlayer	= pLobby->GetFirstPlayer();
++	while( pLobbyPlayer != NULL )
++	{
++		if( pLobbyPlayer != i_pMemento->GetPlayer() )
++		{
++			++nCount;
++		}
++		pLobbyPlayer		= pLobby->GetNextPlayer();
++	}
++
+ 	P::SA_ViewLobby * pReq	= ::Packet::Builder::Build<P::SA_ViewLobby>();
+ 	pReq->m_byResult		= P::SA_ViewLobby::E_RESULT::SUCCESS;
+-	pReq->m_nCount			= i_pMemento->GetChannel()->GetLobby()->GetPlayerCount();
++	pReq->m_nCount			= (short)nCount;
+ 
+ 	ICASTER()->Cast( i_pMemento->GetPlayer(), pReq );
+ 
+-
++	//
++	// One frame per player, in the same order. sizeof( SN_LobbyPlayer ) is 46
++	// bytes and SetNick trims it to 5 + the nick, so every frame is small.
++	//
++	pLobbyPlayer			= pLobby->GetFirstPlayer();
++	while( pLobbyPlayer != NULL )
++	{
++		if( pLobbyPlayer != i_pMemento->GetPlayer() )
++		{
++			P::SN_LobbyPlayer * pRow	= ::Packet::Builder::Build<P::SN_LobbyPlayer>();
++			pRow->m_byGrade				= pLobbyPlayer->GetMemento()->GetStock().m_byGrade;
++			pRow->SetNick( pLobbyPlayer->GetMemento()->GetStock().GetNick() );
++			ICASTER()->Cast( i_pMemento->GetPlayer(), pRow );
++		}
++		pLobbyPlayer		= pLobby->GetNextPlayer();
++	}
+ }
+ 
+ } /* Buff */
+diff --git a/GameServer/Player/State/Buff/BuffRoom.h b/GameServer/Player/State/Buff/BuffRoom.h
+index a03b35a..55598d1 100644
+--- a/GameServer/Player/State/Buff/BuffRoom.h
++++ b/GameServer/Player/State/Buff/BuffRoom.h
+@@ -35,6 +35,7 @@ private:
+ 	void					onChangeTeam( Memento * i_pMemento );
+ 	void					onChangeTitle( Memento * i_pMemento, PACKET * i_pPacket );
+ 	void					onChangeCaptain( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onInvite( Memento * i_pMemento, PACKET * i_pPacket );
+ 	
+ 	void					OnViewLobby( Memento * i_pMemento);
+ };
+diff --git a/Share/Packet/Service/Room.h b/Share/Packet/Service/Room.h
+index 93ce6af..d5bb5eb 100644
+--- a/Share/Packet/Service/Room.h
++++ b/Share/Packet/Service/Room.h
+@@ -346,6 +346,14 @@ namespace Packet
+ 
+ 				const char *			GetMessage() { return strChatMessage; }
+ 
++				//
++				// SAREVO reads a chat type byte at +4 and the message at +5 (handler
++				// 0x10156107). The 2009 struct had the message at +4 with no type byte,
++				// which made the client eat the first character as the type and colour
++				// the line by its ASCII value.
++				//
++				unsigned char			m_byType;
++
+ 			private:
+ 				char					strChatMessage[ 41 ];
+ 			};

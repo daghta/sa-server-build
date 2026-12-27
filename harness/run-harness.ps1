@@ -97,17 +97,20 @@ Note ('client exit code: ' + $clientRc)
 # the 106 laid out field by field at the offsets the SAREVO client parses, so a
 # field that landed in the wrong place is visible instead of hidden in the hex
 
-# the shop transcript, when the branch carries one: login, open the shop, buy
-# and discard, so the integrated run proves the item namespace as well as the 106
-$shopSteps = Join-Path (Resolve-Path 'harness').Path 'steps-shop.txt'
-if (Test-Path $shopSteps) {
-  Note '--- shop transcript (harness/steps-shop.txt) ---'
-  $shopArgs = @('-NoProfile', '-File', (Join-Path (Resolve-Path 'harness').Path 'packet-client.ps1'),
-    '-Port', $Port, '-Server', '127.0.0.1', '-StepsFile', $shopSteps, '-TranscriptPath', ($TranscriptPath + '.shop'), '-NoSummary')
-  $shopOut = & pwsh @shopArgs 2>&1
-  foreach ($l in $shopOut) { Note ([string]$l) }
-  Note ('shop client exit code: ' + $LASTEXITCODE)
+# the extra transcripts, one client run each: the room two-player flow, the shop
+# and the inventory. Each gets its own transcript file; the second socket the room
+# steps use comes from packet-client.ps1's open2/send2/read2 verbs.
+foreach ($extraSteps in @('steps-room2.txt', 'steps-shop.txt', 'steps-inv.txt')) {
+  $p2 = Join-Path (Resolve-Path 'harness').Path $extraSteps
+  if (-not (Test-Path $p2)) { Note ('--- ' + $extraSteps + ': not in this branch, skipped ---'); continue }
+  Note ('--- ' + $extraSteps + ' ---')
+  $xArgs = @('-NoProfile', '-File', (Join-Path (Resolve-Path 'harness').Path 'packet-client.ps1'),
+    '-Port', $Port, '-Server', '127.0.0.1', '-StepsFile', $p2, '-TranscriptPath', ($TranscriptPath + '.' + $extraSteps), '-NoSummary')
+  $xOut = & pwsh @xArgs 2>&1
+  foreach ($l in $xOut) { Note ([string]$l) }
+  Note ($extraSteps + ' client exit code: ' + $LASTEXITCODE)
 }
+
 $dump = Join-Path (Resolve-Path 'harness').Path 'dump-106.ps1'
 # the child must not touch the summary file: the parent is the only writer,
 # and a second writer fails with "being used by another process"

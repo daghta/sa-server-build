@@ -227,6 +227,8 @@ if ($StepsFile) {
 Say '--- transcript ---'
 $client = $null
 $stream = $null
+$client2 = $null
+$stream2 = $null
 $failed = $false
 $socketDead = $false
 
@@ -245,14 +247,51 @@ try {
     $line = $line -replace '\{PORT2\}', [string]($Port + 2)
     $line = $line -replace '\{PORT\}', [string]$Port
     $line = $line -replace '\{USER_NO\}', [string]$env:REVO_USER_NO
+    $line = $line -replace '\{USER_NO2\}', [string]$env:REVO_USER_NO2
     $parts = $line -split '\s+', 2
     $verb = $parts[0].ToLower()
     $rest = ''
     if ($parts.Length -gt 1) { $rest = $parts[1].Trim() }
     Say ('> ' + $line)
 
+    # ---- second socket -------------------------------------------------
+    # Two players are needed to prove the lobby rows, the invite and the
+    # chat echo: one connection cannot see what the server sends the other.
+    # open2/close2 own the second socket; send2, sendpad2, sendlogin2,
+    # read2 and readall2 run the same code against it.
+    $second = $false
+    if ($verb -eq 'open2') {
+      if ($client2 -and $client2.Connected) { $client2.Close() }
+      $client2 = New-Object System.Net.Sockets.TcpClient
+      $client2.NoDelay = $true
+      Connect-Server $client2
+      $stream2 = $client2.GetStream()
+      $stream2.ReadTimeout = $ReadTimeoutMs
+      Say 'second socket open'
+      continue
+    }
+    if ($verb -eq 'close2') {
+      if ($client2) { $client2.Close(); Say 'second socket closed' }
+      $client2 = $null
+      $stream2 = $null
+      continue
+    }
+    if ($verb -match '^(send|sendpad|sendlogin|read|readall)2$') {
+      $second = $true
+      $verb = $verb.Substring(0, $verb.Length - 1)
+    }
+    $s = $stream
+    if ($second) {
+      if ($null -eq $stream2) { Say '  skipped: the second socket is not open (use open2)'; continue }
+      $s = $stream2
+    }
+    # every line the second socket sends or receives is tagged, so the transcript
+    # shows which connection a frame arrived on: out2 / in2 packet N
+    $tag = ''
+    if ($second) { $tag = '2' }
+
     $needsSocket = @('send', 'sendpad', 'sendlogin', 'read', 'readall')
-    if ($socketDead -and ($needsSocket -contains $verb)) {
+    if (-not $second -and $socketDead -and ($needsSocket -contains $verb)) {
       Say '  skipped: the socket is closed (the next open reconnects)'
       continue
     }
@@ -261,16 +300,16 @@ try {
     switch ($verb) {
       'send' {
         $bytes = Add-CheckSum (Parse-Hex $rest)
-        Show-Packet 'out' $bytes
-        $stream.Write($bytes, 0, $bytes.Length)
-        $stream.Flush()
+        Show-Packet ('out' + $tag) $bytes
+        $s.Write($bytes, 0, $bytes.Length)
+        $s.Flush()
       }
       'sendraw' {
         # exactly the bytes written, no trailer: to show what the trailer changes
         $bytes = Parse-Hex $rest
-        Show-Packet 'out' $bytes
-        $stream.Write($bytes, 0, $bytes.Length)
-        $stream.Flush()
+        Show-Packet ('out' + $tag) $bytes
+        $s.Write($bytes, 0, $bytes.Length)
+        $s.Flush()
       }
       'sendpad' {
         $p2 = $rest -split '\s+', 2
@@ -281,9 +320,9 @@ try {
         $bytes = New-Object byte[] $total
         [Array]::Copy($prefix, 0, $bytes, 0, $prefix.Length)
         $bytes = Add-CheckSum $bytes
-        Show-Packet 'out' $bytes
-        $stream.Write($bytes, 0, $bytes.Length)
-        $stream.Flush()
+        Show-Packet ('out' + $tag) $bytes
+        $s.Write($bytes, 0, $bytes.Length)
+        $s.Flush()
       }
       'sendlogin' {
         # the login request this build answers: cmd 100, CQ_Login from
@@ -304,20 +343,20 @@ try {
         Put-Ascii $bytes 21 $userNo 12
         if ($memoBytes.Length -gt 0) { [Array]::Copy($memoBytes, 0, $bytes, 34, $memoBytes.Length) }
         $bytes = Add-CheckSum $bytes
-        Show-Packet 'out' $bytes
-        $stream.Write($bytes, 0, $bytes.Length)
-        $stream.Flush()
+        Show-Packet ('out' + $tag) $bytes
+        $s.Write($bytes, 0, $bytes.Length)
+        $s.Flush()
       }
       'read' {
         $n = [int]$rest
-        $got = Read-Exact $stream $n 'in'
-        if ($null -ne $got) { Show-Stream $got 'in' } else { Say 'in: nothing' }
+        $got = Read-Exact $s $n 'in'
+        if ($null -ne $got) { Show-Stream $got ('in' + $tag) } else { Say ('in' + $tag + ': nothing') }
       }
       'readall' {
         $ms = 800
         if ($rest) { $ms = [int]$rest }
-        $got = Read-All $stream $ms 'in'
-        if ($null -ne $got) { Show-Stream $got 'in' } else { Say 'in: nothing' }
+        $got = Read-All $s $ms 'in'
+        if ($null -ne $got) { Show-Stream $got ('in' + $tag) } else { Say ('in' + $tag + ': nothing') }
       }
       'sleep' {
         $ms = 500
@@ -374,6 +413,7 @@ try {
   Say ('CLIENT ERROR: ' + $_.Exception.Message)
 } finally {
   if ($client) { try { $client.Close() } catch { } }
+  if ($client2) { try { $client2.Close() } catch { } }
 }
 
 Say '--- end of transcript ---'
