@@ -16,6 +16,10 @@ readall 1500
 send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 34 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00
 readall 1500
 
+# the second socket connects from a different loopback address, so the server
+# observes two different sources: that is two clients behind different NATs or
+# tunnels, which is the case the address comparison was written to refuse.
+bind2 127.0.0.2
 open2
 sendlogin2 10.9.9.10 {USER_NO2}
 readall2 1500

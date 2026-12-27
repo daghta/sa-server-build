@@ -20,6 +20,8 @@
     preauth <port> <text>  separate short connection: send <text> + LF, print the reply.
     sendlogin <ip> <userNo> [memo]
                            build the cmd-100 CQ_Login (35 bytes) and send it.
+    bind2 <ip>             bind the second socket's local address before open2,
+                           so the server sees a different source address for it.
     open                   connect (the script opens the socket at the start).
     close                  close the socket.
 
@@ -260,9 +262,22 @@ try {
     # open2/close2 own the second socket; send2, sendpad2, sendlogin2,
     # read2 and readall2 run the same code against it.
     $second = $false
+    if ($verb -eq 'bind2') {
+      # bind the second socket's local address before it connects: a source
+      # address the server sees as different from the first socket's is how a
+      # client behind another NAT or tunnel looks to the server
+      $script:local2 = $rest.Trim()
+      Say ('second socket will bind ' + $script:local2)
+      continue
+    }
     if ($verb -eq 'open2') {
       if ($client2 -and $client2.Connected) { $client2.Close() }
-      $client2 = New-Object System.Net.Sockets.TcpClient
+      if ($script:local2) {
+        $ep2 = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse($script:local2), 0)
+        $client2 = New-Object System.Net.Sockets.TcpClient($ep2)
+      } else {
+        $client2 = New-Object System.Net.Sockets.TcpClient
+      }
       $client2.NoDelay = $true
       Connect-Server $client2
       $stream2 = $client2.GetStream()
