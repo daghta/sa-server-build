@@ -13,6 +13,7 @@ param(
   [int]    $AliveSeconds = 20,
   [string] $StepsFile = 'harness/steps-default.txt',
   [string] $Steps = '',
+  [int]    $ServeMinutes = 0,
   [string] $TranscriptPath = 'harness/transcript.txt'
 )
 
@@ -92,6 +93,37 @@ $clientRc = $LASTEXITCODE
 # only writer of the job summary, so two processes never touch that file at once
 foreach ($l in $clientOut) { Note ([string]$l) }
 Note ('client exit code: ' + $clientRc)
+
+# serve mode: keep the server up behind a public tunnel so a real client can
+# reach it, then hold the job for the requested minutes
+if ($ServeMinutes -gt 0) {
+  Note ('--- serving for ' + $ServeMinutes + ' minutes ---')
+  $sshExe = 'C:\Program Files\Git\usr\bin\ssh.exe'
+  if (-not (Test-Path $sshExe)) { $sshExe = 'C:\Program Files\Git\bin\ssh.exe' }
+  Note ('ssh: ' + $sshExe + ' exists=' + (Test-Path $sshExe))
+  # pinggy: free tcp tunnel, no account. The MSYS ssh prints the address, the
+  # Windows one does not, which is why serve-public10 uses this one too.
+  $tunOut = Join-Path $wd 'tun.log'
+  $tunErr = Join-Path $wd 'tun.err'
+  $tunArgs = @('-T', '-o', 'StrictHostKeyChecking=no', '-o', 'ServerAliveInterval=20',
+               '-p', '443', ('-R0:localhost:' + $Port), 'tcp@a.pinggy.io')
+  Start-Process -FilePath $sshExe -ArgumentList $tunArgs -RedirectStandardOutput $tunOut -RedirectStandardError $tunErr -NoNewWindow
+  $found = $null
+  for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Seconds 4
+    $raw = ''
+    foreach ($f in @($tunOut, $tunErr)) { if (Test-Path $f) { $raw += [string](Get-Content $f -Raw) } }
+    $m = [regex]::Match($raw, 'tcp://[A-Za-z0-9.\-]+:\d+')
+    if ($m.Success) { $found = $m.Value; break }
+  }
+  if ($found) { Note ('PUBLIC ADDRESS: ' + $found) } else { Note 'PUBLIC ADDRESS: none printed yet' }
+  $raw = ''
+  foreach ($f in @($tunOut, $tunErr)) { if (Test-Path $f) { $raw += [string](Get-Content $f -Raw) } }
+  ($raw -replace '[^\x20-\x7E]', ' ') -split "`n" | Select-Object -First 20 | ForEach-Object { Note ('TUN ' + $_.Trim()) }
+  Note ('server alive while serving: ' + (-not $p.HasExited))
+  Start-Sleep -Seconds ($ServeMinutes * 60)
+  Note ('serving window over, server alive: ' + (-not $p.HasExited))
+}
 
 Start-Sleep -Seconds 2
 $aliveAfter = -not $p.HasExited

@@ -56,6 +56,11 @@ on:
         default: 'sap/server-run-revo1.ps1'
         required: false
         type: string
+      serve_minutes:
+        description: 'keep the server up behind a public tunnel for this many minutes (0 = off)'
+        default: '0'
+        required: false
+        type: string
       trace:
         description: 'add the per-packet SG trace (both directions) and rebuild'
         type: choice
@@ -78,7 +83,7 @@ concurrency:
 jobs:
   harness:
     runs-on: windows-2022
-    timeout-minutes: 50
+    timeout-minutes: 60
     env:
       PORT: ${{ inputs.port || '12000' }}
       STEPS_FILE: ${{ inputs.steps_file || 'harness/steps-chain.txt' }}
@@ -88,6 +93,7 @@ jobs:
       REVO_ENABLE: ${{ inputs.revo_enable || '0' }}
       BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-revo1.ps1' }}
       TRACE: ${{ inputs.trace || 'yes' }}
+      SERVE_MINUTES: ${{ inputs.serve_minutes || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -243,6 +249,7 @@ jobs:
             'RECORD_FAIL_PATH=.\log',
             'CHATTING_PATH=.\log',
             'channels=1|Channel 1',
+            'Name=CI-Server',
             ('revo_enable=' + $env:REVO_ENABLE)
           )
           Set-Content -Path (Join-Path $run 'Config.ini') -Value $cfg -Encoding ascii
@@ -255,7 +262,8 @@ jobs:
                  '-RunDir', 'run',
                  '-Port', [int]$env:PORT,
                  '-AliveSeconds', [int]$env:ALIVE_SECONDS,
-                 '-TranscriptPath', 'harness/transcript.txt')
+                 '-TranscriptPath', 'harness/transcript.txt',
+                 '-ServeMinutes', [int]$env:SERVE_MINUTES)
           if ($env:STEPS_INLINE) { $a += @('-Steps', $env:STEPS_INLINE) }
           else { $a += @('-StepsFile', $env:STEPS_FILE) }
           & pwsh @a
