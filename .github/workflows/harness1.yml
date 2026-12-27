@@ -111,24 +111,32 @@ jobs:
           arch: x86
 
       - name: Install SQL Server Express
-        if: env.INSTALL_SQL == 'yes'
         shell: pwsh
         timeout-minutes: 25
         run: |
           $sum = $env:GITHUB_STEP_SUMMARY
           function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
-          $installed = $false
+          function SqlOk {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT 1" 2>&1
+            return ($LASTEXITCODE -eq 0)
+          }
+          $ok = $false
           for ($try = 1; $try -le 3; $try++) {
             Note ('choco attempt ' + $try)
             & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
-            Note ('choco rc=' + $LASTEXITCODE)
+            # choco's exit code is not the truth here: setup.exe has returned
+            # -2061893607 ("another install is in progress") on machines where the
+            # instance came up anyway, and that one number cost two whole runs.
+            # The test that matters is whether sqlcmd can talk to the instance.
+            Note ('choco rc=' + $LASTEXITCODE + ' (ignored, the sqlcmd probe decides)')
             $s = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
-            if ($s) { $installed = $true; break }
+            if ($s -and $s.Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue; Start-Sleep -Seconds 10 }
+            if (SqlOk) { $ok = $true; break }
+            Note 'sqlcmd cannot reach the instance yet'
             Start-Sleep -Seconds 30
           }
-          Note ('service present: ' + $installed)
-          if (-not $installed) { exit 1 }
-          if ((Get-Service 'MSSQL$SQLEXPRESS').Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 8 }
+          Note ('sql express usable: ' + $ok)
+          if (-not $ok) { exit 1 }
           $inst = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue).SQLEXPRESS
           if ($inst) {
             $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$inst\MSSQLServer\SuperSocketNetLib\Tcp"
