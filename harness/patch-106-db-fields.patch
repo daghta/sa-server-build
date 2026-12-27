@@ -61,7 +61,7 @@ index 25b4aa3..f0437b0 100644
  	pNoti->m_nDeath			= pResult->m_nDeath;
  	pNoti->m_nWin			= pResult->m_nWin;
 diff --git a/GameServer/Player/State/Login/Logining.cpp b/GameServer/Player/State/Login/Logining.cpp
-index 5fd3ab7..164a979 100644
+index 5fd3ab7..a6df1ca 100644
 --- a/GameServer/Player/State/Login/Logining.cpp
 +++ b/GameServer/Player/State/Login/Logining.cpp
 @@ -240,6 +240,8 @@ Logining::setUserResult( Memento * i_pMemento, IQUERY * i_pQuery )
@@ -73,10 +73,13 @@ index 5fd3ab7..164a979 100644
  	}
  	catch(_com_error &e)
  	{
-@@ -301,6 +303,12 @@ Logining::requestResult( Memento * i_pMemento )
- 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_max_kill_cnt" ), nInt, FALSE );
- 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_max_h_kill_cnt" ), nInt, FALSE );
+@@ -303,6 +305,15 @@ Logining::requestResult( Memento * i_pMemento )
  		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_rank" ), nInt, FALSE );
+ 
+ 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
++		// the parameters below go after @o_sp_rtn because that is where the procedure declares them:
++		// ADO passes them by position, so a parameter appended in the wrong place is read back
++		// as its neighbour (the first run of this change got 55 in @o_sp_rtn that way)
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_cash" ), nInt64, FALSE );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_1" ), nInt, FALSE );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_2" ), nInt, FALSE );
@@ -84,8 +87,8 @@ index 5fd3ab7..164a979 100644
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_4" ), nInt, FALSE );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_5" ), nInt, FALSE );
  
- 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
- 
+ 		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+ 	}
 diff --git a/Share/LogicObject/Player/Result.h b/Share/LogicObject/Player/Result.h
 index a37d564..224d223 100644
 --- a/Share/LogicObject/Player/Result.h
