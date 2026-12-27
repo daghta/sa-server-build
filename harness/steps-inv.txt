@@ -41,8 +41,13 @@ readall 2000
 send 0c 00 cb 02 02 00 77 4b 4e 00 00 00
 readall 2000
 
-# ---- close the screen: 703 CN_ExitShop ----
-send 04 00 bf 02
+# ---- close the screen: 704 SN_ExitShop, 32 bytes, the way the client does it ----
+#   703 has no sender and no handler in the binary; the client closes with 704
+#   and parses the 704 reply. result at +4, money at +8, cash at +16, the
+#   return screen it asks for at +24 - here 1, so an echo is visible against
+#   the zeros. Expect 704 back: +4 = 00, money 9700 (10000 seeded, 300 for the
+#   one-day buy), cash 0, +24 = 01.
+send 20 00 c0 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00
 readall 800
 
 # ---- reopen it: 700 again, and the equipped set must still be there ----
@@ -55,7 +60,7 @@ send 06 00 cd 02 02 00
 readall 2000
 
 # ---- close and reopen once more: every slot must be 0xFFFF ----
-send 04 00 bf 02
+send 20 00 c0 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00
 readall 800
 send 04 00 bc 02
 readall 2000
