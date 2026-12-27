@@ -47,34 +47,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install SQL Server Express
+      - name: Bring SQL Server up (SQL Express, LocalDB if it will not)
         shell: pwsh
-        timeout-minutes: 25
+        timeout-minutes: 30
         run: |
           $sum = $env:GITHUB_STEP_SUMMARY
-          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
-          function SqlOk {
-            $o = & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT 1" 2>&1
-            return ($LASTEXITCODE -eq 0)
-          }
-          $ok = $false
-          for ($try = 1; $try -le 3; $try++) {
-            Note ('choco attempt ' + $try)
-            & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
-            # choco's exit code is not the truth here: setup.exe has returned
-            # -2061893607 ("another install is in progress") on machines where the
-            # instance came up anyway, and that one number cost two whole runs.
-            # The test that matters is whether sqlcmd can talk to the instance.
-            Note ('choco rc=' + $LASTEXITCODE + ' (ignored, the sqlcmd probe decides)')
-            $s = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
-            if ($s -and $s.Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue; Start-Sleep -Seconds 10 }
-            if (SqlOk) { $ok = $true; break }
-            Note 'sqlcmd cannot reach the instance yet'
-            Start-Sleep -Seconds 30
-          }
-          Note ('sql express usable: ' + $ok)
-          if (-not $ok) { exit 1 }
-          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT @@VERSION" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
+          & .\harness\sql-up.ps1
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: no SQL instance came up'; exit 1 }
           exit 0
 
       - name: Create the database and apply the base schema
@@ -83,16 +63,16 @@ jobs:
         run: |
           $sum = $env:GITHUB_STEP_SUMMARY
           function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
-          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          & sqlcmd -S $env:SQL_INSTANCE -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
           # sql/*.sql only: the nested sql/sql folder is not part of the base
           $files = Get-ChildItem 'sql' -Filter *.sql -File | Sort-Object Name
           foreach ($f in $files) {
-            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -i $f.FullName 2>&1
+            $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -i $f.FullName 2>&1
             Note ($f.Name + ' rc=' + $LASTEXITCODE)
             if ($LASTEXITCODE -ne 0) { foreach ($l in $o) { Note ('  ' + $l) }; Note 'STOP: the base schema failed'; exit 1 }
           }
           # SP_GS_MB_LOGIN calls SALOGDB.dbo.SP_GM_CONN_LOG_C, and SALOGDB is not in sql/
-          $o = & sqlcmd -S '.\SQLEXPRESS' -E -b -l 30 -i 'harness\salogdb-stub.sql' 2>&1
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -b -l 30 -i 'harness\salogdb-stub.sql' 2>&1
           foreach ($l in $o) { Note ('salogdb: ' + $l) }
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the SALOGDB stub failed'; exit 1 }
           exit 0
@@ -101,7 +81,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          & .\harness\apply-migrations.ps1 -Server '.\SQLEXPRESS' -Database 'SA2009' -Dir 'sql/migrations' -Only $env:MIGRATION
+          & .\harness\apply-migrations.ps1 -Server $env:SQL_INSTANCE -Database 'SA2009' -Dir 'sql/migrations' -Only $env:MIGRATION
           if ($LASTEXITCODE -ne 0) { Write-Host 'STOP: a migration failed'; exit 1 }
           exit 0
 
@@ -110,7 +90,7 @@ jobs:
         run: |
           $sum = $env:GITHUB_STEP_SUMMARY
           function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
-          $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i 'harness\schema-report.sql' 2>&1
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i 'harness\schema-report.sql' 2>&1
           $rc = $LASTEXITCODE
           $lines = @()
           foreach ($l in $o) { $t = ([string]$l).TrimEnd(); $lines += $t; Note ($t) }

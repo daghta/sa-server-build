@@ -13,7 +13,7 @@
   Add a new file instead.
 #>
 param(
-  [string] $Server   = '.\SQLEXPRESS',
+  [string] $Server   = $(if ($env:SQL_INSTANCE) { $env:SQL_INSTANCE } else { '.\SQLEXPRESS' }),
   [string] $Database = 'SA2009',
   [string] $Dir      = 'sql/migrations',
   [string] $Only     = ''
