@@ -115,6 +115,16 @@ if ($trace.Count -eq 0) {
 # the server writes its own Dev/DB lines through IConsole, which lands in files
 # under the run folder rather than on stdout: print them, that is the server's
 # own account of what it did with each packet
+# IConsole writes to Event.txt in the working folder (Dispatcher/Console/Provider.cpp),
+# so that file holds the server's own Dev/DB lines
+$eventFile = Join-Path $wd 'Event.txt'
+if (Test-Path $eventFile) {
+  Note ('--- Event.txt (' + (Get-Item $eventFile).Length + ' bytes, the server''s own log) ---')
+  Get-Content $eventFile -Tail 120 -ErrorAction SilentlyContinue | ForEach-Object { Note ('  |' + $_) }
+} else {
+  Note '--- Event.txt: not created ---'
+}
+
 $logDir = Join-Path $wd 'log'
 if (Test-Path $logDir) {
   $logs = @(Get-ChildItem $logDir -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)

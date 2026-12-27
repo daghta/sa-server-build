@@ -262,6 +262,7 @@ jobs:
             run/Config.ini
             run/stdout.txt
             run/stderr.txt
+            run/Event.txt
             run/log
             harness/transcript.txt
           if-no-files-found: ignore
