@@ -1,10 +1,9 @@
 -- 008_clan.sql - the clan tables and their procedures, from clan-src/clan3.sql
 -- and clan-src/clan-profile.sql, in one migration so the harness database has them.
 --
--- The two joins onto MB_USR carry COLLATE DATABASE_DEFAULT on the MB_USR side:
--- the 2009 schema's MB_USR.user_no is Korean_Wansung_CI_AS, the clan tables
--- here are the database default, and without it the procedure fails to compile
--- with Msg 468 on any database whose default collation is not Korean.
+-- The joins onto MB_USR carry COLLATE DATABASE_DEFAULT on the MB_USR side:
+-- the 2009 schema's MB_USR.user_no is Korean_Wansung_CI_AS and this database's
+-- default is not, so without it the procedures fail to compile with Msg 468.
 
 /* ============================================================
    Sudden Attack 2009 - clan system, stage 1
@@ -374,16 +373,16 @@ BEGIN
 			CAST(IsNull(C.b_model_id, 0) AS varchar(10)) + '|' +
 			CAST(IsNull(C.b_headskin_id, 0) AS varchar(10)) + '|' +
 			CAST(IsNull(C.b_bodyskin_id, 0) AS varchar(10)) + '|' +
-			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no AND slot_no = 1), 0) AS varchar(10)) + '|' +
-			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no AND slot_no = 2), 0) AS varchar(10)) + '|' +
-			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no AND slot_no = 3), 0) AS varchar(10)) + '|' +
-			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no AND slot_no = 4), 0) AS varchar(10)) + '|' +
-			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no AND slot_no = 5), 0) AS varchar(10)) + '|' +
-			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no AND slot_no = 6), 0) AS varchar(10))
+			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no COLLATE DATABASE_DEFAULT AND slot_no = 1), 0) AS varchar(10)) + '|' +
+			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no COLLATE DATABASE_DEFAULT AND slot_no = 2), 0) AS varchar(10)) + '|' +
+			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no COLLATE DATABASE_DEFAULT AND slot_no = 3), 0) AS varchar(10)) + '|' +
+			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no COLLATE DATABASE_DEFAULT AND slot_no = 4), 0) AS varchar(10)) + '|' +
+			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no COLLATE DATABASE_DEFAULT AND slot_no = 5), 0) AS varchar(10)) + '|' +
+			CAST(IsNull((SELECT TOP 1 item_cd FROM GM_EQUIP WHERE user_no = U.user_no COLLATE DATABASE_DEFAULT AND slot_no = 6), 0) AS varchar(10))
 	FROM	MB_USR U WITH(NOLOCK)
-	LEFT JOIN GM_RESULT R    WITH(NOLOCK) ON R.user_no = U.user_no
-	LEFT JOIN GM_CHARACTER C WITH(NOLOCK) ON C.user_no = U.user_no
-	WHERE	U.user_no = @i_user_no
+	LEFT JOIN GM_RESULT R    WITH(NOLOCK) ON R.user_no = U.user_no COLLATE DATABASE_DEFAULT
+	LEFT JOIN GM_CHARACTER C WITH(NOLOCK) ON C.user_no = U.user_no COLLATE DATABASE_DEFAULT
+	WHERE	U.user_no COLLATE DATABASE_DEFAULT = @i_user_no
 
 	IF @o_result_str IS NULL OR Len(@o_result_str) < 1
 	BEGIN
