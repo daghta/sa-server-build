@@ -82,15 +82,15 @@ if (-not $up) {
 
 # ------------------------------------------------------------------ client
 $clientArgs = @('-NoProfile', '-File', (Join-Path (Resolve-Path 'harness').Path 'packet-client.ps1'),
-  '-Port', $Port, '-Server', '127.0.0.1', '-TranscriptPath', $TranscriptPath)
+  '-Port', $Port, '-Server', '127.0.0.1', '-TranscriptPath', $TranscriptPath, '-NoSummary')
 if ($Steps) { $clientArgs += @('-Steps', $Steps) } else { $clientArgs += @('-StepsFile', $StepsFile) }
 Note ('running: pwsh ' + ($clientArgs -join ' '))
 
 $clientOut = & pwsh @clientArgs 2>&1
 $clientRc = $LASTEXITCODE
-# packet-client.ps1 writes the transcript to the job summary itself; print the
-# same lines to the console only, so the summary does not carry them twice.
-foreach ($l in $clientOut) { Write-Host ([string]$l) }
+# the client prints to stdout and writes the transcript file; this step is the
+# only writer of the job summary, so two processes never touch that file at once
+foreach ($l in $clientOut) { Note ([string]$l) }
 Note ('client exit code: ' + $clientRc)
 
 Start-Sleep -Seconds 2

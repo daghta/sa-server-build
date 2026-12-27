@@ -1,57 +1,77 @@
 # harness/steps-chain.txt
 #
-# The full handshake chain, traced both ways, with real byte counts.
-# Everything the server sends back is printed as hex, as text, and as the
-# [len][cmd] header, with a MISMATCH note when the declared length is not the
-# bytes received. The server's own SG trace (cmd/size per packet, both
-# directions) is printed after the transcript.
+# Two handshakes on the same port, traced both ways, with real byte counts.
+# Every reply prints as hex, as text, and as the [len][cmd] header, with a
+# MISMATCH note when the declared length is not the bytes received. The
+# server's own SG trace (cmd/size per packet, both directions) is printed
+# after the transcript.
 #
-# Frame in this source (Jolyo/NJean/Application/Packet.h):
-#   +0 short length, +2 short command, then the body. No version, no CRC.
-# A packet whose size does not match the struct the handler expects makes the
-# server close the socket, so each first-packet candidate gets its own
-# connection.
+# Frame (Jolyo/NJean/Application/Packet.h): +0 short length, +2 short command,
+# then the body. No version, no CRC. A packet whose size does not match the
+# struct the handler expects makes the server close the socket, so each
+# first-packet candidate gets its own connection.
 #
-# Packet sizes from Jolyo/CasualGame/CasualPacket.h (MSVC x86 packing):
-#   101 LoginRequest      128 bytes  sessionKey long, userNo[21], id[41],
-#                                    nick[37], ip[17], port short, 2 pad
-#   106 LoginReply          6 bytes  result short
-#   104 JoinChannelRequest  6 bytes  channelIndex short
-#   108 JoinChannelReply   10 bytes  result, users, rooms (shorts)
-#   203 AutoJoinRoomRequest 6 bytes  lastRoomIndex short
-#   202 JoinRoomRequest    24 bytes  roomIndex short, pass[17], 1 pad
-#   204 LeaveRoomRequest    4 bytes  header only
+# The reVo path, from the comment at Jolyo/CasualGame/NJeanGate.cpp:602:
+#   client -> 111  (4 bytes, header only)
+#   server -> 112  (36 bytes: length 0x24, command 0x70, 32 random bytes)
+#   client -> 113  (388 bytes: length 0x184, command 0x71, 384 encrypted)
+#   server -> 101  (16 bytes: result byte at +0x04, user_no dword at +0x08)
+#   client -> 687  (52 bytes, no reply)
+#   server -> 565  one per channel, then 567 one per channel
+# Identity comes from the PREAUTH line the launcher writes to port+2.
 #
-# {PORT} and {USER_NO} are substituted from the run.
+# The stock 2009 path (Jolyo/CasualGame/CasualCommon.h):
+#   100 LoginQuery (a query id, not a packet command), 101 LoginRequest,
+#   106 LoginReply, 104 JoinChannelRequest, 108 JoinChannelReply,
+#   202 JoinRoomRequest, 203 AutoJoinRoomRequest, 204 LeaveRoomRequest.
+# Sizes: 101 = 128 bytes, 104 = 6, 108 = 10, 203 = 6, 202 = 24, 204 = 4.
+#
+# {PORT}, {PORT2} and {USER_NO} are substituted from the run.
 
-# ---- A. is the first packet 100, as the newer client's Init suggests? ----
-send 04 00 64 00
+# ================= A. the reVo handshake =================
+# the launcher proves identity on port+2 first; without it 113 answers result 4
+preauth {PORT2} PREAUTH {USER_NO} selftest
+sleep 300
+
+# 111 -> 112: 4 bytes in, expect 36 out (length 0x24, command 112, 32-byte nonce)
+send 04 00 6f 00
+read 36
+
+# 113 -> 101: 388 bytes in (length 0x184, command 0x71, 384 encrypted, zeros
+# here because this server never decrypts them), expect 16 bytes out
+sendpad 388 84 01 71 00
+read 16
+
+# 687 -> no reply of its own, then one 565 per channel and one 567 per channel
+sendpad 52 34 00 af 02
 readall 1500
 close
 open
 
-# ---- B. or 108? ----
+# ================= B. is the first packet 100 or 108 on the stock path? =====
+send 04 00 64 00
+readall 1500
+close
+open
 send 04 00 6c 00
 readall 1500
 close
 open
 
-# ---- C. the stock 2009 login: 101 LoginRequest, 128 bytes ----
+# ================= C. the stock 101 LoginRequest, 128 bytes =================
 sendlogin {USER_NO} ci_player ci_player 127.0.0.1 0
-readall 3000
+readall 2500
 
-# ---- D. join channel 0: 104 ----
+# ================= D. the stock room chain =================
+# 104 join channel 0
 send 06 00 68 00 00 00
-readall 2000
-
-# ---- E. auto join a room: 203, last room index -1 ----
+readall 1500
+# 203 auto join a room, last room index -1
 send 06 00 cb 00 ff ff
-readall 2000
-
-# ---- F. join room 0: 202, roomIndex 0 and an empty password ----
+readall 1500
+# 202 join room 0, empty password
 sendpad 24 18 00 ca 00
-readall 2000
-
-# ---- G. leave the room: 204 ----
+readall 1500
+# 204 leave the room
 send 04 00 cc 00
-readall 2000
+readall 1500

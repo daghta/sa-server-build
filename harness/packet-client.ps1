@@ -20,7 +20,8 @@
     open                   connect (the script opens the socket at the start).
     close                  close the socket.
 
-  {PORT} and {USER_NO} in a step are replaced with -Port and $env:REVO_USER_NO.
+  {PORT} and {PORT2} are replaced with -Port and -Port+2, {USER_NO} with
+  $env:REVO_USER_NO.
 
   Every line is also appended to the job summary and to -TranscriptPath.
 #>
@@ -32,6 +33,7 @@ param(
   [int]    $ConnectTimeoutMs = 3000,
   [int]    $ReadTimeoutMs = 8000,
   [int]    $MaxHexBytes = 64,
+  [switch] $NoSummary,
   [string] $TranscriptPath = ''
 )
 
@@ -44,7 +46,7 @@ $script:full = New-Object System.Collections.Generic.List[string]
 function Say([string] $m) {
   Write-Host $m
   $script:lines.Add($m) | Out-Null
-  if ($env:GITHUB_STEP_SUMMARY) { $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+  if ($env:GITHUB_STEP_SUMMARY -and -not $NoSummary) { $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
 }
 
 function ToHex([byte[]] $b) { return (($b | ForEach-Object { $_.ToString('x2') }) -join ' ') }
@@ -175,6 +177,7 @@ Say '--- transcript ---'
 $client = $null
 $stream = $null
 $failed = $false
+$socketDead = $false
 
 try {
   $client = New-Object System.Net.Sockets.TcpClient
@@ -182,11 +185,13 @@ try {
   Connect-Server $client
   $stream = $client.GetStream()
   $stream.ReadTimeout = $ReadTimeoutMs
+  $socketDead = $false
 
   foreach ($raw in $stepLines) {
     $line = ([string]$raw).Trim()
     if (-not $line) { continue }
     if ($line.StartsWith('#')) { continue }
+    $line = $line -replace '\{PORT2\}', [string]($Port + 2)
     $line = $line -replace '\{PORT\}', [string]$Port
     $line = $line -replace '\{USER_NO\}', [string]$env:REVO_USER_NO
     $parts = $line -split '\s+', 2
@@ -195,6 +200,13 @@ try {
     if ($parts.Length -gt 1) { $rest = $parts[1].Trim() }
     Say ('> ' + $line)
 
+    $needsSocket = @('send', 'sendpad', 'sendlogin', 'read', 'readall')
+    if ($socketDead -and ($needsSocket -contains $verb)) {
+      Say '  skipped: the socket is closed (the next open reconnects)'
+      continue
+    }
+
+    try {
     switch ($verb) {
       'send' {
         $bytes = Parse-Hex $rest
@@ -260,11 +272,13 @@ try {
         Connect-Server $client
         $stream = $client.GetStream()
         $stream.ReadTimeout = $ReadTimeoutMs
+        $socketDead = $false
       }
       'close' {
         if ($client) { $client.Close(); Say 'socket closed' }
         $client = $null
         $stream = $null
+        $socketDead = $true
       }
       'preauth' {
         $p2 = $rest -split '\s+', 2
@@ -289,6 +303,10 @@ try {
         finally { try { $pc.Close() } catch { } }
       }
       default { Say ('unknown step: ' + $verb) }
+    }
+    } catch {
+      Say ('  STEP FAILED: ' + $_.Exception.Message)
+      $socketDead = $true
     }
   }
 } catch {
