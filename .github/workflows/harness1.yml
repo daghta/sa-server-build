@@ -140,6 +140,12 @@ jobs:
             Note ($f.Name + ' rc=' + $LASTEXITCODE)
             if ($LASTEXITCODE -ne 0) { foreach ($l in $o) { Note ('  ' + $l) }; Note 'STOP: schema failed'; exit 1 }
           }
+          # SP_GS_MB_LOGIN calls SALOGDB.dbo.SP_GM_CONN_LOG_C, and SALOGDB is not
+          # in sql/: without this the login query throws and the reply is a failure
+          $o = & sqlcmd -S '.\SQLEXPRESS' -E -b -l 30 -i 'harness\salogdb-stub.sql' 2>&1
+          foreach ($l in $o) { Note ('salogdb: ' + $l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the SALOGDB stub failed'; exit 1 }
+
           # the call lives in a .sql file: passing it through -Q mangles the quoting
           $out = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -i 'harness\register-account.sql' 2>&1
           $rc = $LASTEXITCODE
