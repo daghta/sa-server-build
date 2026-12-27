@@ -177,6 +177,14 @@ jobs:
           $resultCode = $f[0]; $userNo = $f[1]
           Note ('register result_code=' + $resultCode + ' user_no=' + $userNo)
           if ($resultCode -ne '0' -and $resultCode -ne '3') { Note 'STOP: the registration was refused'; exit 1 }
+          # what the result procedure answers for that account, straight from sqlcmd:
+          # a zero in the 106 has to be told apart from a zero in the database
+          $chk = Join-Path $PWD 'harness\check-result-proc.sql'
+          $txt = (Get-Content $chk -Raw) -replace '\$\(USER_NO\)', $userNo
+          Set-Content -Path $chk -Value $txt -NoNewline
+          $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $chk 2>&1
+          foreach ($l in $o) { Note ('result-proc: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the result-procedure check failed'; exit 1 }
           "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           exit 0
 
