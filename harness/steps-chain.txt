@@ -1,27 +1,33 @@
 # harness/steps-chain.txt
 #
 # The stock login chain of this build, traced both ways, with real byte counts.
-# Every reply prints as hex, as text, and as the [len][cmd] header, with a
-# MISMATCH note when the declared length is not the bytes received.
 #
-# This is the GameServer.exe protocol (Share/Packet/Login.h), not the casual
-# gate: cmd 100 is CQ_Login, 101 is SA_Login, 106 is SN_MyProperty.
-# In the Init state any command other than 100 (or the Netmarble variant) makes
-# the server close the socket, which is why every other probe goes unanswered.
+# Frame on this wire (Jolyo/NJean/Application/Packet.h and PacketCheckSum.h):
+#   [length:2 LE][command:2 LE][body][0x10 0x10]
+# The length counts the packet WITHOUT the 2-byte trailer. The receiver waits
+# for length+2 bytes and then checks that the last two are 0x10 0x10, so a
+# packet sent without the trailer is never dispatched at all: that is why every
+# earlier run got no reply and no trace line.
 #
-# CQ_Login, sizeof 635 but Set() trims it:
-#   +0 short length, +2 short command, +4 ip[17], +21 userNo[13],
-#   +34 memo (1 byte for an empty one)  -> 35 bytes on the wire
-# SA_Login, sizeof 213 but Set() trims it: result byte at +4, index int at +8,
-#   then up to 201 bytes of text -> 13 bytes when the text is empty.
+# The login is cmd 100 CQ_Login (Share/Packet/Login.h): ip[17], userNo[13] and
+# an empty memo, 35 bytes, plus the trailer = 37 on the wire. The server answers
+# 101 SA_Login and then 106 SN_MyProperty once the login succeeds.
+# In the Init state any other command makes the server close the socket.
+#
 # {PORT}, {PORT2} and {USER_NO} are substituted from the run.
 
-# ---- 1. a 4-byte cmd 100: the length the old harness sent ----
-send 04 00 64 00
+# ---- 1. a 4-byte cmd 100 with no trailer: nothing should come back ----
+sendraw 04 00 64 00
 readall 800
 close
 open
 
-# ---- 2. the real login request: cmd 100, 35 bytes ----
+# ---- 2. the same 4-byte cmd 100 with the trailer: the server should react ----
+send 04 00 64 00
+readall 1500
+close
+open
+
+# ---- 3. the real login request: cmd 100, 35 bytes + trailer ----
 sendlogin 127.0.0.1 {USER_NO}
 readall 4000

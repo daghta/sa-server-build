@@ -9,7 +9,10 @@
   Steps come from a file (-StepsFile) or inline (-Steps, separated by ';').
   One step per line, '#' starts a comment:
 
-    send <hex>             send these bytes. Spaces, commas and 0x are ignored.
+    send <hex>             send these bytes, plus the 0x10 0x10 trailer.
+                           Spaces, commas and 0x are ignored. -NoCheckSum
+                           sends the bytes exactly as written.
+    sendraw <hex>          send exactly these bytes, no trailer.
     sendpad <total> <hex>  send <total> bytes: the hex at the front, zeros after.
     read <n>               read up to <n> bytes, waiting for them until the timeout.
     readall <ms>           read until the server has been quiet for <ms>.
@@ -34,6 +37,7 @@ param(
   [int]    $ReadTimeoutMs = 8000,
   [int]    $MaxHexBytes = 64,
   [switch] $NoSummary,
+  [switch] $NoCheckSum,
   [string] $TranscriptPath = ''
 )
 
@@ -83,7 +87,14 @@ function Show-Packet([string] $dir, [byte[]] $b, [switch] $raw) {
     $len = [BitConverter]::ToUInt16($b, 0)
     $id = [BitConverter]::ToUInt16($b, 2)
     $note = ''
-    if ($len -ne $b.Length) { $note = '  <-- MISMATCH: the header says ' + $len + ', the packet has ' + $b.Length }
+    # the length field counts the packet without the 2-byte 0x10 0x10 trailer,
+    # so a declared length of size-2 is correct, not a mismatch
+    $trailer = ($b.Length -ge 2 -and $b[$b.Length - 2] -eq 0x10 -and $b[$b.Length - 1] -eq 0x10)
+    if ($trailer -and $len -eq ($b.Length - 2)) {
+      $note = ' (+2 trailer)'
+    } elseif ($len -ne $b.Length) {
+      $note = '  <-- MISMATCH: the header says ' + $len + ', the packet has ' + $b.Length
+    }
     Say ('  hdr: len=' + $len + ' id=' + $id + ' (0x' + $id.ToString('x4') + ')' + $note)
     $script:full.Add('  hdr: len=' + $len + ' id=' + $id + ' (0x' + $id.ToString('x4') + ')' + $note)
   } elseif ($b.Length -ge 2) {
@@ -101,6 +112,19 @@ function Put-Ascii([byte[]] $buf, [int] $off, [string] $s, [int] $max) {
   $b = [System.Text.Encoding]::ASCII.GetBytes($s)
   $n = [Math]::Min($b.Length, $max)
   if ($n -gt 0) { [Array]::Copy($b, 0, $buf, $off, $n) }
+}
+
+function Add-CheckSum([byte[]] $b) {
+  # every packet on this wire carries a 2-byte trailer of 0x10 0x10
+  # (Jolyo/NJean/Session/PacketCheckSum.h, CheckSumType TwoByteZoroOne), and the
+  # length field counts the packet without the trailer. Without it the receiver
+  # keeps waiting for bytes that never come and nothing is ever dispatched.
+  if ($NoCheckSum) { return ,$b }
+  $out = New-Object byte[] ($b.Length + 2)
+  [Array]::Copy($b, 0, $out, 0, $b.Length)
+  $out[$b.Length] = 0x10
+  $out[$b.Length + 1] = 0x10
+  return ,$out
 }
 
 function Parse-Hex([string] $s) {
@@ -209,6 +233,13 @@ try {
     try {
     switch ($verb) {
       'send' {
+        $bytes = Add-CheckSum (Parse-Hex $rest)
+        Show-Packet 'out' $bytes
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush()
+      }
+      'sendraw' {
+        # exactly the bytes written, no trailer: to show what the trailer changes
         $bytes = Parse-Hex $rest
         Show-Packet 'out' $bytes
         $stream.Write($bytes, 0, $bytes.Length)
@@ -222,6 +253,7 @@ try {
         if ($prefix.Length -gt $total) { throw ('sendpad: prefix is longer than the ' + $total + ' byte packet') }
         $bytes = New-Object byte[] $total
         [Array]::Copy($prefix, 0, $bytes, 0, $prefix.Length)
+        $bytes = Add-CheckSum $bytes
         Show-Packet 'out' $bytes
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()
@@ -244,6 +276,7 @@ try {
         Put-Ascii $bytes 4  $ip 16
         Put-Ascii $bytes 21 $userNo 12
         if ($memoBytes.Length -gt 0) { [Array]::Copy($memoBytes, 0, $bytes, 34, $memoBytes.Length) }
+        $bytes = Add-CheckSum $bytes
         Show-Packet 'out' $bytes
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()
