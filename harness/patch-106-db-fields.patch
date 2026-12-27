@@ -61,7 +61,7 @@ index 25b4aa3..f0437b0 100644
  	pNoti->m_nDeath			= pResult->m_nDeath;
  	pNoti->m_nWin			= pResult->m_nWin;
 diff --git a/GameServer/Player/State/Login/Logining.cpp b/GameServer/Player/State/Login/Logining.cpp
-index 5fd3ab7..ef45f72 100644
+index 5fd3ab7..164a979 100644
 --- a/GameServer/Player/State/Login/Logining.cpp
 +++ b/GameServer/Player/State/Login/Logining.cpp
 @@ -240,6 +240,8 @@ Logining::setUserResult( Memento * i_pMemento, IQUERY * i_pQuery )
@@ -73,6 +73,19 @@ index 5fd3ab7..ef45f72 100644
  	}
  	catch(_com_error &e)
  	{
+@@ -301,6 +303,12 @@ Logining::requestResult( Memento * i_pMemento )
+ 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_max_kill_cnt" ), nInt, FALSE );
+ 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_max_h_kill_cnt" ), nInt, FALSE );
+ 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_rank" ), nInt, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_cash" ), nInt64, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_1" ), nInt, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_2" ), nInt, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_3" ), nInt, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_4" ), nInt, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_emblem_5" ), nInt, FALSE );
+ 
+ 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
+ 
 diff --git a/Share/LogicObject/Player/Result.h b/Share/LogicObject/Player/Result.h
 index a37d564..224d223 100644
 --- a/Share/LogicObject/Player/Result.h
