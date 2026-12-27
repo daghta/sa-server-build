@@ -285,6 +285,10 @@ try {
       if ($null -eq $stream2) { Say '  skipped: the second socket is not open (use open2)'; continue }
       $s = $stream2
     }
+    # every line the second socket sends or receives is tagged, so the transcript
+    # shows which connection a frame arrived on: out2 / in2 packet N
+    $tag = ''
+    if ($second) { $tag = '2' }
 
     $needsSocket = @('send', 'sendpad', 'sendlogin', 'read', 'readall')
     if (-not $second -and $socketDead -and ($needsSocket -contains $verb)) {
@@ -296,14 +300,14 @@ try {
     switch ($verb) {
       'send' {
         $bytes = Add-CheckSum (Parse-Hex $rest)
-        Show-Packet 'out' $bytes
+        Show-Packet ('out' + $tag) $bytes
         $s.Write($bytes, 0, $bytes.Length)
         $s.Flush()
       }
       'sendraw' {
         # exactly the bytes written, no trailer: to show what the trailer changes
         $bytes = Parse-Hex $rest
-        Show-Packet 'out' $bytes
+        Show-Packet ('out' + $tag) $bytes
         $s.Write($bytes, 0, $bytes.Length)
         $s.Flush()
       }
@@ -316,7 +320,7 @@ try {
         $bytes = New-Object byte[] $total
         [Array]::Copy($prefix, 0, $bytes, 0, $prefix.Length)
         $bytes = Add-CheckSum $bytes
-        Show-Packet 'out' $bytes
+        Show-Packet ('out' + $tag) $bytes
         $s.Write($bytes, 0, $bytes.Length)
         $s.Flush()
       }
@@ -339,20 +343,20 @@ try {
         Put-Ascii $bytes 21 $userNo 12
         if ($memoBytes.Length -gt 0) { [Array]::Copy($memoBytes, 0, $bytes, 34, $memoBytes.Length) }
         $bytes = Add-CheckSum $bytes
-        Show-Packet 'out' $bytes
+        Show-Packet ('out' + $tag) $bytes
         $s.Write($bytes, 0, $bytes.Length)
         $s.Flush()
       }
       'read' {
         $n = [int]$rest
         $got = Read-Exact $s $n 'in'
-        if ($null -ne $got) { Show-Stream $got 'in' } else { Say 'in: nothing' }
+        if ($null -ne $got) { Show-Stream $got ('in' + $tag) } else { Say ('in' + $tag + ': nothing') }
       }
       'readall' {
         $ms = 800
         if ($rest) { $ms = [int]$rest }
         $got = Read-All $s $ms 'in'
-        if ($null -ne $got) { Show-Stream $got 'in' } else { Say 'in: nothing' }
+        if ($null -ne $got) { Show-Stream $got ('in' + $tag) } else { Say ('in' + $tag + ': nothing') }
       }
       'sleep' {
         $ms = 500
