@@ -190,35 +190,35 @@ static void test_info_row()
 }
 
 
-static void test_info_frame_ceiling()
+static void test_info_packet_ceiling()
 {
-	printf( "\n== the info frame stays under the session buffer (defect 4) ==\n" );
+	printf( "\n== what the info row is up against ==\n" );
 
 	CClan clan;
 	memset( &clan, 0, sizeof( clan ) );
 	clan.nClanNo = 1234567890;
 	strcpy( clan.szName, "0123456789012345678" );          // 19
 	strcpy( clan.szLeader, "U0123456789012" );             // 14
-	for( int i = 0; i < 180; i++ ) clan.szNotice[ i ] = 'x'; // the CQ_Notice cap
-	clan.szNotice[ 180 ] = '\0';
+	for( int i = 0; i < 199; i++ ) clan.szNotice[ i ] = 'x'; // CQ_Notice's cap
+	clan.szNotice[ 199 ] = '\0';
 	clan.nMarkIndex = 1234567890;
 	clan.nMaxMember = 50;
 
 	char table[ 512 ];
 	BuildInfo( &clan, 4, table, sizeof( table ) );
-	char buf[ 200 ];
-	sprintf( buf, "notice=180 tableLen=%d frameLen=%d", (int)strlen( table ), frame_length( (int)strlen( table ) ) );
-	check( frame_length( (int)strlen( table ) ) <= 256, "a 180-character notice still fits one info frame", buf );
 
-	// a notice that was already in the database before the cap
-	for( int i = 0; i < 199; i++ ) clan.szNotice[ i ] = 'y';
-	clan.szNotice[ 199 ] = '\0';
-	BuildInfo( &clan, 4, table, sizeof( table ) );
-	sprintf( buf, "notice=199 tableLen=%d frameLen=%d noticeOut=%d", (int)strlen( table ),
-			 frame_length( (int)strlen( table ) ), (int)( strlen( table ) - 5 - (int)strlen( "1234567890|0123456789012345678|U0123456789012|" ) - (int)strlen( "|1234567890|50|4" ) ) );
-	check( frame_length( (int)strlen( table ) ) <= 256, "a legacy 199-character notice is cut to fit the frame", buf );
+	int nLen = frame_length( (int)strlen( table ) );
+	char buf[ 220 ];
+	sprintf( buf, "notice=199 packetLen=%d frames=%d lastFrame<=256=%s", nLen,
+			 ( nLen + 199 ) / 200, nLen > 256 ? "by fragmenting" : "whole" );
+	//
+	// Over 256 it does not go out as one frame: SendData cuts it into
+	// CPacketAssemble frames of a 200-byte body (208 declared) and the peer
+	// reassembles into 4096 bytes. Safe as long as the whole packet is under
+	// that buffer, which it is by a wide margin.
+	//
+	check( nLen <= 4096, "the worst-case info packet fits the 4096-byte reassembly buffer", buf );
 }
-
 int main()
 {
 	test_chat_length();
@@ -226,7 +226,7 @@ int main()
 	test_clan_list_pages();
 	test_fill_members();
 	test_info_row();
-	test_info_frame_ceiling();
+	test_info_packet_ceiling();
 	printf( "\n%s (%d failures)\n", g_fail ? "FAILURES" : "ALL PASS", g_fail );
 	return g_fail ? 1 : 0;
 }

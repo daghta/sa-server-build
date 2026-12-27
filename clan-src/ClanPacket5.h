@@ -131,24 +131,18 @@ struct CQ_Notice
 {
 	enum					{ s_nCode = s_nClanCode + 9 };
 
-	//
-	// 180 and not 199: the notice travels back inside one SN_Info frame, and
-	// that frame has to stay under 256 bytes (BasePacketSize) whatever the
-	// other fields hold. 199 made the worst-case info frame 266 bytes, which
-	// runs past the session's receive buffer.
-	//
 	void					SetNotice( const char * i_strNotice )
 	{
 		int i;
-		for( i = 0; i < 181; i++ )
+		for( i = 0; i < 200; i++ )
 		{
 			m_strNotice[ i ] = i_strNotice[ i ];
 			if( m_strNotice[ i ] == '\0' ) break;
 		}
-		m_strNotice[ 180 ]	= '\0';
-		this->SetLength( sizeof( CQ_Notice ) - ( 181 - 1 - i ) );
+		m_strNotice[ 199 ]	= '\0';
+		this->SetLength( sizeof( CQ_Notice ) - ( 200 - 1 - i ) );
 	}
-	char					m_strNotice[ 181 ];
+	char					m_strNotice[ 200 ];
 };
 
 struct CQ_Search

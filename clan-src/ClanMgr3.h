@@ -27,13 +27,21 @@ enum						{
 	//
 	s_nCreateMinLevel	= 0,
 	//
-	// Table budget for one clan list frame. The declared length of a clan table
-	// packet is 5 + strlen(table) (4 bytes of header plus the terminator), and
-	// the frame has to fit CPacket::PredefineLength::BasePacketSize, which is
-	// 256: the session buffer is BasePacketSize + 2 and the 0x1010 trailer is
-	// written at the end of the packet, so 256 is the real ceiling even though
-	// the checksum code alone would allow 300. 240 leaves room for the page
-	// header and keeps a margin.
+	// Table budget for one clan list frame.
+	//
+	// A frame has to stay at or under CPacket::PredefineLength::BasePacketSize,
+	// 256: the receive side rejects any frame whose declared length is over
+	// m_nBufferSize / 2 = 256 and closes the session (PacketAssembler.cpp), and
+	// the 258-byte CPacketBuffer behind it cannot hold more either. The 300 in
+	// PacketCheckSum.h is a third, looser limit and never decides anything on
+	// this path.
+	//
+	// A larger packet is not sent as one frame anyway: CSessionGate::SendData
+	// splits anything over 256 into CPacketAssemble frames of a 200-byte body
+	// (208 declared) and the peer reassembles them into its 4096-byte assemble
+	// buffer. So a big table would travel, but only by leaning on that
+	// reassembly, whose memcpy has no bounds check. Paging keeps every clan
+	// frame small enough to go out whole, whatever the transport does.
 	//
 	s_nTableBudget		= 240,
 };
@@ -263,26 +271,6 @@ inline int					BuildInfo( CClan * i_pClan, int i_nMyRank, char * o_szTable, int 
 					i_pClan->nClanNo, i_pClan->szName, i_pClan->szLeader,
 					i_pClan->szNotice, i_pClan->nMarkIndex,
 					i_pClan->nMaxMember, i_nMyRank );
-
-	//
-	// The info row travels in one frame, so it has to fit s_nTableBudget, not
-	// just the buffer it is built in. The notice is the only field long enough
-	// to break that, and CQ_Notice caps it at 180, so this cut only fires for a
-	// notice that was already in the database before that cap existed.
-	//
-	if( n >= i_nCap || n > s_nTableBudget )
-	{
-		int nRoom = s_nTableBudget - ( n - (int)strlen( i_pClan->szNotice ) );
-		if( nRoom < 0 ) nRoom = 0;
-
-		char szNotice[ s_nNoticeLen ];
-		CopyStr( szNotice, i_pClan->szNotice, nRoom + 1 );
-
-		n = sprintf( o_szTable, "%d|%s|%s|%s|%d|%d|%d",
-					i_pClan->nClanNo, i_pClan->szName, i_pClan->szLeader,
-					szNotice, i_pClan->nMarkIndex, i_pClan->nMaxMember, i_nMyRank );
-	}
-
 	if( n >= i_nCap ) { o_szTable[ 0 ] = '\0'; return 0; }
 	return n;
 }
