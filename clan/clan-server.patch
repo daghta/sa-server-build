@@ -749,7 +749,7 @@ index 0000000..16bfa94
 +} /* Clan */				} /* Service */				} /* Packet */
 +
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index 3ed6c41..8ac7e48 100644
+index 3ed6c41..70bf348 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
 @@ -1,432 +1,1163 @@
@@ -1589,7 +1589,7 @@ index 3ed6c41..8ac7e48 100644
 +{
 +	namespace				Q = ::GameServer::Query;
 +
-+	ClanTrace( "Clan\tinfo\t%s\tclans=%d\tcode=%d", i_pMemento->GetUserNo().GetCSTR(), s_nClanCount,
++	ClanTrace( "Clan\tinfo\t%s\tclans=%d\tcode=%d", i_pMemento->GetUserNo().GetCSTR(), ::GameServer::Clan::s_nClanCount,
 +				(int)Q::Clan::E_CODE::REQ_INFO );
 +
 +	try
