@@ -57,8 +57,8 @@ IF OBJECT_ID(N'dbo.CLAN', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.CLAN (
         clan_no      INT IDENTITY(1,1) NOT NULL,
-        clan_name    NVARCHAR(20)      NOT NULL,
-        leader_no    VARCHAR(14)       NOT NULL,
+        clan_name    NVARCHAR(20)      COLLATE Korean_Wansung_CI_AS NOT NULL,
+        leader_no    VARCHAR(14)       COLLATE Korean_Wansung_CI_AS NOT NULL,
         clan_notice  NVARCHAR(200)     NULL,
         mark_index   INT               NOT NULL CONSTRAINT DF_CLAN_mark DEFAULT (0),
         max_member   INT               NOT NULL CONSTRAINT DF_CLAN_max  DEFAULT (50),
@@ -74,7 +74,7 @@ GO
 IF OBJECT_ID(N'dbo.CLAN_MEMBER', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.CLAN_MEMBER (
-        user_no    VARCHAR(14) NOT NULL,
+        user_no    VARCHAR(14) COLLATE Korean_Wansung_CI_AS NOT NULL,
         clan_no    INT         NOT NULL,
         clan_rank  INT         NOT NULL CONSTRAINT DF_CM_rank DEFAULT (4),
         join_time  DATETIME    NOT NULL CONSTRAINT DF_CM_time DEFAULT (GETDATE()),
