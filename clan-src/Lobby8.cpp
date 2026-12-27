@@ -48,6 +48,34 @@ void						ClanTrace( const char * i_szFormat, ... )
 	::Dispatcher::ICONSOLE()->Write( strLog );
 }
 
+//
+// Splits one pipe separated row in place and keeps the empty fields. strtok
+// drops them, and the clan info row has one: a clan that never set a notice
+// returns "...|leader||0|50|0", so strtok shifts every field after the
+// notice left and the rank comes back as a missing token.
+//
+int							ClanSplit( char * i_szRow, char * o_pFields[], int i_nMax )
+{
+	int						nCount		= 0;
+	char *					p			= i_szRow;
+
+	while( p != NULL && nCount < i_nMax )
+	{
+		char *				pCr			= strchr( p, '\r' );
+		if( pCr != NULL ) *pCr = '\0';
+
+		o_pFields[ nCount++ ]	= p;
+
+		char *				pBar		= strchr( p, '|' );
+		if( pBar == NULL ) break;
+
+		*pBar					= '\0';
+		p						= pBar + 1;
+	}
+
+	return nCount;
+}
+
 } /* anonymous */
 
 namespace Login {
@@ -703,15 +731,15 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 			char szWork[ 1024 ];
 			CopyStr( szWork, pRows, sizeof( szWork ) );
 
-			char * pTok		= strtok( szWork, "|" );
-			if( pTok == NULL ) { this->sendClanResult( i_pMemento, 9 ); return; }
-			int nClanNo		= atoi( pTok );
-			char * pName	= strtok( NULL, "|" );
-			char * pLeader	= strtok( NULL, "|" );
-			char * pNotice	= strtok( NULL, "|" );
-			char * pMark	= strtok( NULL, "|" );
-			char * pMax		= strtok( NULL, "|" );
-			char * pRank	= strtok( NULL, "\r" );
+			char * pField[ 7 ] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+			if( ClanSplit( szWork, pField, 7 ) < 7 ) { this->sendClanResult( i_pMemento, 9 ); return; }
+			int nClanNo		= atoi( pField[ 0 ] );
+			char * pName	= pField[ 1 ];
+			char * pLeader	= pField[ 2 ];
+			char * pNotice	= pField[ 3 ];
+			char * pMark	= pField[ 4 ];
+			char * pMax		= pField[ 5 ];
+			char * pRank	= pField[ 6 ];
 			if( pName == NULL || pRank == NULL ) { this->sendClanResult( i_pMemento, 9 ); return; }
 
 			CClan * pClan	= FindByNo( nClanNo );
