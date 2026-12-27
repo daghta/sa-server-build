@@ -1950,17 +1950,19 @@ index 0000000..f725823
 +} /* ShopList */			} /* Login */				} /* State */
 +} /* Player */				} /* GameServer */
 diff --git a/GameServer/Query.h b/GameServer/Query.h
-index 7710d7f..f2e5d25 100644
+index 7710d7f..86a2f79 100644
 --- a/GameServer/Query.h
 +++ b/GameServer/Query.h
-@@ -57,4 +57,20 @@ struct Shop
+@@ -57,4 +57,22 @@ struct Shop
  	};	/* ENUM */			};	/* E_CODE */
  };
  
 +struct Clan
 +{
 +	struct E_CODE {			enum ENUM {
-+		REQ_CREATE			= 400,
++		// 500, not 400: Query::Shop already owns 400-405, and a shared code
++		// made OnShop::OnResponse answer a clan query with a shop packet.
++		REQ_CREATE			= 500,
 +		REQ_INFO,
 +		REQ_MEMBERS,
 +		REQ_APPLY,
