@@ -258,7 +258,10 @@ jobs:
           # which would have removed the shop from the lobby silently, so
           # clan/clan-server-integrated.patch carries those back.
           $clan = 'clan/clan-server-integrated.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan)) {
+          # the match start: 400 with the index SAREVO does not send, and the
+          # one-player gate in 403 behind an explicit Config.ini switch
+          $match = 'harness/match-start.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan, $match)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"
@@ -309,7 +312,8 @@ jobs:
             'CHATTING_PATH=.\log',
             'channels=1|Channel 1',
             'Name=CI-Server',
-            ('revo_enable=' + $env:REVO_ENABLE)
+            ('revo_enable=' + $env:REVO_ENABLE),
+            'solo_start=0'
           )
           Set-Content -Path (Join-Path $run 'Config.ini') -Value $cfg -Encoding ascii
           Note ('Config.ini written: Port=' + $env:PORT + ' revo_enable=' + $env:REVO_ENABLE)
@@ -328,6 +332,25 @@ jobs:
           & pwsh @a
           exit $LASTEXITCODE
 
+      - name: Solo start with the gate open (solo_start=1)
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
+          # the same steps file that was refused with 404 ALONE above, run
+          # against a server whose Config.ini says solo_start=1. The rule in
+          # isRunnable is untouched: this is the switch, and it is the only
+          # thing that changes between the two runs.
+          $cfg = Join-Path 'run' 'Config.ini'
+          $t = [System.IO.File]::ReadAllText($cfg)
+          if ($t -notmatch 'solo_start=0') { Note 'STOP: solo_start is not in run\Config.ini'; exit 1 }
+          $t = $t -replace 'solo_start=0', 'solo_start=1'
+          [System.IO.File]::WriteAllText($cfg, $t, (New-Object System.Text.ASCIIEncoding))
+          Note '--- Config.ini: solo_start=1 ---'
+          Get-Content $cfg | ForEach-Object { Note ('  |' + $_) }
+          & pwsh -NoProfile -File '.\harness\run-harness.ps1' -RunDir 'run' -Port ([int]$env:PORT) -AliveSeconds ([int]$env:ALIVE_SECONDS) -StepsFile 'harness/steps-match-solo.txt' -TranscriptPath 'harness/transcript-solo-open.txt'
+          exit 0
+
       - name: Keep the logs and the transcript
         if: always()
         uses: actions/upload-artifact@v4
@@ -340,4 +363,5 @@ jobs:
             run/Event.txt
             run/log
             harness/transcript.txt
+            harness/transcript*.txt*
           if-no-files-found: ignore

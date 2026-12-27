@@ -1,0 +1,26 @@
+# harness/steps-match-solo.txt
+#
+# One player, the whole start chain. The same file runs twice in the job:
+# once with solo_start unset, where the captain is refused with 404 ALONE,
+# and once with solo_start=1 in Config.ini, where the match starts.
+#
+#   403 CN_Start -> 407 SN_PlayReady + 408 SN_Host -> 409 CN_Host -> 301 SN_Play
+
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00
+readall 1500
+
+# the captain starts alone
+send 04 00 93 01
+sleep 400
+readall 1500
+
+# and answers as the host
+send 08 00 99 01 00 00 22 33
+sleep 400
+readall 1500
+
+close

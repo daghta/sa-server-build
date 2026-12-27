@@ -1,0 +1,73 @@
+# harness/steps-match.txt
+#
+# The match start, end to end, on two sockets. Every frame is the shape the
+# SAREVO client puts on the wire, not the shape the 2009 source would.
+#
+# Frame: [length:2 LE][command:2 LE][body][0x10 0x10]; the length counts the
+# packet without the trailer. Every frame here is far under the 256 byte cap
+# (the largest is the 64 byte room create).
+#
+#   400 NN_Ready   12 bytes, int index at +4, bool ready at +8.
+#                  SAREVO's builder (0x1014FBF0) writes only the byte at +8, so
+#                  the index arrives as 0. The server has to take that as
+#                  "the player on this connection".
+#   403 CN_Start    4 bytes.
+#   407 SN_PlayReady / 408 SN_Host  out, to the player who will host.
+#   409 CN_Host     8 bytes, byte result at +4, word port at +6.
+#   301 SN_Play     out, int host index at +4, bool spectator at +8,
+#                  word port at +10, IP text at +12.
+#
+# player 1 = the captain (index 0 on a fresh server), player 2 = the joiner.
+
+# ---- player 1: login, enter channel 0, create a RESPAWN room ----
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 31 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00
+readall 1500
+
+# ---- the rule as it stands: one player in the room is refused ----
+# The captain is alone, so isRunnable counts one ready player and OnStart
+# answers 404 SN_StartFail with result 1 (ALONE). This is the 2009 rule in a
+# release build, and it is still in force here: solo_start is unset.
+send 04 00 93 01
+readall 1500
+
+# ---- player 2: login, enter the channel, join the room ----
+open2
+sendlogin2 127.0.0.1 {USER_NO2}
+readall2 1500
+send2 05 00 ca 00 00
+readall2 1500
+sendpad2 23 17 00 5e 02 01 00
+readall2 1500
+
+# ---- player 2 readies: index 0 exactly as SAREVO sends it ----
+# The captain is not allowed to ready (OnReady returns for the captain), so
+# this has to come from player 2. Before the fix the server dropped it on the
+# index compare and player 2 stayed not-ready forever; now player 1 must see
+# the ready relayed back with player 2's real server index stamped on it.
+send2 0c 00 90 01 00 00 00 00 01 00 00 00
+sleep 300
+readall 1200
+readall2 1200
+
+# ---- player 1 presses start ----
+# Expect on socket 1: 407 SN_PlayReady, then 408 SN_Host with the port and the
+# address SAREVO reads. Expect on socket 2: 407 SN_PlayReady.
+send 04 00 93 01
+sleep 400
+readall 1500
+readall2 1500
+
+# ---- player 1 answers as the host: 409 CN_Host, result 0, port 0x2211 ----
+# Expect 301 SN_Play on both sockets: host index, spectator flag, port 0x2211
+# and the host's address. That is the packet the client starts the match on.
+send 08 00 99 01 00 00 11 22
+sleep 400
+readall 1500
+readall2 1500
+
+close2
+close

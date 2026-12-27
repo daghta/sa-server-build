@@ -100,7 +100,7 @@ Note ('client exit code: ' + $clientRc)
 # the extra transcripts, one client run each: the room two-player flow, the shop
 # and the inventory. Each gets its own transcript file; the second socket the room
 # steps use comes from packet-client.ps1's open2/send2/read2 verbs.
-foreach ($extraSteps in @('steps-room2.txt', 'steps-shop.txt', 'steps-inv.txt', 'steps-clan.txt')) {
+foreach ($extraSteps in @('steps-room2.txt', 'steps-shop.txt', 'steps-inv.txt', 'steps-clan.txt', 'steps-match.txt', 'steps-match-solo.txt')) {
   $p2 = Join-Path (Resolve-Path 'harness').Path $extraSteps
   if (-not (Test-Path $p2)) { Note ('--- ' + $extraSteps + ': not in this branch, skipped ---'); continue }
   Note ('--- ' + $extraSteps + ' ---')
