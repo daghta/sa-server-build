@@ -749,10 +749,10 @@ index 0000000..16bfa94
 +} /* Clan */				} /* Service */				} /* Packet */
 +
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index 3ed6c41..70bf348 100644
+index 3ed6c41..d5ed8ec 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
-@@ -1,432 +1,1163 @@
+@@ -1,432 +1,1172 @@
 -#include "StdAfx.h"
 -
 -#include "./Lobby.h"
@@ -1849,6 +1849,10 @@ index 3ed6c41..70bf348 100644
 +		nRtn				= -99;
 +	}
 +
++	ClanTrace( "Clan\tresponse\t%s\tcode=%d\trtn=%d\tresult=%d\trows=%s\tfirst=[%.40s]",
++				i_pMemento->GetUserNo().GetCSTR(), (int)i_pQuery->GetCode(), nRtn,
++				(int)i_pQuery->GetResult(), pRows == NULL ? "null" : "set", pRows == NULL ? "" : pRows );
++
 +	switch( i_pQuery->GetCode() )
 +	{
 +	case Q::Clan::E_CODE::REQ_CREATE :
@@ -1872,7 +1876,12 @@ index 3ed6c41..70bf348 100644
 +
 +	case Q::Clan::E_CODE::REQ_INFO :
 +		{
-+			if( nRtn != 0 || pRows == NULL )	{ this->sendClanResult( i_pMemento, 1 ); return; }
++			//
++			// No clan and an empty table are the same answer here: the procedure
++			// reports -5 when the account is in no clan, but an empty result string
++			// with rtn 0 means the same thing, and 9 is reserved for a real fault.
++			//
++			if( nRtn != 0 || pRows == NULL || pRows[ 0 ] == '\0' )	{ this->sendClanResult( i_pMemento, 1 ); return; }
 +
 +			//
 +			// clanNo|name|leader|notice|mark|maxMember|myRank
