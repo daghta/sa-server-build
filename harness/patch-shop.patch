@@ -21,10 +21,10 @@ index b63b060..112c962 100644
      <ClCompile Include="Player\State\Login\Character.cpp" />
 diff --git a/GameServer/Player/State/CommonProcess/OnShop.cpp b/GameServer/Player/State/CommonProcess/OnShop.cpp
 new file mode 100755
-index 0000000..fa37bdf
+index 0000000..91445fa
 --- /dev/null
 +++ b/GameServer/Player/State/CommonProcess/OnShop.cpp
-@@ -0,0 +1,540 @@
+@@ -0,0 +1,546 @@
 +#include "StdAfx.h"
 +
 +#include "./OnShop.h"
@@ -376,7 +376,13 @@ index 0000000..fa37bdf
 +
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GM_SHOP_BUY" ) );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 12 );
-+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_class1" ), pPending->cClass1, TRUE );
++		// the CHAR overload of Build is not used anywhere else in this server and
++		// throws inside ADO, so a one-character string is what goes out
++		char szClass1[ 2 ];
++		szClass1[ 0 ] = pPending->cClass1;
++		szClass1[ 1 ] = '\0';
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_class1" ), STRING( szClass1 ), TRUE, 1 );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_class2" ), STRING( pPending->szClass2 ), TRUE, 2 );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_item_index" ), i_nIndex, TRUE );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_period" ), i_nPeriod, TRUE );
