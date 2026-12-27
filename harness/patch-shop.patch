@@ -21,7 +21,7 @@ index b63b060..112c962 100644
      <ClCompile Include="Player\State\Login\Character.cpp" />
 diff --git a/GameServer/Player/State/CommonProcess/OnShop.cpp b/GameServer/Player/State/CommonProcess/OnShop.cpp
 new file mode 100755
-index 0000000..6251449
+index 0000000..f1609f8
 --- /dev/null
 +++ b/GameServer/Player/State/CommonProcess/OnShop.cpp
 @@ -0,0 +1,548 @@
@@ -71,7 +71,7 @@ index 0000000..6251449
 +struct PendingBuy
 +{
 +	DWORD					dwPlayer;
-+	CBOOL					bUsed;
++	BOOL					bUsed;
 +	char					cClass1;
 +	char					szClass2[ 3 ];
 +	unsigned short			wIndex;
