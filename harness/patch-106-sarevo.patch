@@ -57,7 +57,7 @@ diff --git a/Share/Packet/Login.h b/Share/Packet/Login.h
 index b6be13c..b7ac9d4 100644
 --- a/Share/Packet/Login.h
 +++ b/Share/Packet/Login.h
-@@ -210,54 +210,57 @@ struct CN_Character
+@@ -210,54 +210,60 @@ struct CN_Character
  	CHARACTER				stBlue;
  };
  
