@@ -127,6 +127,33 @@ function Add-CheckSum([byte[]] $b) {
   return ,$out
 }
 
+function Show-Stream([byte[]] $b, [string] $dir) {
+  # one read can carry several packets: walk the stream frame by frame so each
+  # packet is printed on its own with its own header
+  if ($null -eq $b -or $b.Length -eq 0) { Say ($dir + ': nothing'); return }
+  $off = 0
+  $n = 0
+  while ($off + 4 -le $b.Length) {
+    $len = [BitConverter]::ToUInt16($b, $off)
+    $total = $len + 2
+    if ($len -lt 4 -or ($off + $total) -gt $b.Length) {
+      Say ($dir + ': ' + ($b.Length - $off) + ' trailing bytes that are not a whole packet')
+      $rest = New-Object byte[] ($b.Length - $off)
+      [Array]::Copy($b, $off, $rest, 0, $rest.Length)
+      Show-Packet ($dir + ' (raw)') $rest
+      return
+    }
+    $n++
+    $frame = New-Object byte[] $total
+    [Array]::Copy($b, $off, $frame, 0, $total)
+    Show-Packet ($dir + ' packet ' + $n) $frame
+    $off += $total
+  }
+  if ($off -lt $b.Length) {
+    Say ($dir + ': ' + ($b.Length - $off) + ' trailing bytes after the last packet')
+  }
+}
+
 function Parse-Hex([string] $s) {
   $h = ($s -replace '0x', '' -replace '0X', '' -replace '[^0-9a-fA-F]', '')
   if ($h.Length -eq 0) { return ,([byte[]]@()) }
@@ -284,13 +311,13 @@ try {
       'read' {
         $n = [int]$rest
         $got = Read-Exact $stream $n 'in'
-        if ($null -ne $got) { Show-Packet 'in' $got } else { Say 'in: nothing' }
+        if ($null -ne $got) { Show-Stream $got 'in' } else { Say 'in: nothing' }
       }
       'readall' {
         $ms = 800
         if ($rest) { $ms = [int]$rest }
         $got = Read-All $stream $ms 'in'
-        if ($null -ne $got) { Show-Packet 'in' $got } else { Say 'in: nothing' }
+        if ($null -ne $got) { Show-Stream $got 'in' } else { Say 'in: nothing' }
       }
       'sleep' {
         $ms = 500

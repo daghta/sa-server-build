@@ -139,7 +139,7 @@ CREATE                 PROC [SP_GS_MB_LOGIN](
 	@o_b_bodyskin_id	int   			OUTPUT 	,	-- B Team Body skin ID
 	@o_conn_no			CHAR(16)		OUTPUT	,
 	@o_sp_rtn			int			OUTPUT		,
-	@o_user_type		int				OUTPUT
+	@o_user_type		int				= NULL OUTPUT	-- the server never passes it: a default is required or ADO rejects the call
 )
 AS
 DECLARE	
