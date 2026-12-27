@@ -1,0 +1,77 @@
+# harness/steps-inv.txt
+#
+# The item namespace, end to end: open the inventory, equip, close, reopen,
+# unequip, and then the same from inside a room.
+#
+# Every frame below is far inside the 300-byte trailer ceiling; the largest is
+# the 28-byte buy.
+#
+# What each block has to show, with the SAREVO shapes:
+#   open      701 SN_Shop, 702 SN_EnterShop, 705 SN_Inven, then 713
+#             SN_Equipment: 30 bytes, count at +4, twelve WORDS at +6..+0x1C,
+#             0xFFFF in every slot because nothing is equipped yet
+#   buy       708 SA_Buy result 0, then 711 SN_AddItem for w|KN|0
+#   equip     716 SA_AddEquipment, 8 bytes: result 0 at +4, slot 2 at +5, the
+#             item index as a WORD 0 at +6; then 713 with the word at +8
+#             (slot 2) = 0x0000
+#   reopen    713 again, still slot 2 = 0x0000: the proof that the equip
+#             survives the screen being closed, which is what GM_EQUIP is for
+#   unequip   718 SA_RemoveEquipment result 0 slot 2, then 713 all 0xFFFF
+#   reopen    713 all 0xFFFF again
+#   in room   the same 700 and 715 answered from a room state, which the server
+#             dropped before this branch
+
+# ---- login, then enter channel 0 (the login leaves the player in the channel list) ----
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+
+# ---- open the shop from the lobby: 700 CN_EnterShop ----
+send 04 00 bc 02
+readall 2000
+
+# ---- buy w|KN|item 0 for one day: 707 CQ_Buy, 28 bytes ----
+# the same frame the shop run used; the catalogue row is item_cd 1000
+send 1c 00 c3 02 77 4b 4e 00 00 00 00 00 01 00 00 00 4e 59 00 00 00 00 00 00 4e 00 00 00
+readall 2000
+
+# ---- equip it in slot 2: 715 CQ_AddEquipment, 12 bytes ----
+#   +4 BYTE slot 2, +5 pad, +6..+8 'w' 'K' 'N', +9 pad, +0x0A WORD item index 0
+send 0c 00 cb 02 02 00 77 4b 4e 00 00 00
+readall 2000
+
+# ---- close the screen: 703 CN_ExitShop ----
+send 04 00 bf 02
+readall 800
+
+# ---- reopen it: 700 again, and the equipped set must still be there ----
+send 04 00 bc 02
+readall 2000
+
+# ---- take it out of the slot: 717 CQ_RemoveEquipment, 6 bytes ----
+#   +4 slot 2, +5 padding
+send 06 00 cd 02 02 00
+readall 2000
+
+# ---- close and reopen once more: every slot must be 0xFFFF ----
+send 04 00 bf 02
+readall 800
+send 04 00 bc 02
+readall 2000
+
+# ---- the same two commands from inside a room ----
+# 610 CQ_Create, 64 bytes: pass[17] at +4, name[37] at +21, option at +58 with
+# the mode nibble RESPAWN (3) at +59. The player lands in the room.
+send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 31 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00
+readall 1500
+
+# 700 from inside the room: the room state has to route it to the item service
+send 04 00 bc 02
+readall 2000
+
+# 715 from inside the room
+send 0c 00 cb 02 02 00 77 4b 4e 00 00 00
+readall 2000
+
+close

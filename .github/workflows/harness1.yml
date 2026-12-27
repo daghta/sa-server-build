@@ -221,7 +221,11 @@ jobs:
           $prop2 = 'harness/patch-106-db-fields.patch'
           # the shop namespace, migration 006
           $shop = 'harness/patch-shop.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop)) {
+          # the item namespace's equip and unequip, on top of the shop patch: it
+          # adds the structs 706, 713 and 715-718 to the header the shop patch
+          # creates, so it has to come after it
+          $inv = 'inv/inventory-equip.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"
