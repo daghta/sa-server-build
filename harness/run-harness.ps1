@@ -94,6 +94,11 @@ $clientRc = $LASTEXITCODE
 foreach ($l in $clientOut) { Note ([string]$l) }
 Note ('client exit code: ' + $clientRc)
 
+# the 106 laid out field by field at the offsets the SAREVO client parses, so a
+# field that landed in the wrong place is visible instead of hidden in the hex
+$dump = Join-Path (Resolve-Path 'harness').Path 'dump-106.ps1'
+if (Test-Path $dump) { & pwsh -NoProfile -File $dump -TranscriptPath $TranscriptPath 2>&1 | ForEach-Object { Note ([string]$_) } }
+
 # serve mode: keep the server up behind a public tunnel so a real client can
 # reach it, then hold the job for the requested minutes
 if ($ServeMinutes -gt 0) {
