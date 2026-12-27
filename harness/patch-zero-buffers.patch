@@ -1,0 +1,14 @@
+diff --git a/Share/Packet/Builder.h b/Share/Packet/Builder.h
+index c98204f..d0704f0 100644
+--- a/Share/Packet/Builder.h
++++ b/Share/Packet/Builder.h
+@@ -20,6 +20,9 @@ public:
+ 		aSsErT( sizeof( TYPE ) < s_nMaxBuff );
+ #endif
+ 		TYPE * pPacket		= reinterpret_cast<TYPE *>( m_pBuffer );
++		// the buffer is a static block reused by every packet: zero it first or
++		// whatever the last packet left behind goes out on the wire
++		::memset( pPacket, 0, sizeof( TYPE ) );
+ 		pPacket->SetLength( sizeof( TYPE ) );
+ 		pPacket->SetCommand( TYPE::s_nCode );
+ 		

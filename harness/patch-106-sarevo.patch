@@ -1,0 +1,151 @@
+diff --git a/GameServer/Player/State/Login/Logined.cpp b/GameServer/Player/State/Login/Logined.cpp
+index 2280e79..25b4aa3 100644
+--- a/GameServer/Player/State/Login/Logined.cpp
++++ b/GameServer/Player/State/Login/Logined.cpp
+@@ -208,10 +208,24 @@ Logined::castUserResult( Memento * i_pMemento )
+ 
+ 	SN_MYPROPERTY * pNoti	= ::Packet::Builder::Build<SN_MYPROPERTY>();
+ 
+-	pNoti->m_stResult		= * i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
+-	pNoti->m_stStock		= i_pMemento->GetStock();
+-	pNoti->m_stRed			= i_pMemento->GetCharacters()[ E_TEAM::RED ];
+-	pNoti->m_stBlue			= i_pMemento->GetCharacters()[ E_TEAM::BLUE ];
++	RESULT * pResult		= i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
++	const char * pszNick	= i_pMemento->GetStock().GetNick();
++	int i;
++
++	pNoti->m_byGrade		= i_pMemento->GetStock().m_byGrade;
++	for( i = 0; i < 40 && pszNick[ i ] != '\0'; i++ )
++	{
++		pNoti->m_strNick[ i ] = pszNick[ i ];
++	}
++	pNoti->m_strNick[ i ]	= '\0';
++	pNoti->m_llExp			= pResult->m_llExp;
++	pNoti->m_llMoney		= pResult->m_llMoney;
++	pNoti->m_llCash			= 0;
++	pNoti->m_nKill			= pResult->m_nKill;
++	pNoti->m_nDeath			= pResult->m_nDeath;
++	pNoti->m_nWin			= pResult->m_nWin;
++	pNoti->m_nLose			= pResult->m_nLose;
++	pNoti->m_nDraw			= pResult->m_nDraw;
+ 	pNoti->m_byAge			= i_pMemento->GetAge();
+ 	pNoti->m_bRealName		= i_pMemento->IsRealName();
+ 
+diff --git a/Jolyo/NJean/Session/PacketCheckSum.h b/Jolyo/NJean/Session/PacketCheckSum.h
+index 32bbe79..08ea0eb 100644
+--- a/Jolyo/NJean/Session/PacketCheckSum.h
++++ b/Jolyo/NJean/Session/PacketCheckSum.h
+@@ -83,7 +83,7 @@ namespace Session
+ 			{
+ 				short nCheckSum = 0x1010;
+ 
+-				if( pPacket == NULL || nPacketSize > 300 )
++				if( pPacket == NULL || nPacketSize > 1024 )
+ 				{
+ 					int a = 3;
+ 					return;
+@@ -102,7 +102,7 @@ namespace Session
+ 			{
+ 				short nCheckSum = 0x1010;
+ 
+-				if( pPacket == NULL || nPacketSize > 300 )
++				if( pPacket == NULL || nPacketSize > 1024 )
+ 				{
+ 					int a = 3;
+ 					return false;
+diff --git a/Share/Packet/Login.h b/Share/Packet/Login.h
+index b6be13c..b7ac9d4 100644
+--- a/Share/Packet/Login.h
++++ b/Share/Packet/Login.h
+@@ -210,54 +210,57 @@ struct CN_Character
+ 	CHARACTER				stBlue;
+ };
+ 
++// The property packet, laid out to the offsets the SAREVO client parses:
++// grade byte 0x1C, nick 0x1D, clan 0x46, five emblems 0x60, exp 0x78,
++// money 0x80, cash 0x88, kill 0x90, death 0x94, win 0xA0, lose 0xA4,
++// draw 0xA8, dwords 0xBC and 0xC0 and 0xF8, age 0x128, real 0x129,
++// server name 0x12B (63 bytes). Packed so the offsets are exactly these and
++// Packet::Builder::Build zeroes every byte before it is filled.
++#pragma pack(push, 1)
+ struct SN_MyProperty
+ :	public					CPacket
+ {
+ 	enum					{ s_nCode = s_nLoginCode + 6, };
+ 
+-	typedef					::LogicObject::Player::Stock
+-							STOCK;
+-	typedef					::LogicObject::Player::Result
+-							RESULT;
+-	typedef					::LogicObject::Player::Character
+-							CHARACTER;
+-
+ 	void					Set( const char * strServerName, const char * strID )
+ 	{
+ 		int i;
+-		for( i = 0; i < 21; i++ )
++		for( i = 0; i < 62 && strServerName[ i ] != '\0'; i++ )
+ 		{
+-			m_strBuff[ i ]	= strServerName[ i ];
+-			if( m_strBuff[ i ] == '\0' )
+-			{
+-				break;
+-			}
++			m_strServer[ i ] = strServerName[ i ];
+ 		}
+-		m_strBuff[ i++ ] = 0;
+-		m_byServerLen	= i;
+-		for( i; i < 41; i++)
+-		{
+-			m_strBuff[ i ]	= strID[ i - m_byServerLen ];
+-			if( m_strBuff[ i ] == '\0' )
+-			{
+-				break;
+-			}
+-		}
+-		m_strBuff[ i ] = '\0';
++		m_strServer[ i ] = '\0';
+ 
+-		this->SetLength( sizeof( SN_MyProperty ) - ( 40 - i ) );
++		this->SetLength( sizeof( SN_MyProperty ) );
+ 	}
+ 
+-	CHARACTER				m_stRed;
+-	CHARACTER				m_stBlue;
+-	RESULT					m_stResult;
+-	STOCK					m_stStock;
+-	unsigned char			m_byAge;
+-	unsigned char			m_bRealName;
+-
+-	unsigned char			m_byServerLen;
+-	char					m_strBuff[ 41 ];
++	unsigned char			m_aPad0[ 0x18 ];		// 0x04 .. 0x1B
++	unsigned char			m_byGrade;				// 0x1C
++	char					m_strNick[ 41 ];		// 0x1D
++	char					m_strClan[ 26 ];		// 0x46
++	int						m_nEmblem[ 5 ];			// 0x60
++	unsigned char			m_aPad1[ 4 ];			// 0x74
++	__int64					m_llExp;				// 0x78
++	__int64					m_llMoney;				// 0x80
++	__int64					m_llCash;				// 0x88
++	int						m_nKill;				// 0x90
++	int						m_nDeath;				// 0x94
++	unsigned char			m_aPad2[ 8 ];			// 0x98
++	int						m_nWin;					// 0xA0
++	int						m_nLose;				// 0xA4
++	int						m_nDraw;				// 0xA8
++	unsigned char			m_aPad3[ 0x10 ];		// 0xAC
++	unsigned int			m_dwBC;					// 0xBC
++	unsigned int			m_dwC0;					// 0xC0
++	unsigned char			m_aPad4[ 0x34 ];		// 0xC4
++	unsigned int			m_dwF8;					// 0xF8
++	unsigned char			m_aPad5[ 0x2C ];		// 0xFC
++	unsigned char			m_byAge;				// 0x128
++	unsigned char			m_bRealName;			// 0x129
++	unsigned char			m_aPad6[ 1 ];			// 0x12A
++	char					m_strServer[ 63 ];		// 0x12B .. 0x169
+ };
++#pragma pack(pop)
+ 
+ struct SN_GameResultFail
+ :	public					CPacket

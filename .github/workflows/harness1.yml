@@ -191,7 +191,9 @@ jobs:
           $gate = 'harness/sg-trace-gate.patch'
           $recv2 = 'harness/sg-trace-recv2.patch'
           $prov = 'harness/sg-trace-provider.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov)) {
+          $zero = 'harness/patch-zero-buffers.patch'
+          $prop = 'harness/patch-106-sarevo.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"
