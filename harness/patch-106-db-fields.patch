@@ -1,0 +1,160 @@
+diff --git a/GameServer/Player/Result/Provider.cpp b/GameServer/Player/Result/Provider.cpp
+index 81ea81f..d73401d 100644
+--- a/GameServer/Player/Result/Provider.cpp
++++ b/GameServer/Player/Result/Provider.cpp
+@@ -7,6 +7,7 @@ namespace GameServer {		namespace Player {			namespace Result {
+ Provider::Provider()
+ {
+ 	m_pResult				= new RESULT;
++	::memset( m_pResult, 0, sizeof( RESULT ) );
+ 
+ 	m_nKill					= 0;
+ 	m_nDead					= 0;
+diff --git a/GameServer/Player/State/Login/Init.cpp b/GameServer/Player/State/Login/Init.cpp
+index 0faebce..3929c6e 100644
+--- a/GameServer/Player/State/Login/Init.cpp
++++ b/GameServer/Player/State/Login/Init.cpp
+@@ -213,6 +213,8 @@ Init::onGamehiLogin( Memento * i_pMemento, PACKET * i_pPacket )
+ 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_b_bodyskin_id" ), nResult, FALSE );
+ 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_conn_no" ), STRING( "" ), FALSE, 16 );
+ 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nResult, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_type" ), nResult, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_clan" ), STRING( "" ), FALSE, 26 );
+ 
+ 		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+ 	}
+diff --git a/GameServer/Player/State/Login/Logined.cpp b/GameServer/Player/State/Login/Logined.cpp
+index 25b4aa3..f0437b0 100644
+--- a/GameServer/Player/State/Login/Logined.cpp
++++ b/GameServer/Player/State/Login/Logined.cpp
+@@ -151,6 +151,12 @@ Logined::setUserResult( Memento * i_pMemento, IQUERY * i_pQuery )
+ 		pResult->m_nMaxKill		= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_max_kill_cnt" ) );
+ 		pResult->m_nMaxHeadKill	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_max_h_kill_cnt" ) );
+ 		pResult->m_nRank		= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_user_rank" ) );
++		pResult->m_llCash		= IQUERY::IRESPONSER()->ReadInt64( i_pQuery, STRING( "@o_user_cash" ) );
++		pResult->m_nEmblem[ 0 ]	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_emblem_1" ) );
++		pResult->m_nEmblem[ 1 ]	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_emblem_2" ) );
++		pResult->m_nEmblem[ 2 ]	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_emblem_3" ) );
++		pResult->m_nEmblem[ 3 ]	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_emblem_4" ) );
++		pResult->m_nEmblem[ 4 ]	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_emblem_5" ) );
+ 	}
+ 	catch(_com_error &e)
+ 	{
+@@ -220,7 +226,18 @@ Logined::castUserResult( Memento * i_pMemento )
+ 	pNoti->m_strNick[ i ]	= '\0';
+ 	pNoti->m_llExp			= pResult->m_llExp;
+ 	pNoti->m_llMoney		= pResult->m_llMoney;
+-	pNoti->m_llCash			= 0;
++	pNoti->m_llCash			= pResult->m_llCash;
++	for( i = 0; i < 5; i++ )
++	{
++		pNoti->m_nEmblem[ i ]	= pResult->m_nEmblem[ i ];
++	}
++	const char * pszClan	= i_pMemento->GetStock().GetClan();
++	for( i = 0; i < 25 && pszClan[ i ] != '\0'; i++ )
++	{
++		pNoti->m_strClan[ i ]	= pszClan[ i ];
++	}
++	pNoti->m_strClan[ i ]	= '\0';
++	pNoti->m_dwBC			= static_cast< unsigned int >( i_pMemento->GetStock().m_nUserType );
+ 	pNoti->m_nKill			= pResult->m_nKill;
+ 	pNoti->m_nDeath			= pResult->m_nDeath;
+ 	pNoti->m_nWin			= pResult->m_nWin;
+diff --git a/GameServer/Player/State/Login/Logining.cpp b/GameServer/Player/State/Login/Logining.cpp
+index 5fd3ab7..ef45f72 100644
+--- a/GameServer/Player/State/Login/Logining.cpp
++++ b/GameServer/Player/State/Login/Logining.cpp
+@@ -240,6 +240,8 @@ Logining::setUserResult( Memento * i_pMemento, IQUERY * i_pQuery )
+ 		stBlue.m_nHeadSkin	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_b_headskin_id" ) ); 
+ 		stBlue.m_nBodySkin	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_b_bodyskin_id" ) ); 
+ 		i_pMemento->SetConnectID( String<17>( IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@o_conn_no" ) ).GetCSTR() ) );
++		i_pMemento->GetStock().m_nUserType	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_user_type" ) );
++		i_pMemento->GetStock().SetClan( IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@o_user_clan" ) ).GetCSTR() );
+ 	}
+ 	catch(_com_error &e)
+ 	{
+diff --git a/Share/LogicObject/Player/Result.h b/Share/LogicObject/Player/Result.h
+index a37d564..224d223 100644
+--- a/Share/LogicObject/Player/Result.h
++++ b/Share/LogicObject/Player/Result.h
+@@ -8,6 +8,8 @@ struct Result	//
+ {
+ 	__int64					m_llExp;
+ 	__int64					m_llMoney;
++	__int64					m_llCash;
++	int						m_nEmblem[ 5 ];
+ 	int						m_nKill;
+ 	int						m_nDeath;
+ 	int						m_nHeadKill;
+diff --git a/Share/LogicObject/Player/Stock.cpp b/Share/LogicObject/Player/Stock.cpp
+index 1f4fd08..cd08b22 100644
+--- a/Share/LogicObject/Player/Stock.cpp
++++ b/Share/LogicObject/Player/Stock.cpp
+@@ -7,6 +7,8 @@ namespace LogicObject {		namespace Player {
+ Stock::Stock()
+ {
+ 	m_strNick[ 0 ]			= '\0';
++	m_strClan[ 0 ]			= '\0';
++	m_nUserType			= 0;
+ }
+ 
+ void
+@@ -29,4 +31,24 @@ Stock::GetNick() const
+ 	return m_strNick;
+ }
+ 
++void
++Stock::SetClan( const char * i_strClan )
++{
++	for( int i = 0; i < TYPE::s_nClan; i++ )
++	{
++		m_strClan[ i ]		= i_strClan[ i ];
++		if( m_strClan[ i ] == '\0' )
++		{
++			break;
++		}
++	}
++	m_strClan[ TYPE::s_nClan - 1 ] = '\0';
++}
++
++const char *
++Stock::GetClan() const
++{
++	return m_strClan;
++}
++
+ } /* Player */				} /* LogicObject */
+\ No newline at end of file
+diff --git a/Share/LogicObject/Player/Stock.h b/Share/LogicObject/Player/Stock.h
+index 4df4901..effc007 100644
+--- a/Share/LogicObject/Player/Stock.h
++++ b/Share/LogicObject/Player/Stock.h
+@@ -14,10 +14,15 @@ struct Stock //
+ 	void					SetNick( const char * i_strNick );
+ 	const char *			GetNick() const;
+ 
++	void					SetClan( const char * i_strClan );
++	const char *			GetClan() const;
++
+ 	unsigned char			m_byGrade;
++	int						m_nUserType;
+ 
+ private:
+ 	char					m_strNick[ TYPE::s_nUserNick ];
++	char					m_strClan[ TYPE::s_nClan ];
+ };
+ 
+ } /* Player */				} /* LogicObject */
+\ No newline at end of file
+diff --git a/Share/LogicObject/Player/Type.h b/Share/LogicObject/Player/Type.h
+index a19f9cc..0e6eeb6 100644
+--- a/Share/LogicObject/Player/Type.h
++++ b/Share/LogicObject/Player/Type.h
+@@ -28,6 +28,7 @@ struct Type
+ 	{
+ 		s_nUserNo			= 12 + 1,
+ 		s_nUserNick			= 40 + 1,
++		s_nClan				= 25 + 1,
+ 		s_nIP				= 16 + 1,
+ 	};
+ 
