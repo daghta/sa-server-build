@@ -97,6 +97,12 @@ Note ('--- 106 field dump (' + $p.Length + ' bytes, cmd=' + [BitConverter]::ToUI
 Note ('  hex: ' + ((($p[0..($head - 1)]) | ForEach-Object { $_.ToString('x2') }) -join ' '))
 Note '  field         offset  size  value'
 
+Row 'red model'   0x04  4   ([string](I32 0x04))
+Row 'red head'    0x08  4   ([string](I32 0x08))
+Row 'red body'    0x0C  4   ([string](I32 0x0C))
+Row 'blue model'  0x10  4   ([string](I32 0x10))
+Row 'blue head'   0x14  4   ([string](I32 0x14))
+Row 'blue body'   0x18  4   ([string](I32 0x18))
 Row 'grade'       0x1C  1   ([string](U8 0x1C))
 Row 'nick'        0x1D  41  ('"' + (Str 0x1D 41) + '"')
 Row 'clan'        0x46  26  ('"' + (Str 0x46 26) + '"')

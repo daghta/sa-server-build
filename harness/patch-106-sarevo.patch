@@ -2,7 +2,7 @@ diff --git a/GameServer/Player/State/Login/Logined.cpp b/GameServer/Player/State
 index 2280e79..25b4aa3 100644
 --- a/GameServer/Player/State/Login/Logined.cpp
 +++ b/GameServer/Player/State/Login/Logined.cpp
-@@ -208,10 +208,24 @@ Logined::castUserResult( Memento * i_pMemento )
+@@ -208,10 +208,34 @@ Logined::castUserResult( Memento * i_pMemento )
  
  	SN_MYPROPERTY * pNoti	= ::Packet::Builder::Build<SN_MYPROPERTY>();
  
@@ -13,6 +13,16 @@ index 2280e79..25b4aa3 100644
 +	RESULT * pResult		= i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
 +	const char * pszNick	= i_pMemento->GetStock().GetNick();
 +	int i;
++
++	const CHARACTER & stRed		= i_pMemento->GetCharacters()[ E_TEAM::RED ];
++	const CHARACTER & stBlue	= i_pMemento->GetCharacters()[ E_TEAM::BLUE ];
++
++	pNoti->m_nRedModel		= stRed.m_nModel;
++	pNoti->m_nRedHeadSkin	= stRed.m_nHeadSkin;
++	pNoti->m_nRedBodySkin	= stRed.m_nBodySkin;
++	pNoti->m_nBlueModel		= stBlue.m_nModel;
++	pNoti->m_nBlueHeadSkin	= stBlue.m_nHeadSkin;
++	pNoti->m_nBlueBodySkin	= stBlue.m_nBodySkin;
 +
 +	pNoti->m_byGrade		= i_pMemento->GetStock().m_byGrade;
 +	for( i = 0; i < 40 && pszNick[ i ] != '\0'; i++ )
@@ -57,7 +67,7 @@ diff --git a/Share/Packet/Login.h b/Share/Packet/Login.h
 index b6be13c..b7ac9d4 100644
 --- a/Share/Packet/Login.h
 +++ b/Share/Packet/Login.h
-@@ -210,54 +210,60 @@ struct CN_Character
+@@ -210,54 +210,67 @@ struct CN_Character
  	CHARACTER				stBlue;
  };
  
@@ -122,7 +132,14 @@ index b6be13c..b7ac9d4 100644
 -
 -	unsigned char			m_byServerLen;
 -	char					m_strBuff[ 41 ];
-+	unsigned char			m_aPad0[ 0x18 ];		// 0x04 .. 0x1B
++	// the client reads the red character as three int32 at 0x04 and the blue as
++	// three int32 at 0x10, and uses the first of each as that team's model id
++	int						m_nRedModel;			// 0x04
++	int						m_nRedHeadSkin;			// 0x08
++	int						m_nRedBodySkin;			// 0x0C
++	int						m_nBlueModel;			// 0x10
++	int						m_nBlueHeadSkin;		// 0x14
++	int						m_nBlueBodySkin;		// 0x18
 +	unsigned char			m_byGrade;				// 0x1C
 +	char					m_strNick[ 41 ];		// 0x1D
 +	char					m_strClan[ 26 ];		// 0x46
