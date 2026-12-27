@@ -140,12 +140,18 @@ jobs:
             Note ($f.Name + ' rc=' + $LASTEXITCODE)
             if ($LASTEXITCODE -ne 0) { foreach ($l in $o) { Note ('  ' + $l) }; Note 'STOP: schema failed'; exit 1 }
           }
-          $reg = "SET NOCOUNT ON; DECLARE @r INT, @u VARCHAR(20); EXEC dbo.SA_SP_REGISTER @account=N'ci_player', @hash=REPLICATE('a',64), @iterations=1000, @salt='0123456789abcdef', @o_result=@r OUTPUT, @o_user_no=@u OUTPUT; SELECT @u;"
-          $out = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -h -1 -W -l 15 -Q $reg 2>&1
+          # the call lives in a .sql file: passing it through -Q mangles the quoting
+          $out = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -h -1 -W -i 'harness\register-account.sql' 2>&1
+          $rc = $LASTEXITCODE
           foreach ($l in $out) { Note ('register: ' + $l) }
-          $userNo = ($out | Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1)
-          if ($userNo) { $userNo = $userNo.Trim() } else { $userNo = '1001' }
-          Note ('USER_NO=' + $userNo)
+          if ($rc -ne 0) { Note 'STOP: the account registration failed'; exit 1 }
+          # first result row is "result_code user_no"; result 0 is ok, 3 already exists
+          $row = @($out | Where-Object { $_ -match '^\s*[0-9]+\s+[0-9]+\s*$' } | Select-Object -First 1)
+          if (-not $row) { Note 'STOP: no result row from the registration'; exit 1 }
+          $f = ($row[0].Trim() -split '\s+')
+          $resultCode = $f[0]; $userNo = $f[1]
+          Note ('register result_code=' + $resultCode + ' user_no=' + $userNo)
+          if ($resultCode -ne '0' -and $resultCode -ne '3') { Note 'STOP: the registration was refused'; exit 1 }
           "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           exit 0
 
@@ -172,8 +178,12 @@ jobs:
           }
           if (-not (Test-Path $recv)) { Note 'STOP: revo/sg-trace.patch is missing'; exit 1 }
           # send side: harness/sg-trace-send.patch adds one printf in CSessionGate::SendData
+          # gate: harness/sg-trace-gate.patch adds one printf in CNJeanGate::OnData, the
+          # dispatch every player packet goes through (the SessionGate trace is a path
+          # this transport does not use, which is why the first run printed no SG lines)
           $send = 'harness/sg-trace-send.patch'
-          foreach ($patch in @($recv, $send)) {
+          $gate = 'harness/sg-trace-gate.patch'
+          foreach ($patch in @($recv, $send, $gate)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"

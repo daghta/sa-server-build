@@ -1,0 +1,22 @@
+diff --git a/Jolyo/CasualGame/NJeanGate.cpp b/Jolyo/CasualGame/NJeanGate.cpp
+index d3da952..5520abf 100644
+--- a/Jolyo/CasualGame/NJeanGate.cpp
++++ b/Jolyo/CasualGame/NJeanGate.cpp
+@@ -6,6 +6,7 @@
+ #include "Des.h"
+ 
+ #include <time.h>
++#include <stdio.h>
+ #include <stdlib.h>
+ #include <vector>
+ #include <map>
+@@ -1080,6 +1081,9 @@ namespace RevoLogin
+ 
+ VOID CNJeanGate::OnData( CPeer* pPeer, INT nServicerIndex, CHAR* pPacket, INT nPacketLength )
+ {
++	::printf( "SG\tgate: servicer=%d cmd=%d size=%d\n", (int) nServicerIndex, (int) ( (CPacket*) pPacket )->GetCommand(), (int) nPacketLength );
++	::fflush( stdout );
++
+ 	// 여기에 소스 코드를 추가한다.
+ 	CPacket* pCasualPacket = (CPacket*) pPacket;
+ 	CUser* pUser;
