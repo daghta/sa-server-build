@@ -164,6 +164,8 @@ jobs:
           $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $chk 2>&1
           foreach ($l in $o) { Note ('result-proc: ' + [string]$l) }
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the result-procedure check failed'; exit 1 }
+          "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
 
       - name: Seed the account fields the 106 carries
         shell: pwsh
@@ -180,8 +182,6 @@ jobs:
           $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $f 2>&1
           foreach ($l in $o) { Note ('seed: ' + [string]$l) }
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the field seed failed'; exit 1 }
-          exit 0
-          "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           exit 0
 
       - name: Build the server
