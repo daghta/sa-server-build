@@ -1,0 +1,19 @@
+diff --git a/GameServer/Player/Provider.cpp b/GameServer/Player/Provider.cpp
+index 29687d3..50cce1c 100644
+--- a/GameServer/Player/Provider.cpp
++++ b/GameServer/Player/Provider.cpp
+@@ -1,4 +1,5 @@
+ #include "StdAfx.h"
++#include <stdio.h>
+ 
+ #include "./Provider.h"
+ #include "./Memento.h"
+@@ -82,6 +83,8 @@ Provider::OnOpen()
+ void
+ Provider::OnPacket( PACKET * i_pPacket )
+ {
++	::printf( "SG\tdispatch: user=%d cmd=%d len=%d\n", (int) m_dwIndex, (int) i_pPacket->GetCommand(), (int) i_pPacket->GetLength() );
++	::fflush( stdout );
+ //#ifdef _DEVDEBUG
+ 	STRING strOut;
+ 	strOut.Printf( "\r\nDev\tOnPacket : U(%d) %d\r\n", m_dwIndex, i_pPacket->GetCommand() );

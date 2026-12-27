@@ -184,7 +184,8 @@ jobs:
           $send = 'harness/sg-trace-send.patch'
           $gate = 'harness/sg-trace-gate.patch'
           $recv2 = 'harness/sg-trace-recv2.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2)) {
+          $prov = 'harness/sg-trace-provider.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"
@@ -261,5 +262,6 @@ jobs:
             run/Config.ini
             run/stdout.txt
             run/stderr.txt
+            run/log
             harness/transcript.txt
           if-no-files-found: ignore

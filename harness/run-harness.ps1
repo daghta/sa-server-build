@@ -112,6 +112,21 @@ if ($trace.Count -eq 0) {
   foreach ($l in $trace) { Note ('  ' + $l) }
 }
 
+# the server writes its own Dev/DB lines through IConsole, which lands in files
+# under the run folder rather than on stdout: print them, that is the server's
+# own account of what it did with each packet
+$logDir = Join-Path $wd 'log'
+if (Test-Path $logDir) {
+  $logs = @(Get-ChildItem $logDir -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
+  Note ('--- server log files (' + $logs.Count + ') ---')
+  foreach ($f in $logs) {
+    Note ('  file: ' + $f.Name + ' (' + $f.Length + ' bytes)')
+    Get-Content $f.FullName -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Note ('  |' + $_) }
+  }
+} else {
+  Note '--- server log files: none (no run/log folder) ---'
+}
+
 Note '--- STDOUT (verbatim) ---'
 if (Test-Path $out) { Get-Content $out -Tail 80 | ForEach-Object { Note ('  |' + $_) } } else { Note '  (no stdout file)' }
 Note '--- STDERR (verbatim) ---'
