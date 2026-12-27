@@ -24,7 +24,13 @@ EXEC dbo.SA_SP_REGISTER
      @o_result   = @r OUTPUT,
      @o_user_no  = @u OUTPUT;
 
+-- the login procedure refuses an account with an empty nickname (it answers 2,
+-- and the server then asks the client for a nickname instead of logging in),
+-- so give the test account one
+UPDATE dbo.MB_USR SET user_nick = N'ci_player' WHERE user_no = CONVERT(INT, @u);
+
 SELECT @r AS result_code, @u AS user_no;
 
 SELECT TOP 5 user_no, account FROM dbo.SA_USERS ORDER BY user_no;
+SELECT TOP 5 user_no, user_id, user_nick, login_flag FROM dbo.MB_USR ORDER BY user_no;
 SELECT COUNT(*) AS mb_usr_rows FROM dbo.MB_USR;
