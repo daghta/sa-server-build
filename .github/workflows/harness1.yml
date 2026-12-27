@@ -26,7 +26,7 @@ on:
         type: string
       steps_file:
         description: 'client step list in the repo'
-        default: 'harness/steps-default.txt'
+        default: 'harness/steps-chain.txt'
         required: false
         type: string
       steps_inline:
@@ -56,6 +56,13 @@ on:
         default: 'sap/server-run-revo1.ps1'
         required: false
         type: string
+      trace:
+        description: 'add the per-packet SG trace (both directions) and rebuild'
+        type: choice
+        options:
+          - 'yes'
+          - 'no'
+        default: 'yes'
   push:
     paths:
       - '.github/workflows/harness1.yml'
@@ -73,12 +80,13 @@ jobs:
     timeout-minutes: 50
     env:
       PORT: ${{ inputs.port || '12000' }}
-      STEPS_FILE: ${{ inputs.steps_file || 'harness/steps-default.txt' }}
+      STEPS_FILE: ${{ inputs.steps_file || 'harness/steps-chain.txt' }}
       STEPS_INLINE: ${{ inputs.steps_inline || '' }}
       ALIVE_SECONDS: ${{ inputs.alive_seconds || '20' }}
       INSTALL_SQL: ${{ inputs.install_sql || 'yes' }}
       REVO_ENABLE: ${{ inputs.revo_enable || '1' }}
       BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-revo1.ps1' }}
+      TRACE: ${{ inputs.trace || 'yes' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -147,6 +155,43 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Host ('BUILD FAILED, exit ' + $LASTEXITCODE); exit $LASTEXITCODE }
           if (-not (Test-Path 'GameServer.exe')) { Write-Host 'BUILD OK but no GameServer.exe at the repo root'; exit 1 }
           Write-Host ('GameServer.exe: ' + (Get-Item 'GameServer.exe').Length + ' bytes')
+
+      - name: Add the per-packet SG trace and rebuild
+        if: env.TRACE == 'yes'
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # recv side: revo/sg-trace.patch already in the repo, base64 in the tree
+          $recv = 'revo/sg-trace.patch'
+          if (-not (Test-Path $recv) -and (Test-Path ($recv + '.b64'))) {
+            $b = [System.Convert]::FromBase64String((([System.IO.File]::ReadAllText($recv + '.b64')) -replace '\s', ''))
+            [System.IO.File]::WriteAllBytes($recv, $b)
+            Note ('decoded ' + $recv + ' (' + $b.Length + ' bytes)')
+          }
+          if (-not (Test-Path $recv)) { Note 'STOP: revo/sg-trace.patch is missing'; exit 1 }
+          # send side: harness/sg-trace-send.patch adds one printf in CSessionGate::SendData
+          $send = 'harness/sg-trace-send.patch'
+          foreach ($patch in @($recv, $send)) {
+            $enc = [System.Text.Encoding]::GetEncoding(28591)
+            $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
+            $t = $t -replace "`n", "`r`n"
+            [System.IO.File]::WriteAllBytes($patch, $enc.GetBytes($t))
+            Push-Location 'srv'
+            & git apply -p1 --ignore-whitespace (Join-Path (Get-Location).Path ('..\' + $patch)) 2>&1 | ForEach-Object { Note ([string]$_) }
+            $rc = $LASTEXITCODE
+            Pop-Location
+            if ($rc -ne 0) { Note ('STOP: ' + $patch + ' did not apply'); exit 1 }
+            Note ('applied ' + $patch)
+          }
+          $out = & msbuild 'srv\GameServer\GameServer.vcxproj' /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /t:Build /v:minimal /nologo 2>&1
+          $errors = @($out | Where-Object { [string]$_ -match 'error [A-Z]+[0-9]+|error LNK|error MSB|fatal error' })
+          foreach ($l in $errors) { Note ('ERR ' + [string]$l) }
+          if ($errors.Count -gt 0) { Note 'STOP: the traced rebuild failed'; exit 1 }
+          $exe = Get-ChildItem 'srv' -Recurse -Filter 'GameServer.exe' | Select-Object -First 1
+          if (-not $exe) { Note 'STOP: no GameServer.exe after the traced rebuild'; exit 1 }
+          Copy-Item $exe.FullName 'GameServer.exe' -Force
+          Note ('traced GameServer.exe: ' + $exe.Length + ' bytes, sha256 ' + (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower())
 
       - name: Config.ini and the table files
         shell: pwsh

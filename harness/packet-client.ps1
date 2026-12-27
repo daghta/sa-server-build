@@ -15,6 +15,8 @@
     readall <ms>           read until the server has been quiet for <ms>.
     sleep <ms>             wait.
     preauth <port> <text>  separate short connection: send <text> + LF, print the reply.
+    sendlogin <userNo> <id> <nick> <ip> [port]
+                           build the 128-byte 101 LoginRequest and send it.
     open                   connect (the script opens the socket at the start).
     close                  close the socket.
 
@@ -93,6 +95,12 @@ function Show-Packet([string] $dir, [byte[]] $b, [switch] $raw) {
   }
 }
 
+function Put-Ascii([byte[]] $buf, [int] $off, [string] $s, [int] $max) {
+  $b = [System.Text.Encoding]::ASCII.GetBytes($s)
+  $n = [Math]::Min($b.Length, $max)
+  if ($n -gt 0) { [Array]::Copy($b, 0, $buf, $off, $n) }
+}
+
 function Parse-Hex([string] $s) {
   $h = ($s -replace '0x', '' -replace '0X', '' -replace '[^0-9a-fA-F]', '')
   if ($h.Length -eq 0) { return ,([byte[]]@()) }
@@ -145,7 +153,7 @@ function Read-All($stream, [int] $quietMs, [string] $what) {
       if ($all.Count -gt 0 -and ((Get-Date) - $lastData).TotalMilliseconds -ge $quietMs) { break }
     }
   }
-  if ($all.Count -eq 0) { Say ($what + ': nothing came back'); return $null }
+  if ($all.Count -eq 0) { return $null }
   return ,($all.ToArray())
 }
 
@@ -202,6 +210,28 @@ try {
         if ($prefix.Length -gt $total) { throw ('sendpad: prefix is longer than the ' + $total + ' byte packet') }
         $bytes = New-Object byte[] $total
         [Array]::Copy($prefix, 0, $bytes, 0, $prefix.Length)
+        Show-Packet 'out' $bytes
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush()
+      }
+      'sendlogin' {
+        # the 2009 login request, cmd 101. sizeof(CCasualPacketLoginRequest) is
+        # 128: +0 short length, +2 short command, +4 long sessionKey,
+        # +8 userNo[21], +29 id[41], +70 nick[37], +107 ip[17], +124 short port,
+        # +126 two padding bytes. The handler rejects any other size.
+        $a = $rest -split '\s+'
+        if ($a.Length -lt 4) { throw 'sendlogin needs: <userNo> <id> <nick> <ip> [port]' }
+        $userNo = $a[0]; $loginId = $a[1]; $nick = $a[2]; $ip = $a[3]
+        $lport = 0
+        if ($a.Length -ge 5) { $lport = [int]$a[4] }
+        $bytes = New-Object byte[] 128
+        $bytes[0] = 128; $bytes[1] = 0; $bytes[2] = 101; $bytes[3] = 0
+        Put-Ascii $bytes 8   $userNo 20
+        Put-Ascii $bytes 29  $loginId 40
+        Put-Ascii $bytes 70  $nick 36
+        Put-Ascii $bytes 107 $ip 16
+        $bytes[124] = [byte]($lport -band 0xFF)
+        $bytes[125] = [byte](($lport -shr 8) -band 0xFF)
         Show-Packet 'out' $bytes
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()

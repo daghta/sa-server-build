@@ -1,0 +1,14 @@
+diff --git a/Jolyo/NJean/Session/SessionGate.cpp b/Jolyo/NJean/Session/SessionGate.cpp
+index a564fe8..037594e 100644
+--- a/Jolyo/NJean/Session/SessionGate.cpp
++++ b/Jolyo/NJean/Session/SessionGate.cpp
+@@ -556,6 +556,9 @@ void CSessionGate::RequestHttp( UINT uiMessage, LPCTSTR lpszURL )
+ 
+ void CSessionGate::SendData( CPeer* pPeer, const char* pData, INT nDataLen )
+ {
++	::printf( "SG\tsend: cmd=%d size=%d\n", (int) ( (const short*) pData )[1], (int) nDataLen );
++	::fflush( stdout );
++
+ 	if( pPeer->IsCloseWait() )
+ 		return;
+ 

@@ -1,0 +1,57 @@
+# harness/steps-chain.txt
+#
+# The full handshake chain, traced both ways, with real byte counts.
+# Everything the server sends back is printed as hex, as text, and as the
+# [len][cmd] header, with a MISMATCH note when the declared length is not the
+# bytes received. The server's own SG trace (cmd/size per packet, both
+# directions) is printed after the transcript.
+#
+# Frame in this source (Jolyo/NJean/Application/Packet.h):
+#   +0 short length, +2 short command, then the body. No version, no CRC.
+# A packet whose size does not match the struct the handler expects makes the
+# server close the socket, so each first-packet candidate gets its own
+# connection.
+#
+# Packet sizes from Jolyo/CasualGame/CasualPacket.h (MSVC x86 packing):
+#   101 LoginRequest      128 bytes  sessionKey long, userNo[21], id[41],
+#                                    nick[37], ip[17], port short, 2 pad
+#   106 LoginReply          6 bytes  result short
+#   104 JoinChannelRequest  6 bytes  channelIndex short
+#   108 JoinChannelReply   10 bytes  result, users, rooms (shorts)
+#   203 AutoJoinRoomRequest 6 bytes  lastRoomIndex short
+#   202 JoinRoomRequest    24 bytes  roomIndex short, pass[17], 1 pad
+#   204 LeaveRoomRequest    4 bytes  header only
+#
+# {PORT} and {USER_NO} are substituted from the run.
+
+# ---- A. is the first packet 100, as the newer client's Init suggests? ----
+send 04 00 64 00
+readall 1500
+close
+open
+
+# ---- B. or 108? ----
+send 04 00 6c 00
+readall 1500
+close
+open
+
+# ---- C. the stock 2009 login: 101 LoginRequest, 128 bytes ----
+sendlogin {USER_NO} ci_player ci_player 127.0.0.1 0
+readall 3000
+
+# ---- D. join channel 0: 104 ----
+send 06 00 68 00 00 00
+readall 2000
+
+# ---- E. auto join a room: 203, last room index -1 ----
+send 06 00 cb 00 ff ff
+readall 2000
+
+# ---- F. join room 0: 202, roomIndex 0 and an empty password ----
+sendpad 24 18 00 ca 00
+readall 2000
+
+# ---- G. leave the room: 204 ----
+send 04 00 cc 00
+readall 2000

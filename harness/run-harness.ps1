@@ -99,6 +99,19 @@ Note ('alive after the client: ' + $aliveAfter)
 if (-not $aliveAfter) { Note ('EXITCODE=' + $p.ExitCode) }
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; Note 'server stopped by the harness' }
 
+# the traced build prints one SG line per packet in each direction; pull them
+# out so the packet order is readable without the rest of the log
+$trace = @()
+if (Test-Path $out) {
+  $trace = @(Get-Content -Path $out | Where-Object { $_ -match '^SG\s' })
+}
+Note ('--- SG trace (' + $trace.Count + ' lines, server side, both directions) ---')
+if ($trace.Count -eq 0) {
+  Note '  (none: the run used an untraced build, or the server printed nothing)'
+} else {
+  foreach ($l in $trace) { Note ('  ' + $l) }
+}
+
 Note '--- STDOUT (verbatim) ---'
 if (Test-Path $out) { Get-Content $out -Tail 80 | ForEach-Object { Note ('  |' + $_) } } else { Note '  (no stdout file)' }
 Note '--- STDERR (verbatim) ---'
