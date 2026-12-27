@@ -16,6 +16,13 @@ on:
         default: ''
         required: false
         type: string
+      db:
+        description: 'which database to prove the migrations on'
+        type: choice
+        options:
+          - 'express'
+          - 'localdb'
+        default: 'express'
       base:
         description: 'apply the base schema from sql/*.sql first'
         type: choice
@@ -44,6 +51,7 @@ jobs:
     env:
       MIGRATION: ${{ inputs.migration || '' }}
       BASE: ${{ inputs.base || 'yes' }}
+      DB_KIND: ${{ inputs.db || 'express' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -53,7 +61,9 @@ jobs:
         run: |
           $sum = $env:GITHUB_STEP_SUMMARY
           function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
-          & .\harness\sql-up.ps1
+          $extra = @()
+          if ($env:DB_KIND -eq 'localdb') { $extra = @('-ForceLocalDb') }
+          & .\harness\sql-up.ps1 @extra
           if ($LASTEXITCODE -ne 0) { Note 'STOP: no SQL instance came up'; exit 1 }
           exit 0
 

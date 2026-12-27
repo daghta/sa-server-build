@@ -21,7 +21,10 @@
 #>
 param(
   [string] $Instance = '.\SQLEXPRESS',
-  [string] $LocalDb  = '(localdb)\MSSQLLocalDB'
+  [string] $LocalDb  = '(localdb)\MSSQLLocalDB',
+  # skip SQL Express entirely and use LocalDB: how the fallback path is proved
+  # without waiting for a runner that happens to fail the install
+  [switch] $ForceLocalDb
 )
 
 $ErrorActionPreference = 'Continue'
@@ -63,7 +66,11 @@ function StartSqlService([string] $name, [int] $seconds) {
 
 $chosen = $null
 
-for ($try = 1; $try -le 2; $try++) {
+if ($ForceLocalDb) {
+  Note 'ForceLocalDb: skipping SQL Express entirely'
+}
+
+for ($try = 1; $try -le 2 -and -not $ForceLocalDb; $try++) {
   Note ('choco install sql-server-express, attempt ' + $try)
   & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
   Note ('  choco rc=' + $LASTEXITCODE + ' (ignored on purpose)')
