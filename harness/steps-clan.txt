@@ -1,0 +1,136 @@
+# harness/steps-clan.txt
+#
+# The clan namespace at the packet level against a live server: the 800-818
+# commands, then the SAREVO client's own clan commands that the server did not
+# know (539, 542, 547, 571, 584, 644, 647, 659, 672).
+#
+# Frame on this wire (Jolyo/NJean/Application/Packet.h, PacketCheckSum.h):
+#   [length:2 LE][command:2 LE][body][0x10 0x10]
+# The length counts the packet WITHOUT the 2-byte trailer and equals the
+# struct size, which includes the 4-byte header.
+#
+# Three accounts, from harness/register-peer.sql: 1002 leads CI-CLAN, 1003 has
+# no clan and 50000, 1004 has no clan and 50000.
+#
+# What each block has to show:
+#   1. 1002  803 for CI-CLAN, myRank 0; 805 with one row
+#   2. 1003  801 create: 800 result 0, 803 for its own clan
+#   3. 1004  806 apply to clan 1: 800 result 7 (application sent)
+#   4. 1002  815 shows the application, 807 approves, 805 holds two rows
+#   5. 1002  539 page -> 803; 647 -> 805 with two rows; 584 search -> 811;
+#            672 rename -> 800 result 0 then 803 with the new name; 659 -> 803;
+#            542 exit -> 800 result 0; 644 kick -> 800 result 0 then 805 one row
+#   6. 1004  re-applies, 1002 approves again, then 1004 leaves by name with
+#            547 -> 800 result 0, and 1002's 647 shows one row again
+
+# ---- 1. the leader: its clan, and the member list as it starts ----
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 04 00 22 03
+readall 2000
+send 04 00 24 03
+readall 2000
+close
+
+# ---- 2. the second account creates a clan of its own ----
+open
+sendlogin 127.0.0.1 1003
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 0d 00 21 03 63 69 5f 63 6c 61 6e 32 00
+readall 2000
+send 04 00 22 03
+readall 2000
+close
+
+# ---- 3. the third account applies to CI-CLAN (clan_no 1) ----
+open
+sendlogin 127.0.0.1 1004
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 08 00 26 03 01 00 00 00
+readall 2000
+close
+
+# ---- 4. the leader approves, and the member list holds two rows ----
+open
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 04 00 2e 03
+readall 2000
+send 09 00 27 03 31 30 30 34 00
+readall 2000
+send 04 00 24 03
+readall 2000
+
+# ---- 5. the SAREVO commands, from the leader ----
+# 539 clan page: header only
+send 04 00 1b 02
+readall 2000
+# 647 member list request: header only
+send 04 00 87 02
+readall 2000
+# 584 clan search, text CI-CLAN
+send 0c 00 48 02 43 49 2d 43 4c 41 4e 00
+readall 2000
+# 672 change the clan name to CI-CLANX
+send 0d 00 a0 02 43 49 2d 43 4c 41 4e 58 00
+readall 2000
+# 659 emblem update: header only
+send 04 00 93 02
+readall 2000
+# 542 exit clan: header only
+send 04 00 1e 02
+readall 2000
+# 644 kick ci_player3 out of CI-CLAN
+send 2e 00 84 02 63 69 5f 70 6c 61 79 65 72 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+readall 2000
+close
+
+# ---- 6. the member comes back, then leaves by name with 547 ----
+open
+sendlogin 127.0.0.1 1004
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 08 00 26 03 01 00 00 00
+readall 2000
+close
+
+open
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 09 00 27 03 31 30 30 34 00
+readall 2000
+close
+
+open
+sendlogin 127.0.0.1 1004
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+# 547 leave clan, by name: 46 bytes, the name at +4
+send 2e 00 23 02 43 49 2d 43 4c 41 4e 58 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+readall 2000
+close
+
+open
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+# 647 again: one row, the leader
+send 04 00 87 02
+readall 2000
+# 571 exit clan: header only
+send 04 00 3b 02
+readall 2000
+close

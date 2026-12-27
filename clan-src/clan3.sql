@@ -249,6 +249,41 @@ BEGIN
 END
 GO
 
+IF OBJECT_ID('dbo.SP_GS_CLAN_NAME_U', 'P') IS NOT NULL DROP PROCEDURE [dbo].[SP_GS_CLAN_NAME_U]
+GO
+CREATE PROCEDURE [dbo].[SP_GS_CLAN_NAME_U]
+	@i_clan_no   int,
+	@i_name      nvarchar(20),
+	@o_result_str varchar(8000) OUTPUT,
+	@o_sp_rtn    int OUTPUT
+AS
+BEGIN
+	SET NOCOUNT ON
+	SET @o_sp_rtn = 0
+	SET @o_result_str = ''
+
+	IF @i_name IS NULL OR LEN(@i_name) < 1
+	BEGIN
+		SET @o_sp_rtn = -1
+		RETURN
+	END
+
+	/* the name is unique across the table, so a rename cannot collide */
+	IF EXISTS (SELECT 1 FROM CLAN WHERE clan_name = @i_name AND clan_no <> @i_clan_no)
+	BEGIN
+		SET @o_sp_rtn = -3
+		RETURN
+	END
+
+	UPDATE CLAN SET clan_name = @i_name WHERE clan_no = @i_clan_no
+	IF @@ROWCOUNT <> 1
+	BEGIN
+		SET @o_sp_rtn = -1
+		RETURN
+	END
+END
+GO
+
 IF OBJECT_ID('dbo.SP_GS_CLAN_APPLY_C', 'P') IS NOT NULL DROP PROCEDURE [dbo].[SP_GS_CLAN_APPLY_C]
 GO
 CREATE PROCEDURE [dbo].[SP_GS_CLAN_APPLY_C]

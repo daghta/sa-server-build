@@ -154,6 +154,42 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		this->onClanProfile( i_pMemento, i_pPacket );
 		break;
 
+	//
+	// The SAREVO client's own clan commands, outside 800-818 (ClanPacket.h).
+	//
+	case ::Packet::Service::Clan::CQ_Page::s_nCode :
+		this->onClanPage( i_pMemento );
+		break;
+
+	case ::Packet::Service::Clan::CQ_ExitA::s_nCode :
+	case ::Packet::Service::Clan::CQ_ExitB::s_nCode :
+		this->onClanExit( i_pMemento );
+		break;
+
+	case ::Packet::Service::Clan::CQ_LeaveByName::s_nCode :
+		this->onClanLeaveByName( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Clan::CQ_Kick::s_nCode :
+		this->onClanKick( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Clan::CQ_SearchText::s_nCode :
+		this->onClanSearchText( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Clan::CQ_MemberListB::s_nCode :
+		this->onClanMemberList( i_pMemento );
+		break;
+
+	case ::Packet::Service::Clan::CQ_EmblemUpdate::s_nCode :
+		this->onClanEmblemUpdate( i_pMemento );
+		break;
+
+	case ::Packet::Service::Clan::CQ_Rename::s_nCode :
+		this->onClanRename( i_pMemento, i_pPacket );
+		break;
+
 	case ::Packet::Service::Clan::CQ_Create::s_nCode :
 		this->onClanCreate( i_pMemento, i_pPacket );
 		break;
@@ -448,6 +484,216 @@ Lobby::onClanInfo( Memento * i_pMemento )
 	catch( ... )
 	{
 		ClanTrace( "Clan\tinfo\t%s\tthrew", i_pMemento->GetUserNo().GetCSTR() );
+		this->sendClanResult( i_pMemento, 9 );
+	}
+}
+
+//
+// ---- the SAREVO clan commands ---------------------------------------------
+//
+// Nine commands the shipped client sends that the server did not know. The
+// sizes are measured from the client's builder; where a builder carries a log
+// string the meaning is the string, and where it does not the reading is from
+// the size and the field layout. Those readings are marked below, so nobody
+// mistakes an inference for a measurement.
+//
+void
+Lobby::onClanPage( Memento * i_pMemento )
+{
+	//
+	// 539, 4 bytes. The clan window asking for what it draws. Header only, so
+	// there is nothing to act on but the request itself: this is an inference,
+	// not a log string.
+	//
+	this->onClanInfo( i_pMemento );
+}
+
+void
+Lobby::onClanExit( Memento * i_pMemento )
+{
+	//
+	// 542 and 571, 4 bytes each. "Exit clan". Header only, and leaving the clan
+	// carries the clan name (547) or is its own command (808), so this is read
+	// as closing the window: answered so the client's send is not left without
+	// a reply, and no clan state is touched. An inference.
+	//
+	this->sendClanResult( i_pMemento, 0 );
+}
+
+void
+Lobby::onClanLeaveByName( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				C = ::Packet::Service::Clan;
+	using namespace			::GameServer::Clan;
+
+	C::CQ_LeaveByName * pReq	= static_cast< C::CQ_LeaveByName * >( i_pPacket );
+	CClan * pClan				= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
+
+	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
+
+	//
+	// The name is checked against the clan the player is in, so a stale window
+	// cannot take a player out of a clan it is not showing.
+	//
+	if( strcmp( pClan->szName, pReq->m_strName ) != 0 )
+	{
+		this->sendClanResult( i_pMemento, 1 );
+		return;
+	}
+
+	this->onClanLeave( i_pMemento );
+}
+
+void
+Lobby::onClanKick( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				C = ::Packet::Service::Clan;
+	namespace				Q = ::GameServer::Query;
+	using namespace			::GameServer::Clan;
+
+	C::CQ_Kick * pReq			= static_cast< C::CQ_Kick * >( i_pPacket );
+	const char * pUserNo		= i_pMemento->GetUserNo().GetCSTR();
+	CClan * pClan				= FindByUser( pUserNo );
+
+	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
+
+	int nRank					= GetRank( pUserNo );
+	if( nRank != E_RANK::MASTER && nRank != E_RANK::VICE_MASTER )
+	{
+		this->sendClanResult( i_pMemento, 5 );
+		return;
+	}
+
+	//
+	// The frame carries a name. It is matched against the member's user_no and
+	// against the member's nick, because the window draws nicks and the roster
+	// carries both.
+	//
+	Member * pTarget			= NULL;
+	for( int i = 0; i < pClan->nCount; i++ )
+	{
+		if( strcmp( pClan->stMembers[ i ].szUserNo, pReq->m_strName ) == 0 ||
+			strcmp( pClan->stMembers[ i ].szNick, pReq->m_strName ) == 0 )
+		{
+			pTarget				= & pClan->stMembers[ i ];
+			break;
+		}
+	}
+
+	if( pTarget == NULL )		{ this->sendClanResult( i_pMemento, 1 ); return; }
+	if( pTarget->nRank == E_RANK::MASTER )	{ this->sendClanResult( i_pMemento, 8 ); return; }
+
+	char szUserNo[ s_nUserNoLen ];
+	CopyStr( szUserNo, pTarget->szUserNo, sizeof( szUserNo ) );
+
+	try
+	{
+		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_KICK );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_MEMBER_D" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( szUserNo ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( ... )
+	{
+		this->sendClanResult( i_pMemento, 9 );
+	}
+}
+
+void
+Lobby::onClanSearchText( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				C = ::Packet::Service::Clan;
+	using namespace			::GameServer::Clan;
+
+	C::CQ_SearchText * pReq		= static_cast< C::CQ_SearchText * >( i_pPacket );
+
+	//
+	// The same registry 810 reads, filtered by the text in the frame: the
+	// database has no list procedure to read instead, so a clan nobody has
+	// opened since the process started is not in the answer either.
+	//
+	static char				s_szAll[ 4096 ];
+	static char				s_szTable[ 4096 ];
+	static char				s_szLine[ 512 ];
+
+	BuildClanList( s_szAll, sizeof( s_szAll ) );
+
+	const char * pText			= pReq->GetText();
+	const char * p				= s_szAll;
+	int nOut					= 0;
+
+	s_szTable[ 0 ]				= '\0';
+
+	while( * p != '\0' && nOut < (int)sizeof( s_szTable ) - 2 )
+	{
+		const char * pEnd		= strchr( p, '\r' );
+		int nLen				= pEnd ? (int)( pEnd - p ) : (int)strlen( p );
+		if( nLen <= 0 )			break;
+		if( nLen > (int)sizeof( s_szLine ) - 2 ) nLen = (int)sizeof( s_szLine ) - 2;
+
+		memcpy( s_szLine, p, nLen );
+		s_szLine[ nLen ]		= '\0';
+
+		if( pText[ 0 ] == '\0' || strstr( s_szLine, pText ) != NULL )
+		{
+			int nCopy			= ( nOut + nLen + 1 < (int)sizeof( s_szTable ) ) ? nLen : 0;
+			if( nCopy > 0 )
+			{
+				memcpy( s_szTable + nOut, s_szLine, nCopy );
+				nOut			+= nCopy;
+				s_szTable[ nOut++ ] = '\r';
+				s_szTable[ nOut ]	= '\0';
+			}
+		}
+
+		p						= pEnd ? pEnd + 1 : p + nLen;
+	}
+
+	this->sendClanPages< C::SN_ClanList >( i_pMemento, s_szTable );
+}
+
+void
+Lobby::onClanEmblemUpdate( Memento * i_pMemento )
+{
+	//
+	// 659, 4 bytes. Header only, and the only emblem state the clan carries is
+	// the mark index in the info row, so this is answered by sending the info
+	// again. An inference.
+	//
+	this->onClanInfo( i_pMemento );
+}
+
+void
+Lobby::onClanRename( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				C = ::Packet::Service::Clan;
+	namespace				Q = ::GameServer::Query;
+	using namespace			::GameServer::Clan;
+
+	C::CQ_Rename * pReq			= static_cast< C::CQ_Rename * >( i_pPacket );
+	const char * pUserNo		= i_pMemento->GetUserNo().GetCSTR();
+	CClan * pClan				= FindByUser( pUserNo );
+
+	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
+	if( GetRank( pUserNo ) != E_RANK::MASTER )	{ this->sendClanResult( i_pMemento, 5 ); return; }
+	if( pReq->GetName()[ 0 ] == '\0' )			{ this->sendClanResult( i_pMemento, 9 ); return; }
+
+	try
+	{
+		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_RENAME );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_NAME_U" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_name" ), STRING( pReq->GetName() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( ... )
+	{
 		this->sendClanResult( i_pMemento, 9 );
 	}
 }
@@ -812,6 +1058,33 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 			if( nRtn != 0 || pRows == NULL )	{ this->sendClanResult( i_pMemento, 9 ); return; }
 
 			this->sendClanPages< C::SN_ApplyList >( i_pMemento, pRows );
+		}
+		break;
+
+	case Q::Clan::E_CODE::REQ_KICK :
+		{
+			//
+			// The member the leader removed is not the sender, so the roster is
+			// re-read from the database rather than patched from memory.
+			//
+			if( nRtn == 0 )
+			{
+				this->sendClanResult( i_pMemento, 0 );
+				this->onClanMemberList( i_pMemento );
+			}
+			else						this->sendClanResult( i_pMemento, 9 );
+		}
+		break;
+
+	case Q::Clan::E_CODE::REQ_RENAME :
+		{
+			if( nRtn == 0 )
+			{
+				this->sendClanResult( i_pMemento, 0 );
+				this->onClanInfo( i_pMemento );
+			}
+			else if( nRtn == -3 )		this->sendClanResult( i_pMemento, 2 );
+			else						this->sendClanResult( i_pMemento, 9 );
 		}
 		break;
 
