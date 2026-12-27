@@ -61,8 +61,10 @@ jobs:
         run: |
           $sum = $env:GITHUB_STEP_SUMMARY
           function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
-          $extra = @()
-          if ($env:DB_KIND -eq 'localdb') { $extra = @('-ForceLocalDb') }
+          # a named splat: an array of strings would be passed positionally and
+          # land on -Instance instead of on the switch
+          $extra = @{}
+          if ($env:DB_KIND -eq 'localdb') { $extra = @{ ForceLocalDb = $true } }
           & .\harness\sql-up.ps1 @extra
           if ($LASTEXITCODE -ne 0) { Note 'STOP: no SQL instance came up'; exit 1 }
           exit 0
