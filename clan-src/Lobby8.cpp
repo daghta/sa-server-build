@@ -190,6 +190,37 @@ Lobby::sendClanResult( Memento * i_pMemento, unsigned char i_byResult )
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 }
 
+//
+// A clan list travels as one or more frames, each carrying at most
+// s_nTableBudget bytes of table, because a frame over 300 bytes gets no 0x1010
+// trailer and the session drops the whole connection. Every frame starts with
+// "#<firstRow>|<totalRows>", so the client can tell a page from a list that was
+// cut off: nothing is truncated, the rest is in the next frame.
+//
+template< class T >
+void
+Lobby::sendClanPages( Memento * i_pMemento, const char * i_pRows )
+{
+	static char				s_szPage[ ::GameServer::Clan::s_nTableBudget + 8 ];
+	static T				s_stList;
+
+	int nStart				= 0;
+	int nNext				= 0;
+	int nTotal				= 0;
+
+	for( ;; )
+	{
+		int nRows			= ::GameServer::Clan::PageRows( i_pRows, nStart, s_szPage, sizeof( s_szPage ), & nNext, & nTotal );
+
+		s_stList.SetCommand( T::s_nCode );
+		s_stList.SetTable( s_szPage );
+		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stList );
+
+		if( nRows <= 0 || nNext >= nTotal ) break;
+		nStart				= nNext;
+	}
+}
+
 void
 Lobby::onClanCreate( Memento * i_pMemento, PACKET * i_pPacket )
 {
@@ -387,14 +418,15 @@ Lobby::onClanSearch( Memento * i_pMemento )
 	namespace				C = ::Packet::Service::Clan;
 	using namespace			::GameServer::Clan;
 
-	static char				s_szTable[ 2048 ];
-	static C::SN_ClanList	s_stList;
-
+	//
+	// Still the in-memory registry, so the list holds the clans somebody has
+	// opened since the process started. The database has no list procedure to
+	// read instead; see the release notes.
+	//
+	static char				s_szTable[ 4096 ];
 	BuildClanList( s_szTable, sizeof( s_szTable ) );
 
-	s_stList.SetCommand( C::SN_ClanList::s_nCode );
-	s_stList.SetTable( s_szTable );
-	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stList );
+	this->sendClanPages< C::SN_ClanList >( i_pMemento, s_szTable );
 }
 
 void
@@ -657,6 +689,16 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 			s_stInfo.SetCommand( C::SN_Info::s_nCode );
 			s_stInfo.SetTable( s_szInfo );
 			ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stInfo );
+
+			//
+			// The clan row is one member. Chat and the rank checks walk the
+			// roster, so pull the database's roster in once per clan instead of
+			// leaving it to whoever opened the window.
+			//
+			if( pClan->bRosterLoaded == false )
+			{
+				this->onClanMemberList( i_pMemento );
+			}
 		}
 		break;
 
@@ -664,13 +706,16 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 		{
 			if( nRtn != 0 || pRows == NULL )	{ this->sendClanResult( i_pMemento, 9 ); return; }
 
-			static char				s_szTable[ 4096 ];
-			static C::SN_MemberList	s_stList;
+			//
+			// The rows are the database's roster, so they refresh the cache as
+			// well: onClanChat and every rank check walk stMembers, and a
+			// roster built only from the players who opened this window on
+			// this process misses everybody else.
+			//
+			CClan * pClan	= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
+			if( pClan != NULL ) FillMembers( pClan, pRows );
 
-			CopyStr( s_szTable, pRows, sizeof( s_szTable ) );
-			s_stList.SetCommand( C::SN_MemberList::s_nCode );
-			s_stList.SetTable( s_szTable );
-			ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stList );
+			this->sendClanPages< C::SN_MemberList >( i_pMemento, pRows );
 		}
 		break;
 
@@ -692,13 +737,7 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 		{
 			if( nRtn != 0 || pRows == NULL )	{ this->sendClanResult( i_pMemento, 9 ); return; }
 
-			static char				s_szApply[ 4096 ];
-			static C::SN_ApplyList	s_stApply;
-
-			CopyStr( s_szApply, pRows, sizeof( s_szApply ) );
-			s_stApply.SetCommand( C::SN_ApplyList::s_nCode );
-			s_stApply.SetTable( s_szApply );
-			ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stApply );
+			this->sendClanPages< C::SN_ApplyList >( i_pMemento, pRows );
 		}
 		break;
 

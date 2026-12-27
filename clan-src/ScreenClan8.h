@@ -20,15 +20,26 @@
 #define CMD_CLAN_APPLY			( CMD_CUSTOM + 14 )
 #define CMD_CLAN_LIST_PREV		( CMD_CUSTOM + 15 )
 #define CMD_CLAN_LIST_NEXT		( CMD_CUSTOM + 16 )
+#define CMD_CLAN_MEMBER_PREV	( CMD_CUSTOM + 17 )
+#define CMD_CLAN_MEMBER_NEXT	( CMD_CUSTOM + 18 )
 
+//
+// Rows on screen, and rows the window can hold. The server sends the whole
+// list, split into frames that fit the packet budget, so the window keeps the
+// full list and shows one screen of it at a time.
+//
 #define CLAN_MAX_MEMBER_ROWS	12
+#define CLAN_MEMBER_CAPACITY	50
 #define CLAN_MAX_APPLY_ROWS		6
+#define CLAN_APPLY_CAPACITY		64
 #define CLAN_INFO_LINES			5
 #define CLAN_MAX_CHAT_ROWS		5
 #define CLAN_CHAT_LINE_LEN		96
 #define CLAN_MAX_LIST_ROWS		6
+#define CLAN_LIST_CAPACITY		64
 #define CLAN_PROFILE_LINES		14
 #define CLAN_LIST_NAME_LEN		24
+#define CLAN_NICK_LEN			24
 
 class CSAD3DText;
 
@@ -73,6 +84,8 @@ class CScreenClan : public CScreenBase
 		CLTGUIButton*	m_pBtnApply;
 		CLTGUIButton*	m_pBtnListPrev;
 		CLTGUIButton*	m_pBtnListNext;
+		CLTGUIButton*	m_pBtnMemPrev;
+		CLTGUIButton*	m_pBtnMemNext;
 		CLTGUIEditBox*	m_pEditChat;
 		CLTGUIEditBox*	m_pEditNotice;
 		CLTGUIEditBox*	m_pEditName;
@@ -97,17 +110,26 @@ class CScreenClan : public CScreenBase
 		int				m_nMaxMember;
 		int				m_nMyRank;
 		int				m_nMemberCount;
+		int				m_nMemberTotal;
+		int				m_nMemberStart;
 		int				m_nApplyCount;
+		int				m_nApplyTotal;
+		int				m_nApplyStart;
 		int				m_nApplySel;
-		char			m_szApplyUserNo[ CLAN_MAX_APPLY_ROWS ][ 20 ];
+		char			m_szApplyUserNo[ CLAN_APPLY_CAPACITY ][ 20 ];
+		char			m_szApplyNick[ CLAN_APPLY_CAPACITY ][ CLAN_NICK_LEN ];
 		char			m_szChat[ CLAN_MAX_CHAT_ROWS ][ CLAN_CHAT_LINE_LEN ];
-		char			m_szListName[ CLAN_MAX_LIST_ROWS ][ CLAN_LIST_NAME_LEN ];
-		int				m_nListNo[ CLAN_MAX_LIST_ROWS ];
-		int				m_nListMembers[ CLAN_MAX_LIST_ROWS ];
-		int				m_nListMax[ CLAN_MAX_LIST_ROWS ];
+		char			m_szListName[ CLAN_LIST_CAPACITY ][ CLAN_LIST_NAME_LEN ];
+		int				m_nListNo[ CLAN_LIST_CAPACITY ];
+		int				m_nListMembers[ CLAN_LIST_CAPACITY ];
+		int				m_nListMax[ CLAN_LIST_CAPACITY ];
 		int				m_nListCount;
+		int				m_nListTotal;
+		int				m_nListStart;
 		int				m_nListSel;
-		char			m_szMemberUserNo[ CLAN_MAX_MEMBER_ROWS ][ 20 ];
+		char			m_szMemberUserNo[ CLAN_MEMBER_CAPACITY ][ 20 ];
+		char			m_szMemberNick[ CLAN_MEMBER_CAPACITY ][ CLAN_NICK_LEN ];
+		int				m_nMemberRank[ CLAN_MEMBER_CAPACITY ];
 		bool			m_bProfileOpen;
 		char			m_szPfNick[ 40 ];
 		char			m_szPfLevelName[ 24 ];

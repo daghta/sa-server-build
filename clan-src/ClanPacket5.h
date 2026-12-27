@@ -131,18 +131,24 @@ struct CQ_Notice
 {
 	enum					{ s_nCode = s_nClanCode + 9 };
 
+	//
+	// 180 and not 199: the notice travels back inside one SN_Info frame, and
+	// that frame has to stay under 256 bytes (BasePacketSize) whatever the
+	// other fields hold. 199 made the worst-case info frame 266 bytes, which
+	// runs past the session's receive buffer.
+	//
 	void					SetNotice( const char * i_strNotice )
 	{
 		int i;
-		for( i = 0; i < 200; i++ )
+		for( i = 0; i < 181; i++ )
 		{
 			m_strNotice[ i ] = i_strNotice[ i ];
 			if( m_strNotice[ i ] == '\0' ) break;
 		}
-		m_strNotice[ 199 ]	= '\0';
-		this->SetLength( sizeof( CQ_Notice ) - ( 200 - 1 - i ) );
+		m_strNotice[ 180 ]	= '\0';
+		this->SetLength( sizeof( CQ_Notice ) - ( 181 - 1 - i ) );
 	}
-	char					m_strNotice[ 200 ];
+	char					m_strNotice[ 181 ];
 };
 
 struct CQ_Search
@@ -223,7 +229,14 @@ struct SN_Chat
 		}
 		m_strText[ 41 - 1 ]	= '\0';
 
-		this->SetLength( sizeof( SN_Chat ) - ( 41 - 1 - i ) - ( 41 - 1 - j ) );
+		//
+		// The nick lives in a fixed 41-byte field, so the text always starts at
+		// header + 41 whatever the nick's length is. Only the text's own tail may
+		// be trimmed off the declared length: 4 + 41 + j + 1. Subtracting the
+		// nick's tail as well (the old code) declared 6 + i + j, which ends the
+		// frame inside the nick field unless the nick is exactly 40 characters.
+		//
+		this->SetLength( sizeof( SN_Chat ) - ( 41 - 1 - j ) );
 	}
 	const char *			GetNick() { return m_strNick; }
 	const char *			GetText() { return m_strText; }

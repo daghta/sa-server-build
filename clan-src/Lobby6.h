@@ -56,6 +56,9 @@ private:
 	void					onClanNotice( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanProfile( Memento * i_pMemento, PACKET * i_pPacket );
 
+	template< class T >
+	void					sendClanPages( Memento * i_pMemento, const char * i_pRows );
+
 };
 static inline				Lobby *
 LOBBY()						{ return Lobby::GetInstance(); }
