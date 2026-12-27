@@ -526,11 +526,11 @@ Lobby::onClanLeaveByName( Memento * i_pMemento, PACKET * i_pPacket )
 	namespace				C = ::Packet::Service::Clan;
 	using namespace			::GameServer::Clan;
 
-	ClanTrace( "Clan\tleaveByName\t%s\tname=[%s]\tclans=%d",
-				i_pMemento->GetUserNo().GetCSTR(), pReq->m_strName, ::GameServer::Clan::s_nClanCount );
-
 	C::CQ_LeaveByName * pReq	= static_cast< C::CQ_LeaveByName * >( i_pPacket );
 	CClan * pClan				= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
+
+	ClanTrace( "Clan\tleaveByName\t%s\tname=[%s]\tclans=%d",
+				i_pMemento->GetUserNo().GetCSTR(), pReq->m_strName, ::GameServer::Clan::s_nClanCount );
 
 	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
 
