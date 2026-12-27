@@ -117,6 +117,15 @@ if ($ServeMinutes -gt 0) {
     if ($m.Success) { $found = $m.Value; break }
   }
   if ($found) { Note ('PUBLIC ADDRESS: ' + $found) } else { Note 'PUBLIC ADDRESS: none printed yet' }
+  # the address is also posted to a public topic, because a job summary only becomes
+  # readable once the job ends, by which time the tunnel is gone
+  if ($found -and $env:TUNNEL_TOPIC) {
+    try {
+      $msg = $found + ' started=' + (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + ' minutes=' + $ServeMinutes
+      Invoke-RestMethod -Method Post -Uri ('https://ntfy.sh/' + $env:TUNNEL_TOPIC) -Body $msg -ContentType 'text/plain' -TimeoutSec 25 | Out-Null
+      Note 'PUBLIC ADDRESS posted to the tunnel topic'
+    } catch { Note ('PUBLIC ADDRESS post failed: ' + $_.Exception.Message) }
+  }
   $raw = ''
   foreach ($f in @($tunOut, $tunErr)) { if (Test-Path $f) { $raw += [string](Get-Content $f -Raw) } }
   ($raw -replace '[^\x20-\x7E]', ' ') -split "`n" | Select-Object -First 20 | ForEach-Object { Note ('TUN ' + $_.Trim()) }

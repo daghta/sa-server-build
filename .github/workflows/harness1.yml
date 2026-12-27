@@ -94,6 +94,8 @@ jobs:
       BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-revo1.ps1' }}
       TRACE: ${{ inputs.trace || 'yes' }}
       SERVE_MINUTES: ${{ inputs.serve_minutes || '0' }}
+      # the runner posts the tunnel address here so it can be read while the run is still open
+      TUNNEL_TOPIC: sa-srv-tunnel-9v2k7q4mz1
     steps:
       - uses: actions/checkout@v4
 
