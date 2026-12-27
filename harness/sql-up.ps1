@@ -88,6 +88,17 @@ for ($try = 1; $try -le 2 -and -not $ForceLocalDb; $try++) {
   Start-Sleep -Seconds 10
 }
 
+# say why, not just that: the service's own error is in the Application log
+function ShowSqlWhy {
+  try {
+    $ev = Get-WinEvent -LogName Application -MaxEvents 200 -ErrorAction Stop | Where-Object { $_.ProviderName -like '*MSSQL*' } | Select-Object -First 6
+    if ($ev) { foreach ($e in $ev) { Note ('  event: ' + $e.TimeCreated + ' ' + $e.ProviderName + ' ' + $e.Id + ' ' + ([string]$e.Message).Split([char]10)[0]) } }
+    else { Note '  no MSSQL events in the Application log' }
+  } catch { Note ('  could not read the event log: ' + $_.Exception.Message) }
+  $o = & sqllocaldb info 2>&1
+  foreach ($l in $o) { Note ('  localdb: ' + [string]$l) }
+}
+
 if (-not $chosen) {
   Note 'SQL Express did not come up: falling back to LocalDB'
   if (Get-Command sqllocaldb -ErrorAction SilentlyContinue) {
@@ -99,6 +110,7 @@ if (-not $chosen) {
   if (Probe $LocalDb) {
     $chosen = $LocalDb
   } else {
+    ShowSqlWhy
     Note 'DB INSTANCE: none - SQL Express and LocalDB both failed'
     exit 1
   }
