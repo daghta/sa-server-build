@@ -61,12 +61,15 @@ index b6be13c..b7ac9d4 100644
  	CHARACTER				stBlue;
  };
  
-+// The property packet, laid out to the offsets the SAREVO client parses:
-+// grade byte 0x1C, nick 0x1D, clan 0x46, five emblems 0x60, exp 0x78,
-+// money 0x80, cash 0x88, kill 0x90, death 0x94, win 0xA0, lose 0xA4,
-+// draw 0xA8, dwords 0xBC and 0xC0 and 0xF8, age 0x128, real 0x129,
-+// server name 0x12B (63 bytes). Packed so the offsets are exactly these and
-+// Packet::Builder::Build zeroes every byte before it is filled.
++// The property packet, laid out to the offsets the SAREVO client parses,
++// taken from the client binary and not from the stock struct:
++// grade byte 0x1C, nick char[41] 0x1D, clan char[26] 0x46, five int32
++// emblems 0x60..0x73, exp 0x78, money 0x80, cash 0x88, kill 0x90, death 0x94,
++// win 0xA0, lose 0xA4, draw 0xA8, three unknown dwords 0xBC/0xC0/0xF8, a
++// delimited skill-name string 0xFC, age 0x128, real 0x129, server name
++// char[64] 0x12B. The frame ends at 0x12B + 64 = 363 bytes and everything the
++// server has no data for stays zero. Packed so the offsets are exactly these,
++// and Packet::Builder::Build zeroes every byte before it is filled.
 +#pragma pack(push, 1)
  struct SN_MyProperty
  :	public					CPacket
@@ -84,7 +87,7 @@ index b6be13c..b7ac9d4 100644
  	{
  		int i;
 -		for( i = 0; i < 21; i++ )
-+		for( i = 0; i < 62 && strServerName[ i ] != '\0'; i++ )
++		for( i = 0; i < 63 && strServerName[ i ] != '\0'; i++ )
  		{
 -			m_strBuff[ i ]	= strServerName[ i ];
 -			if( m_strBuff[ i ] == '\0' )
@@ -139,11 +142,11 @@ index b6be13c..b7ac9d4 100644
 +	unsigned int			m_dwC0;					// 0xC0
 +	unsigned char			m_aPad4[ 0x34 ];		// 0xC4
 +	unsigned int			m_dwF8;					// 0xF8
-+	unsigned char			m_aPad5[ 0x2C ];		// 0xFC
++	char					m_strSkill[ 44 ];		// 0xFC .. 0x127, delimited skill names
 +	unsigned char			m_byAge;				// 0x128
 +	unsigned char			m_bRealName;			// 0x129
 +	unsigned char			m_aPad6[ 1 ];			// 0x12A
-+	char					m_strServer[ 63 ];		// 0x12B .. 0x169
++	char					m_strServer[ 64 ];		// 0x12B .. 0x16A, 63 plus a terminator
  };
 +#pragma pack(pop)
  

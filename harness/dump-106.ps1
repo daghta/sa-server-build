@@ -9,8 +9,9 @@
 
   The layout is the client's, not the server's: grade 0x1C, nick 0x1D, clan 0x46,
   emblems 0x60..0x73, exp 0x78, money 0x80, cash 0x88, kill 0x90, death 0x94,
-  win 0xA0, lose 0xA4, draw 0xA8, dwords 0xBC/0xC0/0xF8, age 0x128, real 0x129,
-  server name 0x12B (63 bytes).
+  win 0xA0, lose 0xA4, draw 0xA8, dwords 0xBC/0xC0/0xF8, a delimited skill-name
+  string at 0xFC, age 0x128, real 0x129, server name 0x12B (64 bytes). The frame
+  ends at 0x12B + 64 = 363 bytes.
 #>
 param(
   [Parameter(Mandatory = $true)][string] $TranscriptPath,
@@ -108,7 +109,8 @@ Row 'dword C0'    0xC0  4   ('0x' + (I32 0xC0).ToString('x8'))
 Row 'dword F8'    0xF8  4   ('0x' + (I32 0xF8).ToString('x8'))
 Row 'age'         0x128 1   ([string](U8 0x128))
 Row 'real'        0x129 1   ([string](U8 0x129))
-Row 'server name' 0x12B 63  ('"' + (Str 0x12B 63) + '"')
+Row 'skill string' 0xFC 44  ('"' + (Str 0xFC 44) + '"')
+Row 'server name' 0x12B 64  ('"' + (Str 0x12B 64) + '"')
 
 $set = @()
 for ($k = 0; $k -lt $p.Length; $k++) { if ($p[$k] -ne 0) { $set += ('0x' + $k.ToString('x3')) } }
