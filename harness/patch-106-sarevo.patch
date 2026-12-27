@@ -14,8 +14,8 @@ index 2280e79..25b4aa3 100644
 +	const char * pszNick	= i_pMemento->GetStock().GetNick();
 +	int i;
 +
-+	const CHARACTER & stRed		= i_pMemento->GetCharacters()[ E_TEAM::RED ];
-+	const CHARACTER & stBlue	= i_pMemento->GetCharacters()[ E_TEAM::BLUE ];
++	const ::LogicObject::Player::Character & stRed	= i_pMemento->GetCharacters()[ E_TEAM::RED ];
++	const ::LogicObject::Player::Character & stBlue	= i_pMemento->GetCharacters()[ E_TEAM::BLUE ];
 +
 +	pNoti->m_nRedModel		= stRed.m_nModel;
 +	pNoti->m_nRedHeadSkin	= stRed.m_nHeadSkin;
