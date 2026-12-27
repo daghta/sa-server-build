@@ -30,7 +30,12 @@ readall 4000
 send 1c 00 c3 02 77 4b 4e 00 00 00 00 00 01 00 00 00 4e 59 00 00 00 00 00 00 4e 00 00 00
 readall 3000
 
-# 4. leave the shop: 704, 32 bytes, result 0, everything else zero.
+# 4. open the shop again, now that the account owns something: the answer is
+#    701, 702, 705 (the inventory header) and one 711 per owned item.
+send 06 00 bc 02 00 00
+readall 4000
+
+# 5. leave the shop: 704, 32 bytes, result 0, everything else zero.
 #    704 is 0x02C0, so the command bytes are c0 02 (c4 02 is 708, the answer).
 sendpad 32 20 00 c0 02
 readall 2000

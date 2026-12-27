@@ -312,7 +312,7 @@ GO
 --                The client discards the first token of the string and the
 --                first token of every row, and compares tokens 5 and 6 with the
 --                literal "Y", so they are sent as Y or N and never as 1 or 0.
---   inven table row : class1|class2|itemIndex|year|month|day|hour CR
+--   inven table row : class1|class2|itemIndex|year|month|day|hour|daysLeft CR
 --
 -- @o_sp_rtn  0 ok, -1 no such account, -3 db error.
 CREATE OR ALTER PROCEDURE dbo.SP_GM_SHOP_STATE_R
@@ -400,7 +400,8 @@ BEGIN
                  + CONVERT(VARCHAR(4), CASE WHEN v.exp_time IS NULL THEN 0 ELSE DATEPART(YEAR,   v.exp_time) END) + '|'
                  + CONVERT(VARCHAR(4), CASE WHEN v.exp_time IS NULL THEN 0 ELSE DATEPART(MONTH,  v.exp_time) END) + '|'
                  + CONVERT(VARCHAR(4), CASE WHEN v.exp_time IS NULL THEN 0 ELSE DATEPART(DAY,    v.exp_time) END) + '|'
-                 + CONVERT(VARCHAR(4), CASE WHEN v.exp_time IS NULL THEN 0 ELSE DATEPART(HOUR,   v.exp_time) END) + CHAR(13)
+                 + CONVERT(VARCHAR(4), CASE WHEN v.exp_time IS NULL THEN 0 ELSE DATEPART(HOUR,   v.exp_time) END) + '|'
+                 + CONVERT(VARCHAR(6), CASE WHEN v.exp_time IS NULL THEN 0 ELSE DATEDIFF(DAY, @now, v.exp_time) END) + CHAR(13)
               FROM dbo.GM_INVEN v
               JOIN dbo.GM_ITEM i ON i.item_cd = v.item_cd
              WHERE v.user_no = @i_user_no
