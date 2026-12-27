@@ -9,9 +9,8 @@
 #
 # 700 CN_EnterShop  6 bytes : length 6, command 700, body 2 bytes
 # 704 SN_ExitShop  32 bytes : both ways
-# 707 CQ_Buy       28 bytes : w|KN index 0, period 1, default N, display Y,
-#                             price 0, cash N. The price that is charged comes
-#                             from the catalogue, not from this field.
+# 707 CQ_Buy       28 bytes : class chars, WORD index, DWORD period, flags, price, cash
+# 709 CQ_Discard   10 bytes : class chars, WORD index
 #
 # {PORT} and {USER_NO} are substituted by the run.
 
@@ -20,27 +19,34 @@
 sendlogin 127.0.0.1 {USER_NO}
 readall 4000
 
-# 2. open the shop: 700, fromTraining = 0. The answer is 701 (the catalogue,
-#    split into cmd-3 chunks because it is over 256 bytes) and then 702.
+# 2. open the shop with nothing owned: 701 (the catalogue), 702, and 705 with
+#    count 0
 send 06 00 bc 02 00 00
 readall 4000
 
-# 3. buy the first row: 707, w|KN|0, period 1, default N, display Y, price 0,
-#    cash N. The answer is 708 with the result and the new balance.
+# 3. buy w|KN index 0, period 1 (300 points). The answer is 708.
 send 1c 00 c3 02 77 4b 4e 00 00 00 00 00 01 00 00 00 4e 59 00 00 00 00 00 00 4e 00 00 00
 readall 3000
 
-# 4. open the shop again, now that the account owns something: the answer is
-#    701, 702, 705 (the inventory header) and one 711 per owned item.
+# 4. buy w|SW index 1, period 1 (450 points). The answer is 708.
+send 1c 00 c3 02 77 53 57 00 01 00 00 00 01 00 00 00 4e 59 00 00 00 00 00 00 4e 00 00 00
+readall 3000
+
+# 5. open again: 705 must say count 2, then one 711 per owned item - the KN at
+#    index 0 and the SW at index 1
 send 06 00 bc 02 00 00
 readall 4000
 
-# 5. discard the item that was just bought: 709, 10 bytes, w|KN index 0.
-#    The answer is 710 (result 0) and then 712, the item leaving the inventory.
+# 6. discard w|KN index 0: the answer is 710 (result 0) and then 712, the item
+#    leaving the inventory
 send 0a 00 c5 02 77 4b 4e 00 00 00
 readall 3000
 
-# 6. leave the shop: 704, 32 bytes, result 0, everything else zero.
+# 7. open once more: 705 must now say count 1, with only the SW row left
+send 06 00 bc 02 00 00
+readall 4000
+
+# 8. leave the shop: 704, 32 bytes, result 0, everything else zero.
 #    704 is 0x02C0, so the command bytes are c0 02 (c4 02 is 708, the answer).
 sendpad 32 20 00 c0 02
 readall 2000
