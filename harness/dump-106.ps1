@@ -34,6 +34,7 @@ function HexToBytes([string] $h) {
 
 $lines = Get-Content $TranscriptPath
 $buffer = New-Object System.Collections.Generic.List[byte]
+$script:fragments = @()
 $found = $null
 
 for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -52,12 +53,15 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
   $len = [BitConverter]::ToUInt16($b, 0)
 
   if ($cmd -eq 3) {
-    for ($k = 4; $k -lt ($b.Length - 2); $k++) { $buffer.Add($b[$k]) }
-    if ($buffer.Count -ge 4) {
-      $arr = $buffer.ToArray()
-      $want = [BitConverter]::ToUInt16($arr, 0)
-      if ($arr.Length -ge $want) { $found = $arr; break }
-    }
+    # CPacketAssemble: 4-byte packet header, then a 2-byte type (1 = More,
+    # 2 = End) and a 2-byte body size, then that many bytes of the payload
+    if ($b.Length -lt 8) { continue }
+    $type = [BitConverter]::ToUInt16($b, 4)
+    $size = [BitConverter]::ToUInt16($b, 6)
+    if ($size -gt ($b.Length - 8)) { $size = $b.Length - 8 }
+    for ($k = 0; $k -lt $size; $k++) { $buffer.Add($b[8 + $k]) }
+    $script:fragments += ('type=' + $type + ' size=' + $size)
+    if ($type -eq 2) { $found = $buffer.ToArray(); break }
     continue
   }
   if ($cmd -eq 106) {
@@ -88,6 +92,7 @@ function Row([string] $name, [int] $off, [int] $size, [string] $value) {
 }
 
 $head = [Math]::Min($MaxHex, $p.Length)
+Note ('  fragments: ' + ($script:fragments -join ', '))
 Note ('--- 106 field dump (' + $p.Length + ' bytes, cmd=' + [BitConverter]::ToUInt16($p, 2) + ', declared len=' + [BitConverter]::ToUInt16($p, 0) + ') ---')
 Note ('  hex: ' + ((($p[0..($head - 1)]) | ForEach-Object { $_.ToString('x2') }) -join ' '))
 Note '  field         offset  size  value'

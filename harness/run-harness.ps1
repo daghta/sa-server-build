@@ -97,7 +97,14 @@ Note ('client exit code: ' + $clientRc)
 # the 106 laid out field by field at the offsets the SAREVO client parses, so a
 # field that landed in the wrong place is visible instead of hidden in the hex
 $dump = Join-Path (Resolve-Path 'harness').Path 'dump-106.ps1'
-if (Test-Path $dump) { & pwsh -NoProfile -File $dump -TranscriptPath $TranscriptPath 2>&1 | ForEach-Object { Note ([string]$_) } }
+# the child must not touch the summary file: the parent is the only writer,
+# and a second writer fails with "being used by another process"
+if (Test-Path $dump) {
+  $keep = $env:GITHUB_STEP_SUMMARY
+  $env:GITHUB_STEP_SUMMARY = ''
+  & pwsh -NoProfile -File $dump -TranscriptPath $TranscriptPath 2>&1 | ForEach-Object { Note ([string]$_) }
+  $env:GITHUB_STEP_SUMMARY = $keep
+}
 
 # serve mode: keep the server up behind a public tunnel so a real client can
 # reach it, then hold the job for the requested minutes
