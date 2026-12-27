@@ -972,10 +972,10 @@ index 0ffbed3..8f87d41 100644
  
 diff --git a/GameServer/Player/State/Login/ShopPacket.h b/GameServer/Player/State/Login/ShopPacket.h
 new file mode 100755
-index 0000000..09f277d
+index 0000000..73943f0
 --- /dev/null
 +++ b/GameServer/Player/State/Login/ShopPacket.h
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,286 @@
 +#pragma once
 +
 +//
@@ -1096,22 +1096,6 @@ index 0000000..09f277d
 +	__int64					m_llCash;
 +	unsigned char			m_byReturnScreen;
 +	unsigned char			m_abTail[ 7 ];
-+};
-+
-+//
-+// 705, server -> client: "Recv MyInvenInfo".
-+//   +0x04 SHORT  count
-+//   +0x06 char[] server time, text
-+//
-+struct SN_Inven
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nItemCode + 5 };
-+
-+	enum					{ s_nMaxTime = 20 };
-+
-+	short					m_nCount;
-+	char					m_szTime[ s_nMaxTime ];
 +};
 +
 +//
