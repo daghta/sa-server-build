@@ -1,0 +1,64 @@
+# harness/steps-clan.txt
+#
+# The clan namespace, at the packet level, against a live server.
+#
+# Frame on this wire (Jolyo/NJean/Application/Packet.h, PacketCheckSum.h):
+#   [length:2 LE][command:2 LE][body][0x10 0x10]
+# The length counts the packet WITHOUT the 2-byte trailer and equals the
+# struct size, which includes the 4-byte header.
+#
+# The clan service starts at 800 (clan-src/ClanPacket5.h):
+#   800 SN_Result       +4 result
+#   801 CQ_Create       +4 name[20]
+#   802 CQ_Info         no body
+#   803 SN_Info         +4 table: clanNo|name|leaderNick|notice|markIndex|maxMember|myRank
+#   804 CQ_MemberList   no body
+#   805 SN_MemberList   +4 table: userNo|nick|rank  per row
+#   809 CQ_Notice       +4 notice[200]
+#   814 CQ_ApplyList    no body
+#   815 SN_ApplyList    +4 table: userNo|nick  per row
+#
+# What each block has to show:
+#   create   800 SN_Result with +4 = 0
+#   info     803 SN_Info, one row, seven fields, myRank 0 for the leader (MASTER)
+#   members  805 SN_MemberList, one row: userNo|nick|rank
+#   notice   800 SN_Result with +4 = 0
+#   info     803 again, the same clan with the new notice in the fourth field
+#   applies  815 SN_ApplyList, empty table on a fresh database
+#
+# {USER_NO} is substituted by the run.
+
+# ---- login, then enter channel 0 (the login leaves the player in the channel list) ----
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+
+# ---- create the clan: 801 CQ_Create, name "ci_clan" ----
+# sizeof(CQ_Create) - (20 - 1 - 7) = 12, so length 12 and the body is the name
+# and its terminator
+send 0c 00 21 03 63 69 5f 63 6c 61 6e 00
+readall 2000
+
+# ---- ask for the clan info: 802 CQ_Info ----
+send 04 00 22 03
+readall 2000
+
+# ---- ask for the member list: 804 CQ_MemberList ----
+send 04 00 24 03
+readall 2000
+
+# ---- set a notice: 809 CQ_Notice, "hello clan" ----
+# sizeof(CQ_Notice) - (200 - 1 - 10) = 15, so length 15
+send 0f 00 29 03 68 65 6c 6c 6f 20 63 6c 61 6e 00
+readall 2000
+
+# ---- the info again: the notice must be in the fourth field now ----
+send 04 00 22 03
+readall 2000
+
+# ---- the application list: 814 CQ_ApplyList ----
+send 04 00 2e 03
+readall 2000
+
+close
