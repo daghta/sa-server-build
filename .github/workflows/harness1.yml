@@ -47,8 +47,8 @@ on:
           - 'no'
         default: 'yes'
       revo_enable:
-        description: 'revo_enable in Config.ini (1 = reVo login + PREAUTH on port+2)'
-        default: '1'
+        description: 'revo_enable in Config.ini (0 = the stock path, which is what GameServer.exe compiles)'
+        default: '0'
         required: false
         type: string
       build_script:
@@ -85,7 +85,7 @@ jobs:
       STEPS_INLINE: ${{ inputs.steps_inline || '' }}
       ALIVE_SECONDS: ${{ inputs.alive_seconds || '20' }}
       INSTALL_SQL: ${{ inputs.install_sql || 'yes' }}
-      REVO_ENABLE: ${{ inputs.revo_enable || '1' }}
+      REVO_ENABLE: ${{ inputs.revo_enable || '0' }}
       BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-revo1.ps1' }}
       TRACE: ${{ inputs.trace || 'yes' }}
     steps:
@@ -183,7 +183,8 @@ jobs:
           # this transport does not use, which is why the first run printed no SG lines)
           $send = 'harness/sg-trace-send.patch'
           $gate = 'harness/sg-trace-gate.patch'
-          foreach ($patch in @($recv, $send, $gate)) {
+          $recv2 = 'harness/sg-trace-recv2.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"

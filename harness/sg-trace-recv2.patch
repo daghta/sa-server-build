@@ -1,0 +1,13 @@
+diff --git a/Jolyo/NJean/Session/SessionGate.cpp b/Jolyo/NJean/Session/SessionGate.cpp
+index a564fe8..7861050 100644
+--- a/Jolyo/NJean/Session/SessionGate.cpp
++++ b/Jolyo/NJean/Session/SessionGate.cpp
+@@ -877,6 +877,8 @@ BOOL CSessionGate::RefreshPackets()
+ 				break;
+ 
+ 			CPacket* pPacket = (CPacket*)m_MessageRecv.GetBuffer();
++			::printf( "SG\trecv2: cmd=%d size=%d\n", (int) pPacket->GetCommand(), (int) m_MessageRecv.GetPacketSize() );
++			::fflush( stdout );
+ 			if( pPacket->GetCommand() == CPacket::PredefineCommand::Assemble )
+ 			{
+ 				CPacketAssemble*	pAssemblePacket = (CPacketAssemble*) pPacket;

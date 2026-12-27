@@ -15,8 +15,8 @@
     readall <ms>           read until the server has been quiet for <ms>.
     sleep <ms>             wait.
     preauth <port> <text>  separate short connection: send <text> + LF, print the reply.
-    sendlogin <userNo> <id> <nick> <ip> [port]
-                           build the 128-byte 101 LoginRequest and send it.
+    sendlogin <ip> <userNo> [memo]
+                           build the cmd-100 CQ_Login (35 bytes) and send it.
     open                   connect (the script opens the socket at the start).
     close                  close the socket.
 
@@ -227,23 +227,23 @@ try {
         $stream.Flush()
       }
       'sendlogin' {
-        # the 2009 login request, cmd 101. sizeof(CCasualPacketLoginRequest) is
-        # 128: +0 short length, +2 short command, +4 long sessionKey,
-        # +8 userNo[21], +29 id[41], +70 nick[37], +107 ip[17], +124 short port,
-        # +126 two padding bytes. The handler rejects any other size.
+        # the login request this build answers: cmd 100, CQ_Login from
+        # Share/Packet/Login.h. sizeof is 635, but Set() trims it to
+        # 4 + IP[17] + userNo[13] + memo(1 for an empty one) = 35 bytes.
+        # Any other command in the Init state makes the server close the socket.
         $a = $rest -split '\s+'
-        if ($a.Length -lt 4) { throw 'sendlogin needs: <userNo> <id> <nick> <ip> [port]' }
-        $userNo = $a[0]; $loginId = $a[1]; $nick = $a[2]; $ip = $a[3]
-        $lport = 0
-        if ($a.Length -ge 5) { $lport = [int]$a[4] }
-        $bytes = New-Object byte[] 128
-        $bytes[0] = 128; $bytes[1] = 0; $bytes[2] = 101; $bytes[3] = 0
-        Put-Ascii $bytes 8   $userNo 20
-        Put-Ascii $bytes 29  $loginId 40
-        Put-Ascii $bytes 70  $nick 36
-        Put-Ascii $bytes 107 $ip 16
-        $bytes[124] = [byte]($lport -band 0xFF)
-        $bytes[125] = [byte](($lport -shr 8) -band 0xFF)
+        if ($a.Length -lt 2) { throw 'sendlogin needs: <ip> <userNo> [memo]' }
+        $ip = $a[0]; $userNo = $a[1]
+        $memo = ''
+        if ($a.Length -ge 3) { $memo = $a[2] }
+        $memoBytes = [System.Text.Encoding]::ASCII.GetBytes($memo)
+        $total = 4 + 17 + 13 + $memoBytes.Length + 1
+        $bytes = New-Object byte[] $total
+        $bytes[0] = [byte]($total -band 0xFF); $bytes[1] = [byte](($total -shr 8) -band 0xFF)
+        $bytes[2] = 100; $bytes[3] = 0
+        Put-Ascii $bytes 4  $ip 16
+        Put-Ascii $bytes 21 $userNo 12
+        if ($memoBytes.Length -gt 0) { [Array]::Copy($memoBytes, 0, $bytes, 34, $memoBytes.Length) }
         Show-Packet 'out' $bytes
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()
