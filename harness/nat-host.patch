@@ -1,0 +1,185 @@
+diff --git a/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.cpp b/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.cpp
+index 92865aa..b4dea14 100644
+--- a/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.cpp
++++ b/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.cpp
+@@ -171,6 +171,13 @@ OnStart::findSuperPeer( IRoom * i_pRoom )
+ 	}
+ 
+ 	pPlayer					= OnStart::findNatSuperPeer( i_pRoom );
++	if( pPlayer == NULL )
++	{
++		// nobody is reachable at the address they claim: a client behind a
++		// tunnel, or an address the server cannot see. Take the lowest ready
++		// index and run the room as a direct one instead of refusing the start.
++		pPlayer				= OnStart::findFallbackSuperPeer( i_pRoom );
++	}
+ 
+ 	return pPlayer;
+ }
+@@ -210,6 +217,68 @@ OnStart::findNatSuperPeer( IRoom * i_pRoom )
+ 	return i_pRoom->GetCaptain();
+ }
+ 
++inline IPlayer *
++OnStart::findFallbackSuperPeer( IRoom * i_pRoom )
++{
++	IPlayer * pLowest		= NULL;
++	INT nReady				= 0;
++
++	IPlayer * pPlayer		= i_pRoom->GetFirstPlayer();
++	while( pPlayer != NULL )
++	{
++		if( pPlayer->GetState() != IPlayer::E_STATE::READY ||
++			pPlayer->GetMemento()->CanBeSuperPeer() == FALSE )
++		{
++			pPlayer			= i_pRoom->GetNextPlayer();
++			continue;
++		}
++
++		nReady ++;
++		if( pLowest == NULL ||
++			pPlayer->GetIndex() < pLowest->GetIndex() )
++		{
++			pLowest			= pPlayer;
++		}
++
++		pPlayer				= i_pRoom->GetNextPlayer();
++	}
++
++	if( pLowest == NULL )
++	{
++		return NULL;
++	}
++
++	// one ready player cannot strand anybody: there is nobody else who has
++	// to reach the host. Two or more can, which is the case the address
++	// comparison was written for, so that one needs the explicit switch.
++	if( nReady > 1 && OnStart::isHostFallbackAllowed() == FALSE )
++	{
++		return NULL;
++	}
++
++	i_pRoom->SetNat( FALSE );
++
++	return pLowest;
++}
++
++inline CBOOL
++OnStart::isHostFallbackAllowed()
++{
++	// read once, the same way solo_start is read
++	static int s_nHostFallback	= -1;
++	if( s_nHostFallback < 0 )
++	{
++		STRING & strValue	= ::Dispatcher::ICONSOLE()->Read( STRING( "host_fallback" ) );
++		CHAR * pszValue		= strValue.GetCSTR();
++		s_nHostFallback		= 0;
++		if( pszValue != NULL && pszValue[ 0 ] != '\0' && pszValue[ 0 ] != '0' )
++		{
++			s_nHostFallback	= 1;
++		}
++	}
++	return ( s_nHostFallback != 0 ) ? TRUE : FALSE;
++}
++
+ inline CBOOL
+ OnStart::isRunnable( Memento * i_pMemento, IRoom * i_pRoom )
+ {
+diff --git a/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.h b/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.h
+index e6e4814..5303330 100644
+--- a/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.h
++++ b/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.h
+@@ -26,6 +26,8 @@ public:
+ private:
+ 	static IPlayer *		findSuperPeer( IRoom * i_pRoom );
+ 	static IPlayer *		findNatSuperPeer( IRoom * i_pRoom );
++	static IPlayer *		findFallbackSuperPeer( IRoom * i_pRoom );
++	static CBOOL			isHostFallbackAllowed();
+ 	static CBOOL			isRunnable( Memento * i_pMemento, IRoom * i_pRoom );
+ 	static CBOOL			isSoloStartAllowed();
+ 	static void				successProcess( Memento * i_pMemento, IRoom * i_pRoom );
+diff --git a/GameServer/Player/State/Play/CommonProcess/OnChangeHost.cpp b/GameServer/Player/State/Play/CommonProcess/OnChangeHost.cpp
+index a246557..8bea725 100644
+--- a/GameServer/Player/State/Play/CommonProcess/OnChangeHost.cpp
++++ b/GameServer/Player/State/Play/CommonProcess/OnChangeHost.cpp
+@@ -100,7 +100,66 @@ OnChangeHost::findSuperPeer( IRoom * i_pRoom )
+ 		pPlayer				= i_pRoom->GetNextPlayer();
+ 	}
+ 
+-	return NULL;
++	// the host that left was the only player whose address the server
++	// could see, and nobody left matches: hand the match to the lowest
++	// index rather than cancel the round. A single remaining player cannot
++	// strand anybody; two or more can, so that needs the switch.
++	return OnChangeHost::findFallbackSuperPeer( i_pRoom );
++}
++
++inline IPlayer *
++OnChangeHost::findFallbackSuperPeer( IRoom * i_pRoom )
++{
++	IPlayer * pLowest		= NULL;
++	INT nCandidate			= 0;
++
++	IPlayer * pPlayer		= i_pRoom->GetFirstPlayer();
++	while( pPlayer != NULL )
++	{
++		if( pPlayer->GetState() >= IPlayer::E_STATE::PLAY_READY &&
++			pPlayer->GetMemento()->CanBeSuperPeer() == TRUE )
++		{
++			nCandidate ++;
++			if( pLowest == NULL ||
++				pPlayer->GetIndex() < pLowest->GetIndex() )
++			{
++				pLowest		= pPlayer;
++			}
++		}
++
++		pPlayer				= i_pRoom->GetNextPlayer();
++	}
++
++	if( pLowest == NULL )
++	{
++		return NULL;
++	}
++
++	if( nCandidate > 1 && OnChangeHost::isHostFallbackAllowed() == FALSE )
++	{
++		return NULL;
++	}
++
++	return pLowest;
++}
++
++inline CBOOL
++OnChangeHost::isHostFallbackAllowed()
++{
++	// the same Config.ini key OnStart reads; each reads it once, and the
++	// value cannot change while the process runs
++	static int s_nHostFallback	= -1;
++	if( s_nHostFallback < 0 )
++	{
++		STRING & strValue	= ::Dispatcher::ICONSOLE()->Read( STRING( "host_fallback" ) );
++		CHAR * pszValue		= strValue.GetCSTR();
++		s_nHostFallback		= 0;
++		if( pszValue != NULL && pszValue[ 0 ] != '\0' && pszValue[ 0 ] != '0' )
++		{
++			s_nHostFallback	= 1;
++		}
++	}
++	return ( s_nHostFallback != 0 ) ? TRUE : FALSE;
+ }
+ 
+ inline IPlayer *
+diff --git a/GameServer/Player/State/Play/CommonProcess/OnChangeHost.h b/GameServer/Player/State/Play/CommonProcess/OnChangeHost.h
+index ebd89ac..2c7f879 100644
+--- a/GameServer/Player/State/Play/CommonProcess/OnChangeHost.h
++++ b/GameServer/Player/State/Play/CommonProcess/OnChangeHost.h
+@@ -18,6 +18,8 @@ public:
+ private:
+ 	static IPlayer *		findSuperPeer( IRoom * i_pRoom );
+ 	static IPlayer *		findSuperPeerOnNat( IRoom * i_pRoom );
++	static IPlayer *		findFallbackSuperPeer( IRoom * i_pRoom );
++	static CBOOL			isHostFallbackAllowed();
+ 
+ };
+ 

@@ -261,7 +261,11 @@ jobs:
           # the match start: 400 with the index SAREVO does not send, and the
           # one-player gate in 403 behind an explicit Config.ini switch
           $match = 'harness/match-start.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan, $match)) {
+          # the host fallback for a client whose claimed address the server
+          # cannot see (a tunnel), in the start path and in the mid-match
+          # host-change path
+          $nat = 'harness/nat-host.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan, $match, $nat)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"
@@ -313,7 +317,8 @@ jobs:
             'channels=1|Channel 1',
             'Name=CI-Server',
             ('revo_enable=' + $env:REVO_ENABLE),
-            'solo_start=0'
+            'solo_start=0',
+            'host_fallback=0'
           )
           Set-Content -Path (Join-Path $run 'Config.ini') -Value $cfg -Encoding ascii
           Note ('Config.ini written: Port=' + $env:PORT + ' revo_enable=' + $env:REVO_ENABLE)
@@ -349,6 +354,24 @@ jobs:
           Note '--- Config.ini: solo_start=1 ---'
           Get-Content $cfg | ForEach-Object { Note ('  |' + $_) }
           & pwsh -NoProfile -File '.\harness\run-harness.ps1' -RunDir 'run' -Port ([int]$env:PORT) -AliveSeconds ([int]$env:ALIVE_SECONDS) -StepsFile 'harness/steps-match-solo.txt' -TranscriptPath 'harness/transcript-solo-open.txt'
+          exit 0
+
+      - name: Tunnel case with the host fallback open (host_fallback=1)
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
+          # two players, each claiming an address the server does not see, and
+          # different ones. With host_fallback unset the start is refused (the
+          # run above shows that); with it set, the lowest ready index hosts.
+          $cfg = Join-Path 'run' 'Config.ini'
+          $t = [System.IO.File]::ReadAllText($cfg)
+          if ($t -notmatch 'host_fallback=0') { Note 'STOP: host_fallback is not in run\Config.ini'; exit 1 }
+          $t = $t -replace 'host_fallback=0', 'host_fallback=1'
+          [System.IO.File]::WriteAllText($cfg, $t, (New-Object System.Text.ASCIIEncoding))
+          Note '--- Config.ini: host_fallback=1 ---'
+          Get-Content $cfg | ForEach-Object { Note ('  |' + $_) }
+          & pwsh -NoProfile -File '.\harness\run-harness.ps1' -RunDir 'run' -Port ([int]$env:PORT) -AliveSeconds ([int]$env:ALIVE_SECONDS) -StepsFile 'harness/steps-nat-two.txt' -TranscriptPath 'harness/transcript-nat-open.txt'
           exit 0
 
       - name: Keep the logs and the transcript

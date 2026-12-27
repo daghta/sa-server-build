@@ -1,0 +1,28 @@
+# harness/steps-nat-tunnel.txt
+#
+# The tunnel case, without a tunnel: the login packet carries the address the
+# client claims, so a claimed address that is not the one the server sees for
+# the connection is exactly the mismatch a client behind a tunnel produces.
+# The socket still comes from 127.0.0.1, which is what the server observes.
+#
+# Today findSuperPeer returns NULL here (no address matches, and the NAT path
+# needs two players on the same claimed address), so 403 is answered with
+# 404 SN_StartFail result 2 NO_HOST. With the fallback in, a single ready
+# player takes the room as host and the chain runs.
+
+sendlogin 10.9.9.9 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00
+readall 1500
+
+send 04 00 93 01
+sleep 400
+readall 1500
+
+send 08 00 99 01 00 00 33 44
+sleep 400
+readall 1500
+
+close
