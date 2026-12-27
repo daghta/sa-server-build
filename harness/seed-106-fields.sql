@@ -20,6 +20,9 @@ END
 -- cash and the five emblem slots live on the account's result row
 UPDATE dbo.GM_RESULT
    SET user_cash = 1234567,
+       -- the shop spends user_money, and a fresh account has none: without a
+       -- balance the shop transcript can only prove that a buy is refused
+       user_money = 10000,
        emblem_01 = 11,
        emblem_02 = 22,
        emblem_03 = 33,
