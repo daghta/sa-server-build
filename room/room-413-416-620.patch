@@ -103,7 +103,7 @@ index 63d6d5e..576731c 100644
 +	// player is in a room and not in the lobby, but skip them anyway: a stale
 +	// lobby entry would make the count and the rows disagree.
 +	//
-+	CINT nCount				= 0;
++	int nCount				= 0;
 +	IPlayer * pLobbyPlayer	= pLobby->GetFirstPlayer();
 +	while( pLobbyPlayer != NULL )
 +	{
