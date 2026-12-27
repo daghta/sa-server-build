@@ -14,6 +14,8 @@
 #include "../../../ILog.h"
 #include "../../../Player/IResult.h"
 
+#include "../../../../Dispatcher/IConsole.h"
+#include <stdarg.h>
 #include "../../../../Dispatcher/ITime.h"
 #include "../../../../Share/Packet/Builder.h"
 #include "../../../../Share/Packet/Service/Player.h"
@@ -27,6 +29,27 @@
 #include "../../../Query.h"
 
 namespace GameServer {		namespace Player {			namespace State {
+namespace {
+
+//
+// A line per clan request while the namespace is being proven on the wire.
+//
+void						ClanTrace( const char * i_szFormat, ... )
+{
+	char					szBuffer[ 512 ];
+	va_list					args;
+
+	va_start( args, i_szFormat );
+	_vsnprintf_s( szBuffer, sizeof( szBuffer ), _TRUNCATE, i_szFormat, args );
+	va_end( args );
+
+	STRING					strLog;
+	strLog.Printf( "%s\r\n", szBuffer );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
+} /* anonymous */
+
 namespace Login {
 
 Lobby::Lobby()
@@ -230,8 +253,17 @@ Lobby::onClanCreate( Memento * i_pMemento, PACKET * i_pPacket )
 	C::CQ_Create * pReq		= static_cast< C::CQ_Create * >( i_pPacket );
 	using namespace			::GameServer::Clan;
 
+	ClanTrace( "Clan\tcreate\t%s\tclans=%d", i_pMemento->GetUserNo().GetCSTR(), s_nClanCount );
+	for( int i = 0; i < s_nClanCount; i++ )
+	{
+		ClanTrace( "Clan\tregistry\t[%d] no=%d name=%s leader=%s count=%d member0=%s",
+					i, s_stClans[ i ].nClanNo, s_stClans[ i ].szName, s_stClans[ i ].szLeader,
+					s_stClans[ i ].nCount, s_stClans[ i ].nCount > 0 ? s_stClans[ i ].stMembers[ 0 ].szUserNo : "-" );
+	}
+
 	if( FindByUser( i_pMemento->GetUserNo().GetCSTR() ) != NULL )
 	{
+		ClanTrace( "Clan\tcreate\t%s\talready in a clan", i_pMemento->GetUserNo().GetCSTR() );
 		this->sendClanResult( i_pMemento, 3 );
 		return;
 	}
@@ -371,6 +403,9 @@ Lobby::onClanInfo( Memento * i_pMemento )
 {
 	namespace				Q = ::GameServer::Query;
 
+	ClanTrace( "Clan\tinfo\t%s\tclans=%d\tcode=%d", i_pMemento->GetUserNo().GetCSTR(), s_nClanCount,
+				(int)Q::Clan::E_CODE::REQ_INFO );
+
 	try
 	{
 		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_INFO );
@@ -380,9 +415,11 @@ Lobby::onClanInfo( Memento * i_pMemento )
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
 
 		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+		ClanTrace( "Clan\tinfo\t%s\tquery registered", i_pMemento->GetUserNo().GetCSTR() );
 	}
 	catch( ... )
 	{
+		ClanTrace( "Clan\tinfo\t%s\tthrew", i_pMemento->GetUserNo().GetCSTR() );
 		this->sendClanResult( i_pMemento, 9 );
 	}
 }
