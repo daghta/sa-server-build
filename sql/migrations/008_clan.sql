@@ -1,5 +1,10 @@
 -- 008_clan.sql - the clan tables and their procedures, from clan-src/clan3.sql
 -- and clan-src/clan-profile.sql, in one migration so the harness database has them.
+--
+-- The two joins onto MB_USR carry COLLATE DATABASE_DEFAULT on the MB_USR side:
+-- the 2009 schema's MB_USR.user_no is Korean_Wansung_CI_AS, the clan tables
+-- here are the database default, and without it the procedure fails to compile
+-- with Msg 468 on any database whose default collation is not Korean.
 
 /* ============================================================
    Sudden Attack 2009 - clan system, stage 1
@@ -183,7 +188,7 @@ BEGIN
 
 	SELECT @o_result_str = @o_result_str + M.user_no + '|' + ISNULL(U.user_nick, M.user_no) + '|' +
 	       CAST(M.clan_rank AS varchar(10)) + CHAR(13)
-	FROM CLAN_MEMBER M LEFT OUTER JOIN MB_USR U ON U.user_no = M.user_no
+	FROM CLAN_MEMBER M LEFT OUTER JOIN MB_USR U ON U.user_no COLLATE DATABASE_DEFAULT = M.user_no
 	WHERE M.clan_no = @i_clan_no
 	ORDER BY M.clan_rank ASC, M.join_time ASC
 END
@@ -290,7 +295,7 @@ BEGIN
 	SET @o_result_str = ''
 
 	SELECT @o_result_str = @o_result_str + A.user_no + '|' + ISNULL(U.user_nick, A.user_no) + CHAR(13)
-	FROM CLAN_APPLY A LEFT OUTER JOIN MB_USR U ON U.user_no = A.user_no
+	FROM CLAN_APPLY A LEFT OUTER JOIN MB_USR U ON U.user_no COLLATE DATABASE_DEFAULT = A.user_no
 	WHERE A.clan_no = @i_clan_no
 END
 GO
