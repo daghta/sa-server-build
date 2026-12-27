@@ -158,11 +158,7 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_GM_SHOP_LOG_user' AND object_id = OBJECT_ID(N'dbo.GM_SHOP_LOG'))
-BEGIN
-    CREATE INDEX IX_GM_SHOP_LOG_user ON dbo.GM_SHOP_LOG (user_no, ipt_time DESC);
-    PRINT '005: added IX_GM_SHOP_LOG_user';
-END
+CREATE INDEX IX_GM_SHOP_LOG_user ON dbo.GM_SHOP_LOG (user_no, ipt_time DESC);
 GO
 
 ------------------------------------------------------------------ the seed
@@ -311,11 +307,12 @@ GO
 -- balance and the server clock. The two strings are already in the shapes the
 -- client parses, so the server only frames them.
 --
---   shop table row  : class1|class2|itemIndex|period|default|buy|price|sortSeq CR
+--   shop table : <row count>|<class1>|<class2>|<item id>|<period>|<Y/N>|<Y/N>|
+--                <price>|<sort>|0|0| ... ten tokens per row, no CR at all.
+--                The client discards the first token of the string and the
+--                first token of every row, and compares tokens 5 and 6 with the
+--                literal "Y", so they are sent as Y or N and never as 1 or 0.
 --   inven table row : class1|class2|itemIndex|year|month|day|hour CR
---
--- CR only: the client reads the next row's class1 straight after a CR, so a CRLF
--- leaves a stray LF in class1 and the row is dropped.
 --
 -- @o_sp_rtn  0 ok, -1 no such account, -3 db error.
 CREATE OR ALTER PROCEDURE dbo.SP_GM_SHOP_STATE_R
@@ -337,9 +334,10 @@ BEGIN
     SET @o_inven_table = '';
     SET @o_user_money  = 0;
 
-    DECLARE @now   DATETIME;
-    DECLARE @row   VARCHAR(200);
-    DECLARE @s     VARCHAR(MAX);
+    DECLARE @now    DATETIME;
+    DECLARE @row    VARCHAR(200);
+    DECLARE @s      VARCHAR(MAX);
+    DECLARE @n_rows INT;
     SET @now = GETDATE();
 
     SET @o_srv_year  = DATEPART(YEAR,  @now);
@@ -357,7 +355,16 @@ BEGIN
     SELECT @o_user_money = ISNULL(user_money, 0) FROM dbo.GM_RESULT WHERE user_no = @i_user_no;
 
     BEGIN TRY
-        SET @s = '';
+        -- the client throws the first token of the whole string away, so the
+        -- row count rides there; every row is then exactly ten tokens and ends
+        -- with a pipe, so no separator ever lands between two fields
+        SELECT @n_rows = COUNT(*)
+          FROM dbo.GM_SHOP_ITEM o
+          JOIN dbo.GM_ITEM i ON i.item_cd = o.item_cd
+         WHERE o.use_tag = 1;
+
+        SET @s = CONVERT(VARCHAR(6), @n_rows) + '|';
+
         DECLARE shop_cur CURSOR LOCAL FAST_FORWARD FOR
             SELECT i.class1 + '|' + i.class2 + '|'
                  + CONVERT(VARCHAR(3), i.item_index) + '|'
@@ -365,7 +372,7 @@ BEGIN
                  + CASE WHEN o.is_default = 1 THEN 'Y' ELSE 'N' END + '|'
                  + CASE WHEN o.is_buy     = 1 THEN 'Y' ELSE 'N' END + '|'
                  + CONVERT(VARCHAR(12), o.price) + '|'
-                 + CONVERT(VARCHAR(6), o.sort_no) + CHAR(13)
+                 + CONVERT(VARCHAR(6), o.sort_no) + '|0|0|'
               FROM dbo.GM_SHOP_ITEM o
               JOIN dbo.GM_ITEM i ON i.item_cd = o.item_cd
              WHERE o.use_tag = 1

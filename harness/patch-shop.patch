@@ -1,0 +1,961 @@
+diff --git a/GameServer/GameServer.vcxproj b/GameServer/GameServer.vcxproj
+index b63b060..112c962 100644
+--- a/GameServer/GameServer.vcxproj
++++ b/GameServer/GameServer.vcxproj
+@@ -214,6 +214,8 @@
+     <ClInclude Include="Player\State\Buff\PlayReadyProcess\OnHost.h" />
+     <ClInclude Include="Player\State\Buff\ReturnBuff.h" />
+     <ClInclude Include="Player\State\CommonProcess\OnFind.h" />
++    <ClInclude Include="Player\State\CommonProcess\OnShop.h" />
++    <ClInclude Include="Player\State\Login\ShopPacket.h" />
+     <ClInclude Include="Player\State\CommonProcess\OnWhisper.h" />
+     <ClInclude Include="Player\State\Fin.h" />
+     <ClInclude Include="Player\State\Login\Character.h" />
+@@ -368,6 +370,7 @@
+     <ClCompile Include="Player\State\Buff\PlayReadyProcess\OnHost.cpp" />
+     <ClCompile Include="Player\State\Buff\ReturnBuff.cpp" />
+     <ClCompile Include="Player\State\CommonProcess\OnFind.cpp" />
++    <ClCompile Include="Player\State\CommonProcess\OnShop.cpp" />
+     <ClCompile Include="Player\State\CommonProcess\OnWhisper.cpp" />
+     <ClCompile Include="Player\State\Fin.cpp" />
+     <ClCompile Include="Player\State\Login\Character.cpp" />
+diff --git a/GameServer/Player/State/CommonProcess/OnShop.cpp b/GameServer/Player/State/CommonProcess/OnShop.cpp
+new file mode 100755
+index 0000000..6251449
+--- /dev/null
++++ b/GameServer/Player/State/CommonProcess/OnShop.cpp
+@@ -0,0 +1,548 @@
++#include "StdAfx.h"
++
++#include "./OnShop.h"
++
++#include "../../../ICaster.h"
++#include "../../../IPlayer.h"
++#include "../../../Query.h"
++#include "../../../Player/IResult.h"
++#include "../Login/ShopPacket.h"
++
++#include "../../../../Dispatcher/IQuery.h"
++#include "../../../../Dispatcher/IConsole.h"
++
++#include "../../../../Share/Packet/Builder.h"
++
++#include <stdarg.h>
++#include <string.h>
++
++namespace GameServer {		namespace Player {			namespace State {
++namespace CommonProcess {
++
++namespace {
++
++//
++// The catalogue is 4 KB and Packet::Builder carries a 1024 byte static buffer,
++// so the packet is built in its own static and cast directly.
++//
++::Packet::Service::Item::SN_Shop
++							s_stShop;
++
++//
++// The strings SP_GM_SHOP_STATE_R returns. They are copied out of the response
++// at once, because ReadRawString hands back a pointer that the next read
++// invalidates.
++//
++enum						{ s_nMaxShopTable = 4096, s_nMaxInvenTable = 8192 };
++char						s_szShopTable[ s_nMaxShopTable ];
++char						s_szInvenTable[ s_nMaxInvenTable ];
++
++//
++// What a buy was for, so the answer can be turned into the item packet. One
++// entry per player, because a buy is one round trip at a time.
++//
++struct PendingBuy
++{
++	DWORD					dwPlayer;
++	CBOOL					bUsed;
++	char					cClass1;
++	char					szClass2[ 3 ];
++	unsigned short			wIndex;
++	int						nPeriod;
++};
++PendingBuy					s_stPending[ 64 ];
++
++void
++copyTable( char * i_szDest, int i_nDestSize, const char * i_szSource )
++{
++	int i;
++	if( i_szSource == NULL )
++	{
++		i_szDest[ 0 ]		= '\0';
++		return;
++	}
++	for( i = 0; i < i_nDestSize - 1; i++ )
++	{
++		i_szDest[ i ]		= i_szSource[ i ];
++		if( i_szDest[ i ] == '\0' )
++		{
++			return;
++		}
++	}
++	i_szDest[ i_nDestSize - 1 ] = '\0';
++}
++
++__int64
++playerMoney( Memento * i_pMemento )
++{
++	return i_pMemento->GetPlayer()->GetResult()->GetTotalResult()->m_llMoney;
++}
++
++PendingBuy *
++findPending( DWORD i_dwPlayer, CBOOL i_bCreate )
++{
++	int						i;
++	PendingBuy *			pFree	= NULL;
++
++	for( i = 0; i < 64; i++ )
++	{
++		if( s_stPending[ i ].bUsed == TRUE && s_stPending[ i ].dwPlayer == i_dwPlayer )
++		{
++			return & s_stPending[ i ];
++		}
++		if( s_stPending[ i ].bUsed == FALSE && pFree == NULL )
++		{
++			pFree			= & s_stPending[ i ];
++		}
++	}
++
++	if( i_bCreate == FALSE || pFree == NULL )
++	{
++		return NULL;
++	}
++
++	pFree->bUsed			= TRUE;
++	pFree->dwPlayer			= i_dwPlayer;
++	pFree->cClass1			= 'w';
++	pFree->szClass2[ 0 ]	= '\0';
++	pFree->szClass2[ 1 ]	= '\0';
++	pFree->szClass2[ 2 ]	= '\0';
++	pFree->wIndex			= 0;
++	pFree->nPeriod			= 0;
++	return pFree;
++}
++
++} /* namespace */
++
++CBOOL
++OnShop::Handles( SHORT i_nCommand )
++{
++	return ( i_nCommand >= ::Packet::Service::Item::s_nItemCode &&
++			 i_nCommand <= ::Packet::Service::Item::s_nItemCode + 38 ) ? TRUE : FALSE;
++}
++
++void
++OnShop::Execute( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				I = ::Packet::Service::Item;
++
++	switch( i_pPacket->GetCommand() )
++	{
++	case I::CN_EnterShop::s_nCode :
++		OnShop::onEnter( i_pMemento, i_pPacket );
++		break;
++
++	case I::SN_ExitShop::s_nCode :
++		OnShop::onExit( i_pMemento, i_pPacket );
++		break;
++
++	case I::CQ_Buy::s_nCode :
++		OnShop::onBuy( i_pMemento, i_pPacket );
++		break;
++
++	default :
++		//
++		// A command in the item range whose layout has not been measured yet.
++		// It is logged rather than answered with an invented struct: the client
++		// would act on a wrong answer, and a log line costs nothing.
++		//
++		OnShop::log( i_pMemento, "Shop\tunhandled\t%s\tcmd=%d\tlen=%d",
++					 i_pMemento->GetUserNo().GetCSTR(),
++					 i_pPacket->GetCommand(),
++					 i_pPacket->GetLength() );
++		break;
++	}
++}
++
++CBOOL
++OnShop::HandlesQuery( DWORD i_dwCode )
++{
++	typedef					Query::Shop
++							SHOP;
++
++	return ( i_dwCode == SHOP::E_CODE::REQ_STATE ||
++			 i_dwCode == SHOP::E_CODE::REQ_BUY ) ? TRUE : FALSE;
++}
++
++void
++OnShop::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
++{
++	typedef					Query::Shop
++							SHOP;
++
++	switch( i_pQuery->GetCode() )
++	{
++	case SHOP::E_CODE::REQ_STATE :
++		OnShop::onStateResponse( i_pMemento, i_pQuery );
++		break;
++
++	case SHOP::E_CODE::REQ_BUY :
++		OnShop::onBuyResponse( i_pMemento, i_pQuery );
++		break;
++
++	default :
++		break;
++	}
++}
++
++void
++OnShop::onEnter( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				I = ::Packet::Service::Item;
++
++	int						nTraining = 0;
++	if( i_pPacket->GetLength() >= static_cast< SHORT >( sizeof( I::CN_EnterShop ) ) )
++	{
++		I::CN_EnterShop * pReq	= static_cast< I::CN_EnterShop * >( i_pPacket );
++		nTraining			= pReq->m_byFromTraining;
++	}
++
++	OnShop::log( i_pMemento, "Shop\tenter\t%s\tfromTraining=%d",
++				 i_pMemento->GetUserNo().GetCSTR(), nTraining );
++
++	OnShop::requestState( i_pMemento );
++}
++
++void
++OnShop::onExit( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				I = ::Packet::Service::Item;
++
++	I::SN_ExitShop * pAck	= ::Packet::Builder::Build< I::SN_ExitShop >();
++
++	pAck->m_byResult		= static_cast< unsigned char >( I::SN_ExitShop::E_RESULT::SUCCESS );
++	pAck->m_abPad[ 0 ]		= 0;
++	pAck->m_abPad[ 1 ]		= 0;
++	pAck->m_abPad[ 2 ]		= 0;
++	pAck->m_llMoney			= playerMoney( i_pMemento );
++	// the second int64 is cash, and this database has one currency: it goes out
++	// as zero rather than as the same number twice
++	pAck->m_llCash			= 0;
++	// the client names the screen it wants to return to in the request and the
++	// answer confirms it; a short request leaves it at zero
++	pAck->m_byReturnScreen	= 0;
++	if( i_pPacket->GetLength() >= static_cast< SHORT >( sizeof( I::SN_ExitShop ) ) )
++	{
++		I::SN_ExitShop * pReq	= static_cast< I::SN_ExitShop * >( i_pPacket );
++		pAck->m_byReturnScreen	= pReq->m_byReturnScreen;
++	}
++	pAck->m_abTail[ 0 ]		= 0;
++	pAck->m_abTail[ 1 ]		= 0;
++	pAck->m_abTail[ 2 ]		= 0;
++	pAck->m_abTail[ 3 ]		= 0;
++	pAck->m_abTail[ 4 ]		= 0;
++	pAck->m_abTail[ 5 ]		= 0;
++	pAck->m_abTail[ 6 ]		= 0;
++
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++
++	OnShop::log( i_pMemento, "Shop\texit\t%s\tmoney=%I64d\tscreen=%d",
++				 i_pMemento->GetUserNo().GetCSTR(),
++				 pAck->m_llMoney,
++				 pAck->m_byReturnScreen );
++}
++
++void
++OnShop::onBuy( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				I = ::Packet::Service::Item;
++
++	if( i_pPacket->GetLength() < static_cast< SHORT >( sizeof( I::CQ_Buy ) ) )
++	{
++		OnShop::log( i_pMemento, "Shop\tbuy-short\t%s\tlen=%d",
++					 i_pMemento->GetUserNo().GetCSTR(), i_pPacket->GetLength() );
++		return;
++	}
++
++	I::CQ_Buy * pReq		= static_cast< I::CQ_Buy * >( i_pPacket );
++
++	char					szClass2[ 3 ];
++	szClass2[ 0 ]			= pReq->m_cClass2[ 0 ];
++	szClass2[ 1 ]			= pReq->m_cClass2[ 1 ];
++	szClass2[ 2 ]			= '\0';
++
++	OnShop::log( i_pMemento, "Shop\tbuy\t%s\t%c|%s|%d\tperiod=%d\tprice=%d\tdefault=%c\tdisplay=%c\tcash=%c",
++				 i_pMemento->GetUserNo().GetCSTR(),
++				 pReq->m_cClass1, szClass2, pReq->m_wIndex,
++				 pReq->m_dwPeriod, pReq->m_dwPrice,
++				 pReq->m_cDefault, pReq->m_cDisplay, pReq->m_cCash );
++
++	// the price in the request is the client's claim; the price that is charged
++	// is the catalogue's, looked up inside SP_GM_SHOP_BUY
++	OnShop::requestBuy( i_pMemento, pReq->m_cClass1, szClass2, pReq->m_wIndex, static_cast< int >( pReq->m_dwPeriod ) );
++}
++
++void
++OnShop::requestState( Memento * i_pMemento )
++{
++	typedef					Query::Shop
++							SHOP;
++
++	try
++	{
++		INT					nRtn	= -99;
++		INT64				nMoney	= 0;
++		INT					nYear	= 0;
++		INT					nMonth	= 0;
++		INT					nDate	= 0;
++		INT					nHour	= 0;
++		INT					nMin	= 0;
++
++		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( SHOP::E_CODE::REQ_STATE );
++
++		pQuery->GetLog().Printf( "%s\tshop-state\r\n", i_pMemento->GetUserNo().GetCSTR() );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GM_SHOP_STATE_R" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 12 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_shop_table" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_inven_table" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_money" ), nMoney, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_srv_year" ), nYear, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_srv_month" ), nMonth, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_srv_date" ), nDate, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_srv_hour" ), nHour, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_srv_min" ), nMin, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nRtn, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( _com_error &e )
++	{
++		::_bstr_t clsSource( e.Source() );
++		::_bstr_t clsDetail( e.Description() );
++
++		OnShop::log( i_pMemento, "Shop\t[REQ_ERR] %s %s",
++					 static_cast< CHAR * >( clsSource ),
++					 static_cast< CHAR * >( clsDetail ) );
++	}
++	catch( ... )
++	{
++		OnShop::log( i_pMemento, "Shop\t[REQ_ERR] unknown" );
++	}
++}
++
++void
++OnShop::requestBuy( Memento * i_pMemento, char i_cClass1, const char * i_szClass2, int i_nIndex, int i_nPeriod )
++{
++	typedef					Query::Shop
++							SHOP;
++
++	PendingBuy * pPending	= findPending( i_pMemento->GetPlayer()->GetIndex(), TRUE );
++	if( pPending == NULL )
++	{
++		OnShop::log( i_pMemento, "Shop\tbuy-busy\t%s", i_pMemento->GetUserNo().GetCSTR() );
++		return;
++	}
++	pPending->cClass1		= i_cClass1;
++	pPending->szClass2[ 0 ]	= i_szClass2[ 0 ];
++	pPending->szClass2[ 1 ]	= i_szClass2[ 1 ];
++	pPending->szClass2[ 2 ]	= '\0';
++	pPending->wIndex		= static_cast< unsigned short >( i_nIndex );
++	pPending->nPeriod		= i_nPeriod;
++
++	try
++	{
++		INT					nRtn	= -99;
++		INT64				nMoney	= 0;
++		INT					nYear	= 0;
++		INT					nMonth	= 0;
++		INT					nDate	= 0;
++		INT					nHour	= 0;
++
++		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( SHOP::E_CODE::REQ_BUY );
++
++		pQuery->GetLog().Printf( "%s\tshop-buy\t%s\t%d\t%d\r\n",
++								 i_pMemento->GetUserNo().GetCSTR(),
++								 i_szClass2, i_nIndex, i_nPeriod );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GM_SHOP_BUY" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 12 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_class1" ), pPending->cClass1, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_class2" ), STRING( pPending->szClass2 ), TRUE, 2 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_item_index" ), i_nIndex, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_period" ), i_nPeriod, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_money" ), nMoney, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_exp_year" ), nYear, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_exp_month" ), nMonth, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_exp_date" ), nDate, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_exp_hour" ), nHour, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nRtn, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		pPending->bUsed		= FALSE;
++		OnShop::log( i_pMemento, "Shop\t[REQ_ERR] buy" );
++	}
++}
++
++void
++OnShop::onStateResponse( Memento * i_pMemento, IQUERY * i_pQuery )
++{
++	INT						nRtn	= -99;
++	INT64					nMoney	= 0;
++	INT						nYear	= 0;
++	INT						nMonth	= 0;
++	INT						nDate	= 0;
++	INT						nHour	= 0;
++	INT						nMin	= 0;
++
++	s_szShopTable[ 0 ]		= '\0';
++	s_szInvenTable[ 0 ]		= '\0';
++
++	try
++	{
++		nRtn				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_sp_rtn" ) );
++		if( nRtn == 0 )
++		{
++			copyTable( s_szShopTable, s_nMaxShopTable,
++					   IQUERY::IRESPONSER()->ReadRawString( i_pQuery, STRING( "@o_shop_table" ) ) );
++			copyTable( s_szInvenTable, s_nMaxInvenTable,
++					   IQUERY::IRESPONSER()->ReadRawString( i_pQuery, STRING( "@o_inven_table" ) ) );
++			nMoney			= IQUERY::IRESPONSER()->ReadInt64( i_pQuery, STRING( "@o_user_money" ) );
++			nYear			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_srv_year" ) );
++			nMonth			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_srv_month" ) );
++			nDate			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_srv_date" ) );
++			nHour			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_srv_hour" ) );
++			nMin			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_srv_min" ) );
++		}
++	}
++	catch( ... )
++	{
++		nRtn				= -99;
++	}
++
++	if( i_pQuery->GetResult() == IQUERY::E_RESULT::FAIL )
++	{
++		nRtn				= -99;
++	}
++
++	OnShop::log( i_pMemento, "Shop\tstate\t%s\trtn=%d\tshop=%d\tinven=%d\tmoney=%I64d\tclock=%d-%02d-%02d %02d:%02d",
++				 i_pMemento->GetUserNo().GetCSTR(),
++				 nRtn,
++				 static_cast< int >( strlen( s_szShopTable ) ),
++				 static_cast< int >( strlen( s_szInvenTable ) ),
++				 nMoney, nYear, nMonth, nDate, nHour, nMin );
++
++	if( nRtn != 0 )
++	{
++		return;
++	}
++
++	OnShop::castShopTable( i_pMemento );
++}
++
++void
++OnShop::castShopTable( Memento * i_pMemento )
++{
++	namespace				I = ::Packet::Service::Item;
++
++	// 701 first: 702's handler waits for the catalogue and does nothing while
++	// the item count is zero
++	s_stShop.SetCommand( I::SN_Shop::s_nCode );
++	s_stShop.SetTable( s_szShopTable );
++	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stShop );
++
++	I::SN_EnterShop * pEnter	= ::Packet::Builder::Build< I::SN_EnterShop >();
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pEnter );
++}
++
++void
++OnShop::onBuyResponse( Memento * i_pMemento, IQUERY * i_pQuery )
++{
++	namespace				I = ::Packet::Service::Item;
++
++	INT						nRtn	= -99;
++	INT64					nMoney	= 0;
++
++	try
++	{
++		nRtn				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_sp_rtn" ) );
++		if( nRtn == 0 )
++		{
++			nMoney			= IQUERY::IRESPONSER()->ReadInt64( i_pQuery, STRING( "@o_user_money" ) );
++		}
++	}
++	catch( ... )
++	{
++		nRtn				= -99;
++	}
++
++	if( i_pQuery->GetResult() == IQUERY::E_RESULT::FAIL )
++	{
++		nRtn				= -99;
++	}
++
++	PendingBuy * pPending	= findPending( i_pMemento->GetPlayer()->GetIndex(), FALSE );
++	if( pPending != NULL )
++	{
++		pPending->bUsed		= FALSE;
++	}
++
++	unsigned char			byResult = static_cast< unsigned char >( I::SA_Buy::E_RESULT::FAIL_DB2 );
++
++	switch( nRtn )
++	{
++	case 0 :
++		byResult			= static_cast< unsigned char >( I::SA_Buy::E_RESULT::SUCCESS );
++		break;
++
++	case -1 :
++		byResult			= static_cast< unsigned char >( I::SA_Buy::E_RESULT::FAIL_NOT_EXIST );
++		break;
++
++	case -2 :
++		byResult			= static_cast< unsigned char >( I::SA_Buy::E_RESULT::FAIL_OWN );
++		break;
++
++	case -4 :
++		byResult			= static_cast< unsigned char >( I::SA_Buy::E_RESULT::FAIL_DEFICIT );
++		break;
++
++	case -3 :
++		byResult			= static_cast< unsigned char >( I::SA_Buy::E_RESULT::FAIL_DB1 );
++		break;
++
++	default :
++		byResult			= static_cast< unsigned char >( I::SA_Buy::E_RESULT::FAIL_DB2 );
++		break;
++	}
++
++	if( byResult == static_cast< unsigned char >( I::SA_Buy::E_RESULT::SUCCESS ) )
++	{
++		i_pMemento->GetPlayer()->GetResult()->GetTotalResult()->m_llMoney = nMoney;
++	}
++
++	I::SA_Buy * pAck		= ::Packet::Builder::Build< I::SA_Buy >();
++	pAck->m_byResult		= byResult;
++	pAck->m_abPad[ 0 ]		= 0;
++	pAck->m_abPad[ 1 ]		= 0;
++	pAck->m_abPad[ 2 ]		= 0;
++	pAck->m_llMoney			= i_pMemento->GetPlayer()->GetResult()->GetTotalResult()->m_llMoney;
++	pAck->m_llCash			= 0;
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++
++	OnShop::log( i_pMemento, "Shop\tbuy-db\t%s\trtn=%d\tresult=%d\tmoney=%I64d",
++				 i_pMemento->GetUserNo().GetCSTR(),
++				 nRtn, byResult,
++				 i_pMemento->GetPlayer()->GetResult()->GetTotalResult()->m_llMoney );
++}
++
++void
++OnShop::log( Memento * i_pMemento, const char * i_szFormat, ... )
++{
++	char					szBuffer[ 512 ];
++	va_list					args;
++
++	va_start( args, i_szFormat );
++	_vsnprintf_s( szBuffer, sizeof( szBuffer ), _TRUNCATE, i_szFormat, args );
++	va_end( args );
++
++	STRING					strLog;
++	strLog.Printf( "%s\r\n", szBuffer );
++	::Dispatcher::ICONSOLE()->Write( strLog );
++}
++
++} /* CommonProcess */
++} /* State */				} /* Player */				} /* GameServer */
+diff --git a/GameServer/Player/State/CommonProcess/OnShop.h b/GameServer/Player/State/CommonProcess/OnShop.h
+new file mode 100755
+index 0000000..a86be8d
+--- /dev/null
++++ b/GameServer/Player/State/CommonProcess/OnShop.h
+@@ -0,0 +1,57 @@
++#pragma once
++
++#include "../../Memento.h"
++
++namespace Application {		namespace Packets {
++struct CPacket;
++} /* Packets */				} /* Application */
++
++namespace Dispatcher {
++class IQuery;
++} /* Dispatcher */
++
++namespace GameServer {		namespace Player {			namespace State {
++namespace CommonProcess {
++
++//
++// The client's item service (700-738): the shop, the inventory list, the buy
++// and the discard requests.
++//
++// It lives here, not in a state, because the same commands arrive in two
++// states: the client opens the shop from the main screen, where the server is
++// in Ready, and it can also open it from the lobby, where the server is in
++// Lobby. Both states route the range here.
++//
++class OnShop
++{
++public:
++	typedef					::Application::Packets::CPacket
++							PACKET;
++	typedef					::Dispatcher::IQuery
++							IQUERY;
++
++public:
++	static CBOOL			Handles( SHORT i_nCommand );
++	static void				Execute( Memento * i_pMemento, PACKET * i_pPacket );
++
++	static CBOOL			HandlesQuery( DWORD i_dwCode );
++	static void				OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
++
++private:
++	static void				onEnter( Memento * i_pMemento, PACKET * i_pPacket );
++	static void				onExit( Memento * i_pMemento, PACKET * i_pPacket );
++	static void				onBuy( Memento * i_pMemento, PACKET * i_pPacket );
++
++	static void				requestState( Memento * i_pMemento );
++	static void				requestBuy( Memento * i_pMemento, char i_cClass1, const char * i_szClass2, int i_nIndex, int i_nPeriod );
++	static void				onStateResponse( Memento * i_pMemento, IQUERY * i_pQuery );
++	static void				onBuyResponse( Memento * i_pMemento, IQUERY * i_pQuery );
++
++	static void				castShopTable( Memento * i_pMemento );
++
++	static void				log( Memento * i_pMemento, const char * i_szFormat, ... );
++
++};
++
++} /* CommonProcess */
++} /* State */				} /* Player */				} /* GameServer */
+diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
+index db85763..31c5d5e 100644
+--- a/GameServer/Player/State/Login/Lobby.cpp
++++ b/GameServer/Player/State/Login/Lobby.cpp
+@@ -6,6 +6,7 @@
+ #include "../Fin.h"
+ #include "../CommonProcess/OnWhisper.h"
+ #include "../CommonProcess/OnFind.h"
++#include "../CommonProcess/OnShop.h"
+ #include "../../../IChannel.h"
+ #include "../../../IServer.h"
+ #include "../../../IRoom.h"
+@@ -38,6 +39,12 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ 	namespace				R = ::Packet::Service::Room;
+ 	namespace				C = ::Packet::Service::Channel;
+ 	namespace				P = ::Packet::Service::Player;
++	if( CommonProcess::OnShop::Handles( i_pPacket->GetCommand() ) == TRUE )
++	{
++		CommonProcess::OnShop::Execute( i_pMemento, i_pPacket );
++		return TRUE;
++	}
++
+ 	switch( i_pPacket->GetCommand() )
+ 	{
+ 	case C::CN_Away::s_nCode :
+@@ -98,6 +105,12 @@ Lobby::OnClose( Memento * i_pMemento )
+ void
+ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+ {
++	if( CommonProcess::OnShop::HandlesQuery( i_pQuery->GetCode() ) == TRUE )
++	{
++		CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery );
++		return;
++	}
++
+ 	DEBUG_BREAK;
+ }
+ 
+diff --git a/GameServer/Player/State/Login/Ready.cpp b/GameServer/Player/State/Login/Ready.cpp
+index 0ffbed3..4c029b0 100644
+--- a/GameServer/Player/State/Login/Ready.cpp
++++ b/GameServer/Player/State/Login/Ready.cpp
+@@ -3,6 +3,7 @@
+ #include "./Ready.h"
+ #include "./Lobby.h"
+ #include "../Fin.h"
++#include "../CommonProcess/OnShop.h"
+ 
+ #include "../../Memento.h"
+ #include "../../../IChannel.h"
+@@ -33,6 +34,18 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ {
+ 	namespace				C = ::Packet::Service::Channel;
+ 
++	//
++	// The shop arrives here, not in the lobby: the client opens it from the main
++	// screen, and the server sits in Ready from the 106 until the player joins a
++	// channel. The same handler is in Lobby too, because the shop can be opened
++	// from there as well.
++	//
++	if( CommonProcess::OnShop::Handles( i_pPacket->GetCommand() ) == TRUE )
++	{
++		CommonProcess::OnShop::Execute( i_pMemento, i_pPacket );
++		return TRUE;
++	}
++
+ 	switch( i_pPacket->GetCommand() )
+ 	{
+ 	case C::CQ_Join::s_nCode :
+@@ -60,6 +73,12 @@ Ready::OnClose( Memento * i_pMemento )
+ void
+ Ready::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+ {
++	if( CommonProcess::OnShop::HandlesQuery( i_pQuery->GetCode() ) == TRUE )
++	{
++		CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery );
++		return;
++	}
++
+ 	DEBUG_BREAK;
+ }
+ 
+diff --git a/GameServer/Player/State/Login/ShopPacket.h b/GameServer/Player/State/Login/ShopPacket.h
+new file mode 100755
+index 0000000..d7628b8
+--- /dev/null
++++ b/GameServer/Player/State/Login/ShopPacket.h
+@@ -0,0 +1,210 @@
++#pragma once
++
++//
++// The client's item service (700-738): the shop, the inventory list, the buy
++// and the discard requests.
++//
++// Everything here is the SAREVO client's own numbering and field offsets, read
++// off the client binary. shop-src/ShopPacket.h (the 2009 client's table) was
++// wrong in four ways and none of them is carried over:
++//
++//   - the range is 700-738, not 700-718;
++//   - 703 does not exist in this client: it is never sent and never handled,
++//     so a handler waiting for it waits forever;
++//   - 704 is 32 bytes and goes BOTH ways, not a byte plus one int64;
++//   - the 701 catalogue is pipe separated with ten tokens per row, not eight
++//     fields ended by CR.
++//
++// The structs are byte-exact: the padding members are real members, because
++// the client reads the same offsets.
++//
++
++#ifdef _SERVER
++
++	#include "../../../../Jolyo/NJean/Application/Packet.h"
++
++#endif
++
++namespace Packet {			namespace Service {			namespace Item {
++
++enum						{ s_nItemCode = 700 };
++
++//
++// 700, client -> server, 6 bytes.
++//   +0x04 BYTE fromTraining (1 when the return screen is 10, else 0)
++//   +0x05 BYTE the client never writes
++//
++struct CN_EnterShop
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nItemCode + 0 };
++
++	unsigned char			m_byFromTraining;
++	unsigned char			m_byUnused;
++};
++
++//
++// 701, server -> client: the shop catalogue.
++//
++// The client copies the string at +0x04 and strtoks it on a single '|'. It
++// throws the first token of the whole string away, then consumes TEN tokens
++// per row: the first of the ten is the row's class1 and is discarded too,
++// because the parser hardcodes 'W' as class1.
++//
++// A CR is safe only when a pipe follows it, so this table carries no CR at all.
++//
++struct SN_Shop
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nItemCode + 1 };
++
++	enum					{ s_nMaxTable = 4096 };
++
++	void					SetTable( const char * i_szTable )
++	{
++		int i;
++		for( i = 0; i < s_nMaxTable - 1; i++ )
++		{
++			m_szTable[ i ]	= i_szTable[ i ];
++			if( m_szTable[ i ] == '\0' )
++			{
++				break;
++			}
++		}
++		m_szTable[ s_nMaxTable - 1 ] = '\0';
++
++		this->SetLength( sizeof( SN_Shop ) - ( s_nMaxTable - 1 - i ) );
++	}
++
++	char					m_szTable[ s_nMaxTable ];
++};
++
++//
++// 702, server -> client, no body: "Recv EnterShop".
++//
++// It does not open the shop on its own: its handler waits for the catalogue and
++// returns while the item count is zero. 701 and 702 go out together, 701 first.
++//
++struct SN_EnterShop
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nItemCode + 2 };
++};
++
++//
++// 704, both ways, 32 bytes: "Recv ExitShop".
++//   +0x04 BYTE    result        (zero in the request)
++//   +0x05 3 bytes padding
++//   +0x08 int64   money
++//   +0x10 int64   cash
++//   +0x18 BYTE    return screen
++//   +0x19 7 bytes to the end
++//
++struct SN_ExitShop
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nItemCode + 4 };
++
++	struct E_RESULT {		enum ENUM {
++		SUCCESS				= 0,
++		FAIL_NOT_EXIST,
++		FAIL_DEFICIT,
++		FAIL_DB,
++	}; /* ENUM */			}; /* E_RESULT */
++
++	unsigned char			m_byResult;
++	unsigned char			m_abPad[ 3 ];
++	__int64					m_llMoney;
++	__int64					m_llCash;
++	unsigned char			m_byReturnScreen;
++	unsigned char			m_abTail[ 7 ];
++};
++
++//
++// 705, server -> client: "Recv MyInvenInfo".
++//   +0x04 SHORT  count
++//   +0x06 char[] server time, text
++//
++struct SN_Inven
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nItemCode + 5 };
++
++	enum					{ s_nMaxTime = 20 };
++
++	short					m_nCount;
++	char					m_szTime[ s_nMaxTime ];
++};
++
++//
++// 707, client -> server, 28 bytes: the buy request.
++//   +0x04/05/06  three class chars
++//   +0x08 WORD   item index
++//   +0x0C DWORD  period in days
++//   +0x10 BYTE   default flag, 'Y' or 'N'
++//   +0x11 BYTE   display flag
++//   +0x14 DWORD  price
++//   +0x18 BYTE   cash flag
++//
++struct CQ_Buy
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nItemCode + 7 };
++
++	char					m_cClass1;
++	char					m_cClass2[ 2 ];
++	unsigned char			m_abPad1[ 1 ];
++	unsigned short			m_wIndex;
++	unsigned char			m_abPad2[ 2 ];
++	unsigned int			m_dwPeriod;
++	char					m_cDefault;
++	char					m_cDisplay;
++	unsigned char			m_abPad3[ 2 ];
++	unsigned int			m_dwPrice;
++	char					m_cCash;
++};
++
++//
++// 708, server -> client, 24 bytes: the buy answer.
++//   +0x04 BYTE  result, 0-6
++//   +0x08 int64 money
++//   +0x10 int64 cash
++//
++struct SA_Buy
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nItemCode + 8 };
++
++	struct E_RESULT {		enum ENUM {
++		SUCCESS				= 0,
++		FAIL_NOT_EXIST,
++		FAIL_OWN,
++		FAIL_DEFICIT,
++		FAIL_DB1,
++		FAIL_DB2,
++		FAIL_DB3,
++	}; /* ENUM */			}; /* E_RESULT */
++
++	unsigned char			m_byResult;
++	unsigned char			m_abPad[ 3 ];
++	__int64					m_llMoney;
++	__int64					m_llCash;
++};
++
++//
++// 709, client -> server, 10 bytes: the discard request.
++//   +0x04/05/06 three class chars
++//   +0x08 WORD  item index
++//
++struct CQ_Discard
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nItemCode + 9 };
++
++	char					m_cClass1;
++	char					m_cClass2[ 2 ];
++	unsigned char			m_abPad[ 1 ];
++	unsigned short			m_wIndex;
++};
++
++} /* Item */				} /* Service */				} /* Packet */
+diff --git a/GameServer/Query.h b/GameServer/Query.h
+index 052e3bb..ab38376 100644
+--- a/GameServer/Query.h
++++ b/GameServer/Query.h
+@@ -40,4 +40,19 @@ struct Server
+ 							= 2000;
+ };
+ 
++//
++// The item service (700-738). These numbers only have to be unique among the
++// server's own query codes: the dispatcher hands the response back to the
++// player's current state, which routes it by code.
++//
++struct Shop
++{
++	struct E_CODE {			enum ENUM {
++		REQ_STATE			= 400,
++		REQ_BUY,
++		REQ_DISCARD,
++		REQ_EQUIP,
++	};	/* ENUM */			};	/* E_CODE */
++};
++
+ } /* Query */				} /* GameServer */
+\ No newline at end of file
