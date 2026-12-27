@@ -37,7 +37,7 @@ jobs:
           $null = $p.WaitForExit(60000)
           if (Test-Path out\shot2.png) { "SHOT2=" + (Get-Item out\shot2.png).Length } else { "SHOT2=missing" }
 
-      - name: Stage a real pack: the actual schema, stub server
+      - name: 'Stage a real pack: the actual schema, stub server'
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

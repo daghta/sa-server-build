@@ -82,21 +82,23 @@ jobs:
           $dll = (Get-Item 'patch\Game\CShell.dll').Length
           $exe = (Get-Item 'patch\Server\GameServer.exe').Length
           $txt = @"
-patch-v41
+          patch-v41
 
-applies to: the full client from tag $($env:CLIENT_TAG) ($($env:CLIENT_ZIP), 375277525 bytes)
-built: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')) UTC
+          applies to: the full client from tag $($env:CLIENT_TAG) ($($env:CLIENT_ZIP), 375277525 bytes)
+          built: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')) UTC
 
-files in this patch:
-  Game\CShell.dll          $dll bytes  - client: bighead HUD, vampire mode, clan screens, shop filled by the server (no free items in the client), shop.log written next to the game
-  Server\GameServer.exe    $exe bytes  - server: the shop catalogue is sent in several SN_Shop packets
+          files in this patch:
+            Game\CShell.dll          $dll bytes  - client: bighead HUD, vampire mode, clan screens, shop filled by the server (no free items in the client), shop.log written next to the game
+            Server\GameServer.exe    $exe bytes  - server: the shop catalogue is sent in several SN_Shop packets
 
-how to apply:
-  copy Game\CShell.dll over your Game\CShell.dll
-  copy Server\GameServer.exe over the GameServer.exe you run (it reads Shop.ini from its own folder)
+          how to apply:
+            copy Game\CShell.dll over your Game\CShell.dll
+            copy Server\GameServer.exe over the GameServer.exe you run (it reads Shop.ini from its own folder)
 
-not in this patch: WEAPONS.TXT, maps, models, textures. Those come as a patch-data zip.
-"@
+          not in this patch: WEAPONS.TXT, maps, models, textures. Those come as a patch-data zip.
+          "@
+
+          $txt = $txt -replace '(?m)^ {10}', ''
           $txt | Out-File -FilePath 'patch\PATCH.txt' -Encoding utf8
           Get-Content 'patch\PATCH.txt'
 

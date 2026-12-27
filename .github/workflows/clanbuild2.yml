@@ -58,20 +58,22 @@ jobs:
             $i = $txt.LastIndexOf($tail)
             if ($i -lt 0) { throw 'Query.h tail marker not found' }
             $block = @"
-struct Clan
-{
-	struct E_CODE {			enum ENUM {
-		REQ_CREATE			= 400,
-		REQ_INFO,
-		REQ_MEMBERS,
-		REQ_APPLY,
-		REQ_JOIN,
-		REQ_LEAVE,
-		REQ_NOTICE,
-	}; /* ENUM */			}; /* E_CODE */
-};
+            struct Clan
+            {
+            	struct E_CODE {			enum ENUM {
+            		REQ_CREATE			= 400,
+            		REQ_INFO,
+            		REQ_MEMBERS,
+            		REQ_APPLY,
+            		REQ_JOIN,
+            		REQ_LEAVE,
+            		REQ_NOTICE,
+            	}; /* ENUM */			}; /* E_CODE */
+            };
 
-"@
+            "@
+
+            $block = $block -replace '(?m)^ {12}', ''
             $txt = $txt.Insert($i, $block)
             Set-Content -Path $f -Value $txt -NoNewline
             Write-Host 'CLAN_CODES_ADDED'

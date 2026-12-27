@@ -61,6 +61,11 @@ on:
         default: '0'
         required: false
         type: string
+      tunnel_topic:
+        description: 'optional public topic to post the tunnel address to while serving (empty = publish nothing)'
+        default: ''
+        required: false
+        type: string
       trace:
         description: 'add the per-packet SG trace (both directions) and rebuild'
         type: choice
@@ -94,8 +99,9 @@ jobs:
       BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-revo1.ps1' }}
       TRACE: ${{ inputs.trace || 'yes' }}
       SERVE_MINUTES: ${{ inputs.serve_minutes || '0' }}
-      # the runner posts the tunnel address here so it can be read while the run is still open
-      TUNNEL_TOPIC: sa-srv-tunnel-9v2k7q4mz1
+      # the tunnel address is readable from the job summary only after the job ends;
+      # set tunnel_topic to publish it live, leave it empty to publish nothing
+      TUNNEL_TOPIC: ${{ inputs.tunnel_topic || '' }}
     steps:
       - uses: actions/checkout@v4
 
