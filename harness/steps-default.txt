@@ -1,0 +1,34 @@
+# harness/steps-default.txt
+#
+# The exchange runtest/revo-client.ps1 sends, written out as editable steps.
+# Change a byte here (or override the whole list from the workflow's
+# steps_inline input) and the next run tells you what the server does with it.
+#
+#   send <hex>             send these bytes
+#   sendpad <total> <hex>  <total> bytes: the hex at the front, zeros after
+#   read <n>               read up to n bytes
+#   readall <ms>           read until the server has been quiet for ms
+#   sleep <ms>             wait
+#   preauth <port> <text>  separate connection: send text + LF, print the reply
+#
+# {PORT} and {USER_NO} are replaced with the run's port and the account the
+# workflow registered in the database.
+
+# 1. the connect packet: 4 bytes, packet id 111 (0x006f)
+send 04 00 6f 00
+read 36
+
+# 2. the login packet: 388 bytes, packet id 113 (0x0171). The stock client
+#    fills the body; here it is zeros, exactly as revo-client.ps1 sends it.
+sendpad 388 84 01 71 00
+read 16
+
+# 3. the channel packet: 52 bytes, packet id 687 (0x02af)
+sendpad 52 34 00 af 02
+readall 800
+
+# The newer client's first packet is 17802 (0x458a): 128 bytes, the hardware
+# id as ASCII at +4. Uncomment this block to try it instead of step 1:
+#
+# sendpad 128 80 00 8a 45 54 45 53 54 48 57 49 44 30 30 30 30 30 30 30 30 31
+# readall 3000

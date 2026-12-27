@@ -1,0 +1,208 @@
+name: harness1
+
+# The test harness for the game server: build it, start it on a windows-2022
+# runner, prove it stays up, then drive a packet-level client against it and
+# print every byte that comes back in hex.
+#
+# Nothing here edits another workflow. It calls the build script that already
+# works (sap/server-run-revo1.ps1) and the new scripts under harness/.
+#
+# inputs:
+#   port            TCP port the server listens on
+#   steps_file      the client's step list (harness/steps-default.txt)
+#   steps_inline    "; "-separated steps that replace steps_file when set,
+#                   e.g. "send 04 00 6f 00; read 36"
+#   alive_seconds   how long the server must survive before the client runs
+#   install_sql     install SQL Express and register the test account
+#   revo_enable     1 = the reVo login path and PREAUTH on port+2
+#   build_script    which sap/ script builds the server
+on:
+  workflow_dispatch:
+    inputs:
+      port:
+        description: 'TCP port the server listens on'
+        default: '12000'
+        required: false
+        type: string
+      steps_file:
+        description: 'client step list in the repo'
+        default: 'harness/steps-default.txt'
+        required: false
+        type: string
+      steps_inline:
+        description: 'inline steps, ; separated (overrides steps_file)'
+        default: ''
+        required: false
+        type: string
+      alive_seconds:
+        description: 'seconds the server must stay up before the client runs'
+        default: '20'
+        required: false
+        type: string
+      install_sql:
+        description: 'install SQL Express and register the test account'
+        type: choice
+        options:
+          - 'yes'
+          - 'no'
+        default: 'yes'
+      revo_enable:
+        description: 'revo_enable in Config.ini (1 = reVo login + PREAUTH on port+2)'
+        default: '1'
+        required: false
+        type: string
+      build_script:
+        description: 'build script under sap/'
+        default: 'sap/server-run-revo1.ps1'
+        required: false
+        type: string
+  push:
+    paths:
+      - '.github/workflows/harness1.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harness1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    runs-on: windows-2022
+    timeout-minutes: 50
+    env:
+      PORT: ${{ inputs.port || '12000' }}
+      STEPS_FILE: ${{ inputs.steps_file || 'harness/steps-default.txt' }}
+      STEPS_INLINE: ${{ inputs.steps_inline || '' }}
+      ALIVE_SECONDS: ${{ inputs.alive_seconds || '20' }}
+      INSTALL_SQL: ${{ inputs.install_sql || 'yes' }}
+      REVO_ENABLE: ${{ inputs.revo_enable || '1' }}
+      BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-revo1.ps1' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Install SQL Server Express
+        if: env.INSTALL_SQL == 'yes'
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $installed = $false
+          for ($try = 1; $try -le 3; $try++) {
+            Note ('choco attempt ' + $try)
+            & choco install sql-server-express -y --no-progress --force 2>&1 | ForEach-Object { Write-Host $_ }
+            Note ('choco rc=' + $LASTEXITCODE)
+            $s = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+            if ($s) { $installed = $true; break }
+            Start-Sleep -Seconds 30
+          }
+          Note ('service present: ' + $installed)
+          if (-not $installed) { exit 1 }
+          if ((Get-Service 'MSSQL$SQLEXPRESS').Status -ne 'Running') { Start-Service 'MSSQL$SQLEXPRESS'; Start-Sleep -Seconds 8 }
+          $inst = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue).SQLEXPRESS
+          if ($inst) {
+            $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$inst\MSSQLServer\SuperSocketNetLib\Tcp"
+            Set-ItemProperty -Path $tcp -Name Enabled -Value 1 -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path (Join-Path $tcp 'IPAll') -Name TcpPort -Value '1433' -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path (Join-Path $tcp 'IPAll') -Name TcpDynamicPorts -Value '' -ErrorAction SilentlyContinue
+            Restart-Service 'MSSQL$SQLEXPRESS' -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 8
+          }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "SELECT @@VERSION" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          exit 0
+
+      - name: Create the database and the account schema
+        if: env.INSTALL_SQL == 'yes'
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & sqlcmd -S '.\SQLEXPRESS' -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          $files = Get-ChildItem 'sql' -Filter *.sql | Sort-Object Name
+          foreach ($f in $files) {
+            $o = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -b -l 30 -i $f.FullName 2>&1
+            Note ($f.Name + ' rc=' + $LASTEXITCODE)
+            if ($LASTEXITCODE -ne 0) { foreach ($l in $o) { Note ('  ' + $l) }; Note 'STOP: schema failed'; exit 1 }
+          }
+          $reg = "SET NOCOUNT ON; DECLARE @r INT, @u VARCHAR(20); EXEC dbo.SA_SP_REGISTER @account=N'ci_player', @hash=REPLICATE('a',64), @iterations=1000, @salt='0123456789abcdef', @o_result=@r OUTPUT, @o_user_no=@u OUTPUT; SELECT @u;"
+          $out = & sqlcmd -S '.\SQLEXPRESS' -E -d SA2009 -h -1 -W -l 15 -Q $reg 2>&1
+          foreach ($l in $out) { Note ('register: ' + $l) }
+          $userNo = ($out | Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -Last 1)
+          if ($userNo) { $userNo = $userNo.Trim() } else { $userNo = '1001' }
+          Note ('USER_NO=' + $userNo)
+          "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Build the server
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File $env:BUILD_SCRIPT
+          if ($LASTEXITCODE -ne 0) { Write-Host ('BUILD FAILED, exit ' + $LASTEXITCODE); exit $LASTEXITCODE }
+          if (-not (Test-Path 'GameServer.exe')) { Write-Host 'BUILD OK but no GameServer.exe at the repo root'; exit 1 }
+          Write-Host ('GameServer.exe: ' + (Get-Item 'GameServer.exe').Length + ' bytes')
+
+      - name: Config.ini and the table files
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $run = 'run'
+          New-Item -ItemType Directory -Force -Path $run | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $run 'log') | Out-Null
+          Copy-Item 'GameServer.exe' (Join-Path $run 'GameServer.exe') -Force
+          foreach ($f in @('Table.ini','Shop.ini')) {
+            $src = Join-Path 'srvcfg' $f
+            if (Test-Path $src) { Copy-Item $src (Join-Path $run $f) -Force; Note ('copied srvcfg\' + $f) }
+            else { Note ('MISSING srvcfg\' + $f) }
+          }
+          $conn = 'Provider=SQLOLEDB;Data Source=.\SQLEXPRESS;Initial Catalog=SA2009;Integrated Security=SSPI;'
+          $cfg = @(
+            '[SERVER]',
+            'IP=127.0.0.1',
+            ('Port=' + $env:PORT),
+            'GamehiLogin=1',
+            'NetmarbleLogin=1',
+            'RankTick=60',
+            'ChannelCount=1',
+            'ChannelMaxUser00=200',
+            'DB_ConnCount=4',
+            "DB_Conn=$conn",
+            'RECORD_FAIL_PATH=.\log',
+            'CHATTING_PATH=.\log',
+            'channels=1|Channel 1',
+            ('revo_enable=' + $env:REVO_ENABLE)
+          )
+          Set-Content -Path (Join-Path $run 'Config.ini') -Value $cfg -Encoding ascii
+          Note ('Config.ini written: Port=' + $env:PORT + ' revo_enable=' + $env:REVO_ENABLE)
+
+      - name: Start the server, prove it stays up, run the packet client
+        shell: pwsh
+        run: |
+          $a = @('-NoProfile', '-File', '.\harness\run-harness.ps1',
+                 '-RunDir', 'run',
+                 '-Port', [int]$env:PORT,
+                 '-AliveSeconds', [int]$env:ALIVE_SECONDS,
+                 '-TranscriptPath', 'harness/transcript.txt')
+          if ($env:STEPS_INLINE) { $a += @('-Steps', $env:STEPS_INLINE) }
+          else { $a += @('-StepsFile', $env:STEPS_FILE) }
+          & pwsh @a
+          exit $LASTEXITCODE
+
+      - name: Keep the logs and the transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness1-out
+          path: |
+            run/Config.ini
+            run/stdout.txt
+            run/stderr.txt
+            harness/transcript.txt
+          if-no-files-found: ignore

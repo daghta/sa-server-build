@@ -1,0 +1,107 @@
+<#
+  run-harness.ps1 - start GameServer.exe, prove it stays up, then drive the
+  packet client against it.
+
+  Writes the proof to the job summary: the pid, the seconds it survived, the
+  listening socket, the server's own start line, and then the full client
+  transcript. Exits 1 if the server never came up, so a dead server is a red
+  run and not a quiet one.
+#>
+param(
+  [string] $RunDir = 'run',
+  [int]    $Port = 12000,
+  [int]    $AliveSeconds = 20,
+  [string] $StepsFile = 'harness/steps-default.txt',
+  [string] $Steps = '',
+  [string] $TranscriptPath = 'harness/transcript.txt'
+)
+
+$ErrorActionPreference = 'Continue'
+$sum = $env:GITHUB_STEP_SUMMARY
+function Note([string] $m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
+
+if (-not (Test-Path $RunDir)) { Note ('STOP: no run directory ' + $RunDir); exit 1 }
+$wd = (Resolve-Path $RunDir).Path
+$exe = Join-Path $wd 'GameServer.exe'
+if (-not (Test-Path $exe)) { Note ('STOP: ' + $exe + ' is missing - the build did not put it there'); exit 1 }
+
+Note ('## harness: server on port ' + $Port + ' for at least ' + $AliveSeconds + 's, then the client')
+Note ('exe: ' + $exe + ' (' + (Get-Item $exe).Length + ' bytes)')
+
+# a port already in use would look like the server came up when it did not
+$pre = netstat -ano | Select-String 'LISTENING' | Select-String (':' + $Port + '\s')
+if ($pre) { Note ('port ' + $Port + ' was already listening before the server started:'); foreach ($l in $pre) { Note ('  ' + ($l.Line -replace '\s+', ' ')) } }
+
+$out = Join-Path $wd 'stdout.txt'
+$err = Join-Path $wd 'stderr.txt'
+Remove-Item $out, $err -ErrorAction SilentlyContinue
+
+$p = Start-Process -FilePath $exe -WorkingDirectory $wd -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
+Note ('started pid ' + $p.Id + ' at ' + (Get-Date).ToString('HH:mm:ss'))
+
+$listenLine = ''
+$diedAt = 0
+$upAt = 0
+for ($i = 1; $i -le $AliveSeconds; $i++) {
+  Start-Sleep -Seconds 1
+  if ($p.HasExited) { $diedAt = $i; break }
+  if (-not $listenLine) {
+    $l = netstat -ano | Select-String 'LISTENING' | Select-String (':' + $Port + '\s') | Select-Object -First 1
+    if ($l) { $listenLine = ($l.Line -replace '\s+', ' '); $upAt = $i }
+  }
+}
+
+$alive = -not $p.HasExited
+Note ('alive after ' + $AliveSeconds + 's: ' + $alive)
+if ($diedAt -gt 0) { Note ('DIED at second ' + $diedAt + ', exit code ' + $p.ExitCode) }
+if ($upAt -gt 0) { Note ('listening on ' + $Port + ' after ' + $upAt + 's: ' + $listenLine) }
+else { Note ('nothing listening on ' + $Port) }
+
+$serverSaid = ''
+if (Test-Path $out) {
+  $txt = Get-Content -Path $out -Raw -ErrorAction SilentlyContinue
+  if ($txt) {
+    foreach ($needle in @('Server Start', 'Starting Sudden Attack', 'ServerStart')) {
+      if ($txt -match [regex]::Escape($needle)) { $serverSaid = $needle; break }
+    }
+  }
+}
+Note ('server log line found: ' + ($(if ($serverSaid) { $serverSaid } else { 'none yet' })))
+
+$up = $alive -and ($upAt -gt 0)
+Note ('SERVER_UP=' + $up)
+if (-not $up) {
+  Note '--- STDOUT so far ---'
+  if (Test-Path $out) { Get-Content $out -Tail 40 | ForEach-Object { Note ('  |' + $_) } }
+  Note '--- STDERR so far ---'
+  if (Test-Path $err) { Get-Content $err -Tail 40 | ForEach-Object { Note ('  |' + $_) } }
+  if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+  Note 'the server did not come up: the client is not run'
+  exit 1
+}
+
+# ------------------------------------------------------------------ client
+$clientArgs = @('-NoProfile', '-File', (Join-Path (Resolve-Path 'harness').Path 'packet-client.ps1'),
+  '-Port', $Port, '-Server', '127.0.0.1', '-TranscriptPath', $TranscriptPath)
+if ($Steps) { $clientArgs += @('-Steps', $Steps) } else { $clientArgs += @('-StepsFile', $StepsFile) }
+Note ('running: pwsh ' + ($clientArgs -join ' '))
+
+$clientOut = & pwsh @clientArgs 2>&1
+$clientRc = $LASTEXITCODE
+# packet-client.ps1 writes the transcript to the job summary itself; print the
+# same lines to the console only, so the summary does not carry them twice.
+foreach ($l in $clientOut) { Write-Host ([string]$l) }
+Note ('client exit code: ' + $clientRc)
+
+Start-Sleep -Seconds 2
+$aliveAfter = -not $p.HasExited
+Note ('alive after the client: ' + $aliveAfter)
+if (-not $aliveAfter) { Note ('EXITCODE=' + $p.ExitCode) }
+if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; Note 'server stopped by the harness' }
+
+Note '--- STDOUT (verbatim) ---'
+if (Test-Path $out) { Get-Content $out -Tail 80 | ForEach-Object { Note ('  |' + $_) } } else { Note '  (no stdout file)' }
+Note '--- STDERR (verbatim) ---'
+if (Test-Path $err) { Get-Content $err -Tail 40 | ForEach-Object { Note ('  |' + $_) } } else { Note '  (no stderr file)' }
+
+exit 0

@@ -1,0 +1,279 @@
+<#
+  packet-client.ps1 - the packet-level instrument.
+
+  Connects to GameServer.exe over TCP, sends the bytes you give it, and prints
+  every byte that comes back in hex, as text, and decoded as the server's
+  [length][packet id] header. Nothing is assumed about the protocol: whatever
+  the server answers is printed as it arrived.
+
+  Steps come from a file (-StepsFile) or inline (-Steps, separated by ';').
+  One step per line, '#' starts a comment:
+
+    send <hex>             send these bytes. Spaces, commas and 0x are ignored.
+    sendpad <total> <hex>  send <total> bytes: the hex at the front, zeros after.
+    read <n>               read up to <n> bytes, waiting for them until the timeout.
+    readall <ms>           read until the server has been quiet for <ms>.
+    sleep <ms>             wait.
+    preauth <port> <text>  separate short connection: send <text> + LF, print the reply.
+    open                   connect (the script opens the socket at the start).
+    close                  close the socket.
+
+  {PORT} and {USER_NO} in a step are replaced with -Port and $env:REVO_USER_NO.
+
+  Every line is also appended to the job summary and to -TranscriptPath.
+#>
+param(
+  [int]    $Port = 12000,
+  [string] $Server = '127.0.0.1',
+  [string] $StepsFile = '',
+  [string] $Steps = '',
+  [int]    $ConnectTimeoutMs = 3000,
+  [int]    $ReadTimeoutMs = 8000,
+  [int]    $MaxHexBytes = 64,
+  [string] $TranscriptPath = ''
+)
+
+$ErrorActionPreference = 'Continue'
+$script:lines = New-Object System.Collections.Generic.List[string]
+# the console and the job summary get the first -MaxHexBytes bytes of a packet;
+# the transcript file keeps every byte, because that is the record to compare.
+$script:full = New-Object System.Collections.Generic.List[string]
+
+function Say([string] $m) {
+  Write-Host $m
+  $script:lines.Add($m) | Out-Null
+  if ($env:GITHUB_STEP_SUMMARY) { $m | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+}
+
+function ToHex([byte[]] $b) { return (($b | ForEach-Object { $_.ToString('x2') }) -join ' ') }
+
+function ToAscii([byte[]] $b) {
+  $sb = New-Object System.Text.StringBuilder
+  foreach ($x in $b) {
+    if ($x -ge 32 -and $x -le 126) { [void] $sb.Append([char]$x) } else { [void] $sb.Append('.') }
+  }
+  return $sb.ToString()
+}
+
+function Show-Packet([string] $dir, [byte[]] $b, [switch] $raw) {
+  if ($null -eq $b -or $b.Length -eq 0) { Say ($dir + ': nothing'); return }
+  Say ($dir + ' ' + $b.Length + ' bytes')
+
+  $shown = $b
+  $cut = $false
+  if ($b.Length -gt $MaxHexBytes) {
+    $shown = New-Object byte[] $MaxHexBytes
+    [Array]::Copy($b, 0, $shown, 0, $MaxHexBytes)
+    $cut = $true
+  }
+  $more = ''
+  if ($cut) { $more = ' ... (' + ($b.Length - $MaxHexBytes) + ' more bytes, full hex in the transcript)' }
+  Say ('  hex: ' + (ToHex $shown) + $more)
+  Say ('  txt: ' + (ToAscii $shown) + $(if ($cut) { ' ...' } else { '' }))
+  $script:full.Add(($dir + ' ' + $b.Length + ' bytes'))
+  $script:full.Add('  hex: ' + (ToHex $b))
+  $script:full.Add('  txt: ' + (ToAscii $b))
+
+  if ($raw) { return }
+  if ($b.Length -ge 4) {
+    $len = [BitConverter]::ToUInt16($b, 0)
+    $id = [BitConverter]::ToUInt16($b, 2)
+    $note = ''
+    if ($len -ne $b.Length) { $note = '  <-- MISMATCH: the header says ' + $len + ', the packet has ' + $b.Length }
+    Say ('  hdr: len=' + $len + ' id=' + $id + ' (0x' + $id.ToString('x4') + ')' + $note)
+    $script:full.Add('  hdr: len=' + $len + ' id=' + $id + ' (0x' + $id.ToString('x4') + ')' + $note)
+  } elseif ($b.Length -ge 2) {
+    Say ('  hdr: len=' + [BitConverter]::ToUInt16($b, 0) + ' (too short for a packet id)')
+  }
+  if ($b.Length -ge 5) {
+    $tail = @()
+    for ($i = 4; $i -lt [Math]::Min($b.Length, 12); $i++) { $tail += ('+' + $i + '=' + $b[$i].ToString('x2')) }
+    Say ('  body: ' + ($tail -join ' '))
+    $script:full.Add('  body: ' + ($tail -join ' '))
+  }
+}
+
+function Parse-Hex([string] $s) {
+  $h = ($s -replace '0x', '' -replace '0X', '' -replace '[^0-9a-fA-F]', '')
+  if ($h.Length -eq 0) { return ,([byte[]]@()) }
+  if ($h.Length % 2 -ne 0) { throw ('odd number of hex digits: ' + $s) }
+  $out = New-Object byte[] ($h.Length / 2)
+  for ($i = 0; $i -lt $out.Length; $i++) { $out[$i] = [Convert]::ToByte($h.Substring($i * 2, 2), 16) }
+  return ,$out
+}
+
+function Connect-Server([System.Net.Sockets.TcpClient] $c) {
+  $iar = $c.BeginConnect($Server, $Port, $null, $null)
+  if (-not $iar.AsyncWaitHandle.WaitOne($ConnectTimeoutMs)) { throw ('connect to ' + $Server + ':' + $Port + ' timed out after ' + $ConnectTimeoutMs + ' ms') }
+  $c.EndConnect($iar)
+  Say ('connected to ' + $Server + ':' + $Port)
+}
+
+function Read-Exact($stream, [int] $n, [string] $what) {
+  $buf = New-Object byte[] $n
+  $got = 0
+  $deadline = (Get-Date).AddMilliseconds($ReadTimeoutMs)
+  while ($got -lt $n -and (Get-Date) -lt $deadline) {
+    try {
+      if ($stream.DataAvailable) {
+        $r = $stream.Read($buf, $got, $n - $got)
+        if ($r -le 0) { break }
+        $got += $r
+      } else { Start-Sleep -Milliseconds 50 }
+    } catch { Say ($what + ' read threw: ' + $_.Exception.Message); break }
+  }
+  if ($got -eq 0) { Say ($what + ': nothing came back (' + $ReadTimeoutMs + ' ms)'); return $null }
+  if ($got -lt $n) { Say ($what + ': wanted ' + $n + ', got ' + $got + ' before the timeout') }
+  $part = New-Object byte[] $got
+  [Array]::Copy($buf, $part, $got)
+  return ,$part
+}
+
+function Read-All($stream, [int] $quietMs, [string] $what) {
+  $all = New-Object System.Collections.Generic.List[byte]
+  $deadline = (Get-Date).AddMilliseconds($ReadTimeoutMs)
+  $lastData = Get-Date
+  while ((Get-Date) -lt $deadline) {
+    if ($stream.DataAvailable) {
+      $tmp = New-Object byte[] 4096
+      $r = $stream.Read($tmp, 0, 4096)
+      if ($r -le 0) { break }
+      for ($i = 0; $i -lt $r; $i++) { $all.Add($tmp[$i]) }
+      $lastData = Get-Date
+    } else {
+      Start-Sleep -Milliseconds 50
+      if ($all.Count -gt 0 -and ((Get-Date) - $lastData).TotalMilliseconds -ge $quietMs) { break }
+    }
+  }
+  if ($all.Count -eq 0) { Say ($what + ': nothing came back'); return $null }
+  return ,($all.ToArray())
+}
+
+# ---------------------------------------------------------------- steps
+$stepLines = @()
+if ($StepsFile) {
+  if (-not (Test-Path $StepsFile)) { Say ('STOP: steps file not found: ' + $StepsFile); exit 2 }
+  Say ('steps file: ' + $StepsFile)
+  $stepLines = @(Get-Content -Path $StepsFile)
+} elseif ($Steps) {
+  Say 'steps: inline'
+  $stepLines = @($Steps -split ';')
+} else {
+  Say 'STOP: no steps (-StepsFile or -Steps)'
+  exit 2
+}
+
+Say '--- transcript ---'
+$client = $null
+$stream = $null
+$failed = $false
+
+try {
+  $client = New-Object System.Net.Sockets.TcpClient
+  $client.NoDelay = $true
+  Connect-Server $client
+  $stream = $client.GetStream()
+  $stream.ReadTimeout = $ReadTimeoutMs
+
+  foreach ($raw in $stepLines) {
+    $line = ([string]$raw).Trim()
+    if (-not $line) { continue }
+    if ($line.StartsWith('#')) { continue }
+    $line = $line -replace '\{PORT\}', [string]$Port
+    $line = $line -replace '\{USER_NO\}', [string]$env:REVO_USER_NO
+    $parts = $line -split '\s+', 2
+    $verb = $parts[0].ToLower()
+    $rest = ''
+    if ($parts.Length -gt 1) { $rest = $parts[1].Trim() }
+    Say ('> ' + $line)
+
+    switch ($verb) {
+      'send' {
+        $bytes = Parse-Hex $rest
+        Show-Packet 'out' $bytes
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush()
+      }
+      'sendpad' {
+        $p2 = $rest -split '\s+', 2
+        $total = [int]$p2[0]
+        $prefix = @()
+        if ($p2.Length -gt 1) { $prefix = Parse-Hex $p2[1] }
+        if ($prefix.Length -gt $total) { throw ('sendpad: prefix is longer than the ' + $total + ' byte packet') }
+        $bytes = New-Object byte[] $total
+        [Array]::Copy($prefix, 0, $bytes, 0, $prefix.Length)
+        Show-Packet 'out' $bytes
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush()
+      }
+      'read' {
+        $n = [int]$rest
+        $got = Read-Exact $stream $n 'in'
+        if ($null -ne $got) { Show-Packet 'in' $got } else { Say 'in: nothing' }
+      }
+      'readall' {
+        $ms = 800
+        if ($rest) { $ms = [int]$rest }
+        $got = Read-All $stream $ms 'in'
+        if ($null -ne $got) { Show-Packet 'in' $got } else { Say 'in: nothing' }
+      }
+      'sleep' {
+        $ms = 500
+        if ($rest) { $ms = [int]$rest }
+        Say ('  (waiting ' + $ms + ' ms)')
+        Start-Sleep -Milliseconds $ms
+      }
+      'open' {
+        if ($client -and $client.Connected) { $client.Close() }
+        $client = New-Object System.Net.Sockets.TcpClient
+        $client.NoDelay = $true
+        Connect-Server $client
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = $ReadTimeoutMs
+      }
+      'close' {
+        if ($client) { $client.Close(); Say 'socket closed' }
+        $client = $null
+        $stream = $null
+      }
+      'preauth' {
+        $p2 = $rest -split '\s+', 2
+        $pport = [int]$p2[0]
+        $text = ''
+        if ($p2.Length -gt 1) { $text = $p2[1] }
+        $pc = New-Object System.Net.Sockets.TcpClient
+        try {
+          $iar = $pc.BeginConnect($Server, $pport, $null, $null)
+          if (-not $iar.AsyncWaitHandle.WaitOne($ConnectTimeoutMs)) { throw 'connect timed out' }
+          $pc.EndConnect($iar)
+          $ps = $pc.GetStream()
+          $line2 = [System.Text.Encoding]::ASCII.GetBytes($text + "`n")
+          Show-Packet ('preauth out') $line2 -raw
+          $ps.Write($line2, 0, $line2.Length)
+          $ps.Flush()
+          Start-Sleep -Milliseconds 500
+          $got = Read-All $ps 300 'preauth in'
+          if ($null -ne $got) { Show-Packet 'preauth in' $got -raw } else { Say 'preauth in: nothing' }
+          $pc.Close()
+        } catch { Say ('preauth on ' + $pport + ' failed: ' + $_.Exception.Message) }
+        finally { try { $pc.Close() } catch { } }
+      }
+      default { Say ('unknown step: ' + $verb) }
+    }
+  }
+} catch {
+  $failed = $true
+  Say ('CLIENT ERROR: ' + $_.Exception.Message)
+} finally {
+  if ($client) { try { $client.Close() } catch { } }
+}
+
+Say '--- end of transcript ---'
+if ($TranscriptPath) {
+  $dir = Split-Path -Parent $TranscriptPath
+  if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+  $script:full | Set-Content -Path $TranscriptPath -Encoding utf8
+  Write-Host ('transcript written to ' + $TranscriptPath)
+}
+if ($failed) { exit 1 }
+exit 0
