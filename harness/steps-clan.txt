@@ -1,0 +1,93 @@
+# harness/steps-clan.txt
+#
+# The clan namespace at the packet level against a live server, with three
+# accounts so both halves are proven: one creates a clan, and one joins an
+# existing clan so the member list holds two rows.
+#
+# Frame on this wire (Jolyo/NJean/Application/Packet.h, PacketCheckSum.h):
+#   [length:2 LE][command:2 LE][body][0x10 0x10]
+# The length counts the packet WITHOUT the 2-byte trailer and equals the
+# struct size, which includes the 4-byte header.
+#
+# The clan service starts at 800 (clan-src/ClanPacket5.h):
+#   800 SN_Result       +4 result
+#   801 CQ_Create       +4 name[20]
+#   802 CQ_Info         no body
+#   803 SN_Info         +4 table: clanNo|name|leaderNick|notice|markIndex|maxMember|myRank
+#   804 CQ_MemberList   no body
+#   805 SN_MemberList   +4 table: a paging header, then userNo|nick|rank per row
+#   806 CQ_Apply        +4 clanNo (int)
+#   807 CQ_Approve      +4 userNo[20]
+#   814 CQ_ApplyList    no body
+#   815 SN_ApplyList    +4 table: a paging header, then userNo|nick per row
+#
+# The database is seeded with a clan CI-CLAN holding 1002
+# (harness/seed-106-fields.sql), and with 1003 and 1004 in no clan and holding
+# 50000 each (harness/register-peer.sql).
+#
+# What each block has to show:
+#   1. 1002  803 SN_Info for CI-CLAN, myRank 0 (MASTER); 805 with one row
+#   2. 1003  801 with a clan of its own: 800 result 0, then 803 with myRank 0
+#   3. 1004  806 applies to CI-CLAN (clan 1): 800 result 0
+#   4. 1002  815 shows the application, 807 approves it, and 805 must then hold
+#            two rows: the leader and the peer it approved
+
+# ---- 1. the first account: its clan, and the member list as it starts ----
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+
+send 04 00 22 03
+readall 2000
+
+send 04 00 24 03
+readall 2000
+close
+
+# ---- 2. the second account creates a clan of its own ----
+open
+sendlogin 127.0.0.1 1003
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+
+# 801 CQ_Create, name "ci_clan2": length 4 + 9 = 13
+send 0d 00 21 03 63 69 5f 63 6c 61 6e 32 00
+readall 2000
+
+send 04 00 22 03
+readall 2000
+close
+
+# ---- 3. the third account applies to CI-CLAN (clan_no 1) ----
+open
+sendlogin 127.0.0.1 1004
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+
+# 806 CQ_Apply, clan_no 1: length 4 + 4 = 8
+send 08 00 26 03 01 00 00 00
+readall 2000
+close
+
+# ---- 4. the leader sees the application, approves it, and reads the list ----
+open
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+
+# 814 CQ_ApplyList
+send 04 00 2e 03
+readall 2000
+
+# 807 CQ_Approve, userNo "1004": length 4 + 5 = 9
+send 09 00 27 03 31 30 30 34 00
+readall 2000
+
+# the member list must now hold two rows
+send 04 00 24 03
+readall 2000
+close

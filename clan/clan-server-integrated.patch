@@ -1,0 +1,1977 @@
+diff --git a/GameServer/Player/State/Login/ClanMgr.h b/GameServer/Player/State/Login/ClanMgr.h
+new file mode 100644
+index 0000000..661529c
+--- /dev/null
++++ b/GameServer/Player/State/Login/ClanMgr.h
+@@ -0,0 +1,403 @@
++#pragma once
++
++#include <string.h>
++#include <stdio.h>
++#include <stdlib.h>
++
++//
++// Clan registry. Stage 1 keeps it in memory; every mutation is mirrored to the
++// database by the caller through SP_GS_CLAN_* once the query layer is wired.
++// Nothing here touches gameplay.
++//
++namespace GameServer {		namespace Clan {
++
++enum						{
++	s_nMaxClans		= 64,
++	s_nMaxMembers	= 50,
++	s_nNameLen		= 20,
++	s_nUserNoLen	= 20,
++	s_nNickLen		= 41,
++	s_nNoticeLen	= 200,
++	s_nCreateCost	= 30000,
++	//
++	// Rank gate for clan creation. 0 = no rank condition, which is what the
++	// server does today: the ladder (GM_LEVEL) ships empty and the threshold is
++	// still an open decision, so nothing is enforced in production. The mechanism
++	// is in SP_GS_CLAN_C (@i_min_level) and is proven by the clan SQL test.
++	//
++	s_nCreateMinLevel	= 0,
++	//
++	// Table budget for one clan list frame.
++	//
++	// A frame has to stay at or under CPacket::PredefineLength::BasePacketSize,
++	// 256: the receive side rejects any frame whose declared length is over
++	// m_nBufferSize / 2 = 256 and closes the session (PacketAssembler.cpp), and
++	// the 258-byte CPacketBuffer behind it cannot hold more either. The 300 in
++	// PacketCheckSum.h is a third, looser limit and never decides anything on
++	// this path.
++	//
++	// A larger packet is not sent as one frame anyway: CSessionGate::SendData
++	// splits anything over 256 into CPacketAssemble frames of a 200-byte body
++	// (208 declared) and the peer reassembles them into its 4096-byte assemble
++	// buffer. So a big table would travel, but only by leaning on that
++	// reassembly, whose memcpy has no bounds check. Paging keeps every clan
++	// frame small enough to go out whole, whatever the transport does.
++	//
++	s_nTableBudget		= 240,
++};
++
++//
++// ranks, in the order the original game uses them
++//
++struct E_RANK {				enum ENUM {
++	MASTER					= 0,
++	VICE_MASTER				= 1,
++	OFFICER					= 2,
++	ACTIVE_MEMBER			= 3,
++	MEMBER					= 4,
++	__MAX__,
++}; /* ENUM */				}; /* E_RANK */
++
++struct Member
++{
++	char					szUserNo[ s_nUserNoLen ];
++	char					szNick[ s_nNickLen ];
++	int						nRank;
++	bool					bOnline;
++};
++
++struct CClan
++{
++	int						nClanNo;
++	char					szName[ s_nNameLen ];
++	char					szLeader[ s_nUserNoLen ];
++	char					szNotice[ s_nNoticeLen ];
++	int						nMarkIndex;
++	int						nMaxMember;
++	int						nCount;
++	Member					stMembers[ s_nMaxMembers ];
++	//
++	// true once stMembers holds the whole roster the database returned, not
++	// just the players who opened the window on this process.
++	//
++	bool					bRosterLoaded;
++};
++
++static CClan s_stClans[ s_nMaxClans ];
++static int					s_nClanCount	= 0;
++static int					s_nNextClanNo	= 1;
++
++inline CClan *				FindByNo( int i_nClanNo )
++{
++	for( int i = 0; i < s_nClanCount; i++ )
++	{
++		if( s_stClans[ i ].nClanNo == i_nClanNo ) return & s_stClans[ i ];
++	}
++	return NULL;
++}
++
++inline CClan *				FindByName( const char * i_szName )
++{
++	for( int i = 0; i < s_nClanCount; i++ )
++	{
++		if( strcmp( s_stClans[ i ].szName, i_szName ) == 0 ) return & s_stClans[ i ];
++	}
++	return NULL;
++}
++
++inline CClan *				FindByUser( const char * i_szUserNo )
++{
++	for( int i = 0; i < s_nClanCount; i++ )
++	{
++		for( int j = 0; j < s_stClans[ i ].nCount; j++ )
++		{
++			if( strcmp( s_stClans[ i ].stMembers[ j ].szUserNo, i_szUserNo ) == 0 ) return & s_stClans[ i ];
++		}
++	}
++	return NULL;
++}
++
++inline Member *				FindMember( CClan * i_pClan, const char * i_szUserNo )
++{
++	if( i_pClan == NULL ) return NULL;
++	for( int j = 0; j < i_pClan->nCount; j++ )
++	{
++		if( strcmp( i_pClan->stMembers[ j ].szUserNo, i_szUserNo ) == 0 ) return & i_pClan->stMembers[ j ];
++	}
++	return NULL;
++}
++
++inline int					GetRank( const char * i_szUserNo )
++{
++	CClan * pClan		= FindByUser( i_szUserNo );
++	Member * pMember	= FindMember( pClan, i_szUserNo );
++	return pMember ? pMember->nRank : -1;
++}
++
++inline bool					IsLeaderOrVice( const char * i_szUserNo )
++{
++	int nRank			= GetRank( i_szUserNo );
++	return ( nRank == E_RANK::MASTER || nRank == E_RANK::VICE_MASTER || nRank == E_RANK::OFFICER );
++}
++
++inline void					CopyStr( char * o_szDst, const char * i_szSrc, int i_nSize )
++{
++	if( o_szDst == NULL || i_nSize <= 0 ) return;
++	if( i_szSrc == NULL ) { o_szDst[ 0 ] = '\0'; return; }
++	strncpy( o_szDst, i_szSrc, i_nSize - 1 );
++	o_szDst[ i_nSize - 1 ] = '\0';
++}
++
++inline CClan *				Create( const char * i_szName, const char * i_szUserNo, const char * i_szNick, int i_nMaxMember )
++{
++	if( i_szName == NULL || i_szName[ 0 ] == '\0' ) return NULL;
++	if( s_nClanCount >= s_nMaxClans ) return NULL;
++	if( FindByName( i_szName ) != NULL ) return NULL;
++	if( FindByUser( i_szUserNo ) != NULL ) return NULL;
++
++	CClan * pClan		= & s_stClans[ s_nClanCount ];
++	memset( pClan, 0, sizeof( CClan ) );
++
++	pClan->nClanNo		= s_nNextClanNo++;
++	CopyStr( pClan->szName, i_szName, s_nNameLen );
++	CopyStr( pClan->szLeader, i_szUserNo, s_nUserNoLen );
++	pClan->nMaxMember	= ( i_nMaxMember > 0 && i_nMaxMember <= s_nMaxMembers ) ? i_nMaxMember : s_nMaxMembers;
++	pClan->nCount		= 0;
++	pClan->nMarkIndex	= 0;
++	pClan->bRosterLoaded	= false;
++
++	CopyStr( pClan->stMembers[ 0 ].szUserNo, i_szUserNo, s_nUserNoLen );
++	CopyStr( pClan->stMembers[ 0 ].szNick, i_szNick, s_nNickLen );
++	pClan->stMembers[ 0 ].nRank		= E_RANK::MASTER;
++	pClan->stMembers[ 0 ].bOnline	= true;
++	pClan->nCount		= 1;
++
++	s_nClanCount++;
++	return pClan;
++}
++
++inline bool					AddMember( CClan * i_pClan, const char * i_szUserNo, const char * i_szNick, int i_nRank )
++{
++	if( i_pClan == NULL ) return false;
++	if( i_pClan->nCount >= i_pClan->nMaxMember ) return false;
++	if( FindMember( i_pClan, i_szUserNo ) != NULL ) return false;
++	if( FindByUser( i_szUserNo ) != NULL ) return false;
++
++	Member & stMember	= i_pClan->stMembers[ i_pClan->nCount ];
++	CopyStr( stMember.szUserNo, i_szUserNo, s_nUserNoLen );
++	CopyStr( stMember.szNick, i_szNick, s_nNickLen );
++	stMember.nRank		= i_nRank;
++	stMember.bOnline	= true;
++	i_pClan->nCount++;
++	return true;
++}
++
++inline bool					RemoveMember( CClan * i_pClan, const char * i_szUserNo )
++{
++	if( i_pClan == NULL ) return false;
++	for( int j = 0; j < i_pClan->nCount; j++ )
++	{
++		if( strcmp( i_pClan->stMembers[ j ].szUserNo, i_szUserNo ) == 0 )
++		{
++			for( int k = j; k < i_pClan->nCount - 1; k++ )
++			{
++				i_pClan->stMembers[ k ] = i_pClan->stMembers[ k + 1 ];
++			}
++			i_pClan->nCount--;
++			return true;
++		}
++	}
++	return false;
++}
++
++//
++	// Replace the cached roster with the rows the database returned
++	// (user_no|nick|rank, rows separated by CR). Chat delivery and every rank
++	// check walk stMembers, so the roster has to be the database's roster and
++	// not the set of players who happened to open the window on this process.
++	//
++	inline int					FillMembers( CClan * i_pClan, const char * i_pRows )
++	{
++		if( i_pClan == NULL ) return 0;
++
++		i_pClan->nCount			= 0;
++		i_pClan->bRosterLoaded	= true;
++		if( i_pRows == NULL ) return 0;
++
++		const char * p	= i_pRows;
++		while( *p != '\0' && i_pClan->nCount < s_nMaxMembers )
++		{
++			while( *p == '\r' || *p == '\n' ) p++;
++			if( *p == '\0' ) break;
++
++			char szRow[ 160 ];
++			int nLen	= 0;
++			while( *p != '\0' && *p != '\r' && *p != '\n' && nLen < (int)sizeof( szRow ) - 1 )
++			{
++				szRow[ nLen++ ]	= *p++;
++			}
++			szRow[ nLen ]	= '\0';
++			while( *p != '\0' && *p != '\r' && *p != '\n' ) p++;
++
++			char * pUserNo	= szRow;
++			char * pBar		= strchr( szRow, '|' );
++			if( pBar == NULL ) continue;
++			* pBar			= '\0';
++			char * pNick	= pBar + 1;
++			int nRank		= E_RANK::MEMBER;
++			char * pBar2	= strchr( pNick, '|' );
++			if( pBar2 != NULL )
++			{
++				* pBar2		= '\0';
++				nRank		= atoi( pBar2 + 1 );
++			}
++
++			Member & stMember		= i_pClan->stMembers[ i_pClan->nCount ];
++			CopyStr( stMember.szUserNo, pUserNo, s_nUserNoLen );
++			CopyStr( stMember.szNick, pNick, s_nNickLen );
++			stMember.nRank			= nRank;
++			stMember.bOnline		= true;
++			i_pClan->nCount++;
++		}
++
++		return i_pClan->nCount;
++	}
++
++inline int					BuildInfo( CClan * i_pClan, int i_nMyRank, char * o_szTable, int i_nCap )
++{
++	if( i_pClan == NULL || o_szTable == NULL || i_nCap <= 1 ) return 0;
++
++	int n = sprintf( o_szTable, "%d|%s|%s|%s|%d|%d|%d",
++					i_pClan->nClanNo, i_pClan->szName, i_pClan->szLeader,
++					i_pClan->szNotice, i_pClan->nMarkIndex,
++					i_pClan->nMaxMember, i_nMyRank );
++	if( n >= i_nCap ) { o_szTable[ 0 ] = '\0'; return 0; }
++	return n;
++}
++
++inline int					BuildMembers( CClan * i_pClan, char * o_szTable, int i_nCap )
++{
++	if( i_pClan == NULL || o_szTable == NULL || i_nCap <= 1 ) return 0;
++
++	int nUsed = 0;
++	int nRows = 0;
++	o_szTable[ 0 ] = '\0';
++
++	for( int j = 0; j < i_pClan->nCount; j++ )
++	{
++		char szRow[ 128 ];
++		int n = sprintf( szRow, "%s|%s|%d\r",
++						i_pClan->stMembers[ j ].szUserNo,
++						i_pClan->stMembers[ j ].szNick,
++						i_pClan->stMembers[ j ].nRank );
++		if( nUsed + n >= i_nCap ) break;
++		memcpy( o_szTable + nUsed, szRow, n );
++		nUsed += n;
++		nRows++;
++	}
++	o_szTable[ nUsed ] = '\0';
++	return nRows;
++}
++
++inline int					BuildClanList( char * o_szTable, int i_nCap )
++{
++	if( o_szTable == NULL || i_nCap <= 1 ) return 0;
++
++	int nUsed = 0;
++	int nRows = 0;
++	o_szTable[ 0 ] = '\0';
++
++	for( int i = 0; i < s_nClanCount; i++ )
++	{
++		char szRow[ 96 ];
++		int n = sprintf( szRow, "%d|%s|%d|%d\r",
++						s_stClans[ i ].nClanNo, s_stClans[ i ].szName,
++						s_stClans[ i ].nCount, s_stClans[ i ].nMaxMember );
++		if( nUsed + n >= i_nCap ) break;
++		memcpy( o_szTable + nUsed, szRow, n );
++		nUsed += n;
++		nRows++;
++	}
++	o_szTable[ nUsed ] = '\0';
++	return nRows;
++}
++
++//
++	// Every clan list travels as one or more frames of at most s_nTableBudget
++	// bytes of table, because a frame over 300 bytes gets no 0x1010 trailer and
++	// the session drops it. The first line of each frame is
++	//
++	//	#<firstRow>|<totalRows>\r
++	//
++	// so the client knows which rows it holds and how many there are in total:
++	// a list can be split into pages, but it can never be cut off silently.
++	//
++	inline int					AppendPageHeader( char * o_szTable, int i_nUsed, int i_nCap, int i_nStart, int i_nTotal )
++	{
++		char szHead[ 48 ];
++		int n	= sprintf( szHead, "#%d|%d\r", i_nStart, i_nTotal );
++		if( o_szTable == NULL || i_nUsed + n >= i_nCap ) return i_nUsed;
++		memcpy( o_szTable + i_nUsed, szHead, n );
++		o_szTable[ i_nUsed + n ] = '\0';
++		return i_nUsed + n;
++	}
++
++	//
++	// Copy the rows of a "field|field|..." table that start at i_nStartRow while
++	// they fit i_nCap, prefixed by the page header. Returns the number of rows
++	// copied; *o_pnNextRow is the row the next page starts at and
++	// *o_pnTotalRows is the number of rows in the whole table.
++	//
++	inline int					PageRows( const char * i_pRows, int i_nStartRow, char * o_szTable, int i_nCap,
++										  int * o_pnNextRow, int * o_pnTotalRows )
++	{
++		if( o_pnNextRow != NULL )	* o_pnNextRow	= i_nStartRow;
++		if( o_pnTotalRows != NULL )	* o_pnTotalRows	= 0;
++		if( o_szTable == NULL || i_nCap <= 1 ) return 0;
++		o_szTable[ 0 ] = '\0';
++
++		int nTotal	= 0;
++		if( i_pRows != NULL )
++		{
++			const char * q	= i_pRows;
++			while( *q != '\0' )
++			{
++				while( *q == '\r' || *q == '\n' ) q++;
++				if( *q == '\0' ) break;
++				nTotal++;
++				while( *q != '\0' && *q != '\r' && *q != '\n' ) q++;
++			}
++		}
++		if( o_pnTotalRows != NULL ) * o_pnTotalRows = nTotal;
++
++		int nUsed	= AppendPageHeader( o_szTable, 0, i_nCap, i_nStartRow, nTotal );
++		int nCopied	= 0;
++		int nRow	= 0;
++
++		const char * p	= i_pRows;
++		while( p != NULL && *p != '\0' )
++		{
++			while( *p == '\r' || *p == '\n' ) p++;
++			if( *p == '\0' ) break;
++
++			const char * pRow	= p;
++			while( *p != '\0' && *p != '\r' && *p != '\n' ) p++;
++			int nLen			= (int)( p - pRow );
++
++			if( nRow >= i_nStartRow )
++			{
++				if( nUsed + nLen + 1 >= i_nCap ) break;
++				memcpy( o_szTable + nUsed, pRow, nLen );
++				nUsed				+= nLen;
++				o_szTable[ nUsed++ ]	= '\r';
++				o_szTable[ nUsed ]		= '\0';
++				nCopied++;
++			}
++			nRow++;
++		}
++
++		if( o_pnNextRow != NULL ) * o_pnNextRow = i_nStartRow + nCopied;
++		return nCopied;
++	}
++
++} /* CClan */				} /* GameServer */
+diff --git a/GameServer/Player/State/Login/ClanPacket.h b/GameServer/Player/State/Login/ClanPacket.h
+new file mode 100644
+index 0000000..e71450c
+--- /dev/null
++++ b/GameServer/Player/State/Login/ClanPacket.h
+@@ -0,0 +1,335 @@
++#pragma once
++
++#include "../../../../Jolyo/NJean/Application/Packet.h"
++
++namespace Packet {			namespace Service {			namespace Clan {
++
++enum						{ s_nClanCode = 800 };
++
++//
++// Every request is answered with SN_Result, which carries a result code and an
++// optional table string (rows separated by CR, fields by '|').
++//
++struct SN_Result
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 0 };
++
++	unsigned char			m_byResult;
++};
++
++struct CQ_Create
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 1 };
++
++	void					SetName( const char * i_strName )
++	{
++		int i;
++		for( i = 0; i < 20; i++ )
++		{
++			m_strName[ i ]	= i_strName[ i ];
++			if( m_strName[ i ] == '\0' ) break;
++		}
++		m_strName[ 19 ]		= '\0';
++		this->SetLength( sizeof( CQ_Create ) - ( 20 - 1 - i ) );
++	}
++	char					m_strName[ 20 ];
++};
++
++struct CQ_Info
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 2 };
++};
++
++//
++// clanNo|name|leaderNick|notice|markIndex|maxMember|myRank
++//
++struct SN_Info
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 3 };
++
++	void					SetTable( const char * pTable )
++	{
++		int i;
++		for( i = 0; i < 512 - 1; i++ )
++		{
++			m_strTable[ i ]	= pTable[ i ];
++			if( m_strTable[ i ] == '\0' ) break;
++		}
++		m_strTable[ 512 - 1 ] = '\0';
++		this->SetLength( sizeof( SN_Info ) - ( 512 - 1 - i ) );
++	}
++	char					m_strTable[ 512 ];
++};
++
++struct CQ_MemberList
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 4 };
++};
++
++//
++// userNo|nick|rank  per row
++//
++struct SN_MemberList
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 5 };
++
++	void					SetTable( const char * pTable )
++	{
++		int i;
++		for( i = 0; i < 4096 - 1; i++ )
++		{
++			m_strTable[ i ]	= pTable[ i ];
++			if( m_strTable[ i ] == '\0' ) break;
++		}
++		m_strTable[ 4096 - 1 ] = '\0';
++		this->SetLength( sizeof( SN_MemberList ) - ( 4096 - 1 - i ) );
++	}
++	char					m_strTable[ 4096 ];
++};
++
++struct CQ_Apply
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 6 };
++
++	int						m_nClanNo;
++};
++
++struct CQ_Approve
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 7 };
++
++	void					SetUserNo( const char * i_strUserNo )
++	{
++		int i;
++		for( i = 0; i < 20; i++ )
++		{
++			m_strUserNo[ i ] = i_strUserNo[ i ];
++			if( m_strUserNo[ i ] == '\0' ) break;
++		}
++		m_strUserNo[ 19 ]	= '\0';
++		this->SetLength( sizeof( CQ_Approve ) - ( 20 - 1 - i ) );
++	}
++	char					m_strUserNo[ 20 ];
++};
++
++struct CQ_Leave
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 8 };
++};
++
++struct CQ_Notice
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 9 };
++
++	void					SetNotice( const char * i_strNotice )
++	{
++		int i;
++		for( i = 0; i < 200; i++ )
++		{
++			m_strNotice[ i ] = i_strNotice[ i ];
++			if( m_strNotice[ i ] == '\0' ) break;
++		}
++		m_strNotice[ 199 ]	= '\0';
++		this->SetLength( sizeof( CQ_Notice ) - ( 200 - 1 - i ) );
++	}
++	char					m_strNotice[ 200 ];
++};
++
++struct CQ_Search
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 10 };
++};
++
++//
++// clanNo|name|memberCount|maxMember  per row
++//
++struct SN_ClanList
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 11 };
++
++	void					SetTable( const char * pTable )
++	{
++		int i;
++		for( i = 0; i < 2048 - 1; i++ )
++		{
++			m_strTable[ i ]	= pTable[ i ];
++			if( m_strTable[ i ] == '\0' ) break;
++		}
++		m_strTable[ 2048 - 1 ] = '\0';
++		this->SetLength( sizeof( SN_ClanList ) - ( 2048 - 1 - i ) );
++	}
++	char					m_strTable[ 2048 ];
++};
++
++//
++// Clan chat: one line of text, relayed to every online member of the clan.
++//
++struct CQ_Chat
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 12 };
++
++	void					SetText( const char * i_strText )
++	{
++		int i;
++		for( i = 0; i < 41; i++ )
++		{
++			m_strText[ i ]	= i_strText[ i ];
++			if( m_strText[ i ] == '\0' ) break;
++		}
++		m_strText[ 41 - 1 ]	= '\0';
++		this->SetLength( sizeof( CQ_Chat ) - ( 41 - 1 - i ) );
++	}
++	const char *			GetText() { return m_strText; }
++
++	char					m_strText[ 41 ];
++};
++
++//
++// nick + text, so the receiving client can print "nick : text"
++//
++struct SN_Chat
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 13 };
++
++	void					Set( const char * i_strNick, const char * i_strText )
++	{
++		int i;
++		for( i = 0; i < 41; i++ )
++		{
++			m_strNick[ i ]	= i_strNick[ i ];
++			if( m_strNick[ i ] == '\0' ) break;
++		}
++		m_strNick[ 41 - 1 ]	= '\0';
++
++		int j;
++		for( j = 0; j < 41; j++ )
++		{
++			m_strText[ j ]	= i_strText[ j ];
++			if( m_strText[ j ] == '\0' ) break;
++		}
++		m_strText[ 41 - 1 ]	= '\0';
++
++		//
++		// The nick lives in a fixed 41-byte field, so the text always starts at
++		// header + 41 whatever the nick's length is. Only the text's own tail may
++		// be trimmed off the declared length: 4 + 41 + j + 1. Subtracting the
++		// nick's tail as well (the old code) declared 6 + i + j, which ends the
++		// frame inside the nick field unless the nick is exactly 40 characters.
++		//
++		this->SetLength( sizeof( SN_Chat ) - ( 41 - 1 - j ) );
++	}
++	const char *			GetNick() { return m_strNick; }
++	const char *			GetText() { return m_strText; }
++
++	char					m_strNick[ 41 ];
++	char					m_strText[ 41 ];
++};
++
++//
++// The application list and the reject answer. Approve already existed.
++//
++struct CQ_ApplyList
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 14 };
++};
++
++//
++// userNo|nick  per row
++//
++struct SN_ApplyList
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 15 };
++
++	void					SetTable( const char * pTable )
++	{
++		int i;
++		for( i = 0; i < 4096 - 1; i++ )
++		{
++			m_strTable[ i ]	= pTable[ i ];
++			if( m_strTable[ i ] == '\0' ) break;
++		}
++		m_strTable[ 4096 - 1 ] = '\0';
++		this->SetLength( sizeof( SN_ApplyList ) - ( 4096 - 1 - i ) );
++	}
++	char					m_strTable[ 4096 ];
++};
++
++struct CQ_Reject
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 16 };
++
++	void					SetUserNo( const char * i_strUserNo )
++	{
++		int i;
++		for( i = 0; i < 20; i++ )
++		{
++			m_strUserNo[ i ] = i_strUserNo[ i ];
++			if( m_strUserNo[ i ] == '\0' ) break;
++		}
++		m_strUserNo[ 19 ]	= '\0';
++		this->SetLength( sizeof( CQ_Reject ) - ( 20 - 1 - i ) );
++	}
++	char					m_strUserNo[ 20 ];
++};
++
++//
++// Clan profile: the client asks for one member by user number and gets the
++// one-line profile the database builds for it.
++//
++struct CQ_ClanProfile
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 17 };
++
++	void					SetUserNo( const char * i_strUserNo )
++	{
++		int i;
++		for( i = 0; i < 20; i++ )
++		{
++			m_strUserNo[ i ] = i_strUserNo[ i ];
++			if( m_strUserNo[ i ] == '\0' ) break;
++		}
++		m_strUserNo[ 19 ]	= '\0';
++		this->SetLength( sizeof( CQ_ClanProfile ) - ( 20 - 1 - i ) );
++	}
++	char					m_strUserNo[ 20 ];
++};
++
++struct SN_ClanProfile
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nClanCode + 18 };
++
++	void					SetTable( const char * pTable )
++	{
++		int i;
++		for( i = 0; i < 2048 - 1; i++ )
++		{
++			m_strTable[ i ]	= pTable[ i ];
++			if( m_strTable[ i ] == '\0' ) break;
++		}
++		m_strTable[ 2048 - 1 ] = '\0';
++		this->SetLength( sizeof( SN_ClanProfile ) - ( 2048 - 1 - i ) );
++	}
++	char					m_strTable[ 2048 ];
++};
++
++} /* Clan */				} /* Service */				} /* Packet */
++
+diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
+index 3ed6c41..2d2835e 100644
+--- a/GameServer/Player/State/Login/Lobby.cpp
++++ b/GameServer/Player/State/Login/Lobby.cpp
+@@ -9,18 +9,76 @@
+ #include "../CommonProcess/OnShop.h"
+ #include "../../../IChannel.h"
+ #include "../../../IServer.h"
++#include "../../../IPlayer.h"
+ #include "../../../IRoom.h"
+ #include "../../../ICaster.h"
+ #include "../../../ILog.h"
+ #include "../../../Player/IResult.h"
+ 
++#include "../../../../Dispatcher/IConsole.h"
++#include <stdarg.h>
+ #include "../../../../Dispatcher/ITime.h"
+ #include "../../../../Share/Packet/Builder.h"
+ #include "../../../../Share/Packet/Service/Player.h"
+ #include "../../../../Share/Packet/Service/Room.h"
+ #include "../../../../Share/Packet/Service/Channel.h"
++#include "./ShopPacket.h"
++#include "./ShopList.h"
++#include "./ClanPacket.h"
++#include "./ClanMgr.h"
++#include "../../../../Dispatcher/IQuery.h"
++#include "../../../Query.h"
+ 
+ namespace GameServer {		namespace Player {			namespace State {
++namespace {
++
++//
++// A line per clan request while the namespace is being proven on the wire.
++//
++void						ClanTrace( const char * i_szFormat, ... )
++{
++	char					szBuffer[ 512 ];
++	va_list					args;
++
++	va_start( args, i_szFormat );
++	_vsnprintf_s( szBuffer, sizeof( szBuffer ), _TRUNCATE, i_szFormat, args );
++	va_end( args );
++
++	STRING					strLog;
++	strLog.Printf( "%s\r\n", szBuffer );
++	::Dispatcher::ICONSOLE()->Write( strLog );
++}
++
++//
++// Splits one pipe separated row in place and keeps the empty fields. strtok
++// drops them, and the clan info row has one: a clan that never set a notice
++// returns "...|leader||0|50|0", so strtok shifts every field after the
++// notice left and the rank comes back as a missing token.
++//
++int							ClanSplit( char * i_szRow, char * o_pFields[], int i_nMax )
++{
++	int						nCount		= 0;
++	char *					p			= i_szRow;
++
++	while( p != NULL && nCount < i_nMax )
++	{
++		char *				pCr			= strchr( p, '\r' );
++		if( pCr != NULL ) *pCr = '\0';
++
++		o_pFields[ nCount++ ]	= p;
++
++		char *				pBar		= strchr( p, '|' );
++		if( pBar == NULL ) break;
++
++		*pBar					= '\0';
++		p						= pBar + 1;
++	}
++
++	return nCount;
++}
++
++} /* anonymous */
++
+ namespace Login {
+ 
+ Lobby::Lobby()
+@@ -83,6 +141,58 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ 		this->onInfo( i_pMemento, i_pPacket );
+ 		break;
+ 
++	case ::Packet::Service::Item::CN_EnterShop::s_nCode :
++		this->onEnterShop( i_pMemento );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Chat::s_nCode :
++		this->onClanChat( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_ApplyList::s_nCode :
++		this->onClanApplyList( i_pMemento );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Reject::s_nCode :
++		this->onClanReject( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_ClanProfile::s_nCode :
++		this->onClanProfile( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Create::s_nCode :
++		this->onClanCreate( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Info::s_nCode :
++		this->onClanInfo( i_pMemento );
++		break;
++
++	case ::Packet::Service::Clan::CQ_MemberList::s_nCode :
++		this->onClanMemberList( i_pMemento );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Search::s_nCode :
++		this->onClanSearch( i_pMemento );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Apply::s_nCode :
++		this->onClanApply( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Approve::s_nCode :
++		this->onClanApprove( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Leave::s_nCode :
++		this->onClanLeave( i_pMemento );
++		break;
++
++	case ::Packet::Service::Clan::CQ_Notice::s_nCode :
++		this->onClanNotice( i_pMemento, i_pPacket );
++		break;
++
+ 	default :
+ 		return TRUE;
+ 	}
+@@ -90,18 +200,476 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ 	return TRUE;
+ }
+ 
++//
++// Shop list. The client asks for it when the player presses the shop button in
++// the lobby; the answer is the table the client's ParseItemList eats.
++// The catalogue lives in Shop.ini next to the executable, so prices and
++// durations are data, not code.
++//
+ void
+-Lobby::OnClose( Memento * i_pMemento )
++Lobby::onEnterShop( Memento * i_pMemento )
+ {
+-	IChannel * pChannel		= i_pMemento->GetChannel();
+-	pChannel->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
+-	i_pMemento->SetRoom( NULL );
+-	i_pMemento->SetChannel( NULL );
++	namespace				I = ::Packet::Service::Item;
+ 
+-	i_pMemento->GetPlayer()->LogoutProcess();
+-	i_pMemento->SetState( FIN() );
++	static char				s_szShopTable[ 4096 ];
++	static I::SN_Shop		s_stShop;
++
++	int nRows				= ShopList::Build( s_szShopTable, sizeof( s_szShopTable ) );
++
++	s_stShop.SetCommand( I::SN_Shop::s_nCode );
++	s_stShop.SetTable( s_szShopTable );
++
++	ICASTER()->Cast( i_pMemento->GetPlayer(), &s_stShop );
++
++	//
++	// Shop.ini is missing or empty: send the empty list rather than a
++	// malformed one, so the client shows an empty shop instead of a crash.
++	// The reason is kept in ShopList::GetError() for the admin page.
++	//
++	if( nRows < 0 )
++	{
++		nRows = 0;
++	}
+ }
+ 
++//
++// ---- clan -----------------------------------------------------------------
++// Stage 1: the registry lives in memory (ClanMgr.h). The SP_GS_CLAN_* calls
++// are written and will be wired next, so a restart clears clans for now.
++//
++void
++Lobby::sendClanResult( Memento * i_pMemento, unsigned char i_byResult )
++{
++	namespace				C = ::Packet::Service::Clan;
++
++	C::SN_Result * pAck		= ::Packet::Builder::Build< C::SN_Result >();
++	pAck->m_byResult		= i_byResult;
++
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++}
++
++//
++// A clan list travels as one or more frames, each carrying at most
++// s_nTableBudget bytes of table, because a frame over 300 bytes gets no 0x1010
++// trailer and the session drops the whole connection. Every frame starts with
++// "#<firstRow>|<totalRows>", so the client can tell a page from a list that was
++// cut off: nothing is truncated, the rest is in the next frame.
++//
++template< class T >
++void
++Lobby::sendClanPages( Memento * i_pMemento, const char * i_pRows )
++{
++	static char				s_szPage[ ::GameServer::Clan::s_nTableBudget + 8 ];
++	static T				s_stList;
++
++	int nStart				= 0;
++	int nNext				= 0;
++	int nTotal				= 0;
++
++	for( ;; )
++	{
++		int nRows			= ::GameServer::Clan::PageRows( i_pRows, nStart, s_szPage, sizeof( s_szPage ), & nNext, & nTotal );
++
++		s_stList.SetCommand( T::s_nCode );
++		s_stList.SetTable( s_szPage );
++		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stList );
++
++		if( nRows <= 0 || nNext >= nTotal ) break;
++		nStart				= nNext;
++	}
++}
++
++void
++Lobby::onClanCreate( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++
++	C::CQ_Create * pReq		= static_cast< C::CQ_Create * >( i_pPacket );
++	using namespace			::GameServer::Clan;
++
++	ClanTrace( "Clan\tcreate\t%s\tclans=%d", i_pMemento->GetUserNo().GetCSTR(), s_nClanCount );
++	for( int i = 0; i < s_nClanCount; i++ )
++	{
++		ClanTrace( "Clan\tregistry\t[%d] no=%d name=%s leader=%s count=%d member0=%s",
++					i, s_stClans[ i ].nClanNo, s_stClans[ i ].szName, s_stClans[ i ].szLeader,
++					s_stClans[ i ].nCount, s_stClans[ i ].nCount > 0 ? s_stClans[ i ].stMembers[ 0 ].szUserNo : "-" );
++	}
++
++	if( FindByUser( i_pMemento->GetUserNo().GetCSTR() ) != NULL )
++	{
++		ClanTrace( "Clan\tcreate\t%s\talready in a clan", i_pMemento->GetUserNo().GetCSTR() );
++		this->sendClanResult( i_pMemento, 3 );
++		return;
++	}
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_CREATE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_C" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_name" ), STRING( pReq->m_strName ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_max" ), (int)s_nMaxMembers, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_cost" ), (int)s_nCreateCost, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_min_level" ), (int)s_nCreateMinLevel, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_clan_no" ), 0, FALSE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++//
++// Clan chat. The text goes to every online member of the sender's clan, in
++// whatever room or channel they are in, and nowhere else: a player who is not
++// in a clan sends into nothing.
++//
++void
++Lobby::onClanChat( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_Chat * pReq		= static_cast< C::CQ_Chat * >( i_pPacket );
++	CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++	if( pClan == NULL )
++	{
++		return;
++	}
++
++	typedef					String< ::LogicObject::Player::Type::s_nUserNo >
++							USERNO;
++
++	for( int i = 0; i < pClan->nCount; i++ )
++	{
++		USERNO				strUserNo( pClan->stMembers[ i ].szUserNo );
++		IPlayer * pTarget	= IPlayer::ICONTAINER()->FindUserNo( strUserNo );
++		if( pTarget == NULL )
++		{
++			continue;
++		}
++
++		C::SN_Chat * pNoti	= ::Packet::Builder::Build< C::SN_Chat >();
++		pNoti->Set( i_pMemento->GetStock().GetNick(), pReq->GetText() );
++		ICASTER()->Cast( pTarget, pNoti );
++	}
++}
++
++//
++// The application list is for the master and the vice master only: they are
++// the ones who decide who joins.
++//
++void
++Lobby::onClanApplyList( Memento * i_pMemento )
++{
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	const char * pUserNo	= i_pMemento->GetUserNo().GetCSTR();
++	CClan * pClan			= FindByUser( pUserNo );
++	if( pClan == NULL )		{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++	int nRank				= GetRank( pUserNo );
++	if( nRank != E_RANK::MASTER && nRank != E_RANK::VICE_MASTER )
++	{
++		this->sendClanResult( i_pMemento, 5 );
++		return;
++	}
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_APPLY_LIST );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_APPLY_R" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++void
++Lobby::onClanReject( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_Reject * pReq		= static_cast< C::CQ_Reject * >( i_pPacket );
++	const char * pUserNo	= i_pMemento->GetUserNo().GetCSTR();
++
++	CClan * pClan			= FindByUser( pUserNo );
++	if( pClan == NULL )		{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++	int nRank				= GetRank( pUserNo );
++	if( nRank != E_RANK::MASTER && nRank != E_RANK::VICE_MASTER )
++	{
++		this->sendClanResult( i_pMemento, 5 );
++		return;
++	}
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_REJECT );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_APPLY_D" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( pReq->m_strUserNo ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++void
++Lobby::onClanInfo( Memento * i_pMemento )
++{
++	namespace				Q = ::GameServer::Query;
++
++	ClanTrace( "Clan\tinfo\t%s\tclans=%d\tcode=%d", i_pMemento->GetUserNo().GetCSTR(), ::GameServer::Clan::s_nClanCount,
++				(int)Q::Clan::E_CODE::REQ_INFO );
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_INFO );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_R" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++		ClanTrace( "Clan\tinfo\t%s\tquery registered", i_pMemento->GetUserNo().GetCSTR() );
++	}
++	catch( ... )
++	{
++		ClanTrace( "Clan\tinfo\t%s\tthrew", i_pMemento->GetUserNo().GetCSTR() );
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++void
++Lobby::onClanMemberList( Memento * i_pMemento )
++{
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++	if( pClan == NULL )		{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_MEMBERS );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_MEMBER_R" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++void
++Lobby::onClanSearch( Memento * i_pMemento )
++{
++	namespace				C = ::Packet::Service::Clan;
++	using namespace			::GameServer::Clan;
++
++	//
++	// Still the in-memory registry, so the list holds the clans somebody has
++	// opened since the process started. The database has no list procedure to
++	// read instead; see the release notes.
++	//
++	static char				s_szTable[ 4096 ];
++	BuildClanList( s_szTable, sizeof( s_szTable ) );
++
++	this->sendClanPages< C::SN_ClanList >( i_pMemento, s_szTable );
++}
++
++void
++Lobby::onClanApply( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_Apply * pReq		= static_cast< C::CQ_Apply * >( i_pPacket );
++
++	if( FindByUser( i_pMemento->GetUserNo().GetCSTR() ) != NULL ) { this->sendClanResult( i_pMemento, 3 ); return; }
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_APPLY );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_APPLY_C" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pReq->m_nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++void
++Lobby::onClanApprove( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_Approve * pReq	= static_cast< C::CQ_Approve * >( i_pPacket );
++	const char * pUserNo	= i_pMemento->GetUserNo().GetCSTR();
++
++	CClan * pClan			= FindByUser( pUserNo );
++	if( pClan == NULL )						{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++	//
++	// Only the master and the vice master decide who joins, per the user's call.
++	//
++	int nRank				= GetRank( pUserNo );
++	if( nRank != E_RANK::MASTER && nRank != E_RANK::VICE_MASTER )
++	{
++		this->sendClanResult( i_pMemento, 5 );
++		return;
++	}
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_JOIN );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_MEMBER_I" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( pReq->m_strUserNo ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_rank" ), (int)E_RANK::MEMBER, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++void
++Lobby::onClanLeave( Memento * i_pMemento )
++{
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	const char * pUserNo	= i_pMemento->GetUserNo().GetCSTR();
++	CClan * pClan			= FindByUser( pUserNo );
++	if( pClan == NULL )		{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++	if( GetRank( pUserNo ) == E_RANK::MASTER )	{ this->sendClanResult( i_pMemento, 8 ); return; }
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_LEAVE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_MEMBER_D" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( pUserNo ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++void
++Lobby::onClanNotice( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_Notice * pReq		= static_cast< C::CQ_Notice * >( i_pPacket );
++	const char * pUserNo	= i_pMemento->GetUserNo().GetCSTR();
++
++	CClan * pClan			= FindByUser( pUserNo );
++	if( pClan == NULL )						{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++	int nRank				= GetRank( pUserNo );
++	if( nRank != E_RANK::MASTER && nRank != E_RANK::VICE_MASTER )
++	{
++		this->sendClanResult( i_pMemento, 5 );
++		return;
++	}
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_NOTICE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_NOTICE_U" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_notice" ), STRING( pReq->m_strNotice ), TRUE, 200 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++//
++// The profile window. Any clan member can look at any other member, online or
++// not, so the numbers come from the database and not from a live player object.
++//
++void
++Lobby::onClanProfile( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_ClanProfile * pReq	= static_cast< C::CQ_ClanProfile * >( i_pPacket );
++
++	if( pReq->m_strUserNo[ 0 ] == '\0' )	{ this->sendClanResult( i_pMemento, 9 ); return; }
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_PROFILE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_PROFILE_R" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( pReq->m_strUserNo ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 2000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++//
++// Responses. The query layer hands them back on the player's current state, so
++// every clan answer lands here while the player is in the lobby.
++//
+ void
+ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+ {
+@@ -110,7 +678,219 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+ 		return;
+ 	}
+ 
+-	DEBUG_BREAK;
++	namespace				Q = ::GameServer::Query;
++	namespace				C = ::Packet::Service::Clan;
++	using namespace			::GameServer::Clan;
++
++	int nRtn				= -99;
++	const char * pRows		= NULL;
++
++	try
++	{
++		nRtn				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_sp_rtn" ) );
++		if( nRtn == 0 )
++		{
++			pRows			= IQUERY::IRESPONSER()->ReadRawString( i_pQuery, STRING( "@o_result_str" ) );
++		}
++	}
++	catch( ... )
++	{
++		nRtn				= -99;
++	}
++
++	if( i_pQuery->GetResult() == IQUERY::E_RESULT::FAIL )
++	{
++		nRtn				= -99;
++	}
++
++	ClanTrace( "Clan\tresponse\t%s\tcode=%d\trtn=%d\tresult=%d\trows=%s\tfirst=[%.40s]",
++				i_pMemento->GetUserNo().GetCSTR(), (int)i_pQuery->GetCode(), nRtn,
++				(int)i_pQuery->GetResult(), pRows == NULL ? "null" : "set", pRows == NULL ? "" : pRows );
++
++	switch( i_pQuery->GetCode() )
++	{
++	case Q::Clan::E_CODE::REQ_CREATE :
++		{
++			if( nRtn == 0 )
++			{
++				this->sendClanResult( i_pMemento, 0 );
++				this->onClanInfo( i_pMemento );
++			}
++			else if( nRtn == -6 )	this->sendClanResult( i_pMemento, 10 );
++			//
++			// 11 = rank too low. Only produced when the server passes a non-zero
++			// minimum level; the client clan window will map it when it is built.
++			//
++			else if( nRtn == -7 )	this->sendClanResult( i_pMemento, 11 );
++			else if( nRtn == -3 )	this->sendClanResult( i_pMemento, 2 );
++			else if( nRtn == -2 )	this->sendClanResult( i_pMemento, 3 );
++			else					this->sendClanResult( i_pMemento, 9 );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_INFO :
++		{
++			//
++			// No clan and an empty table are the same answer here: the procedure
++			// reports -5 when the account is in no clan, but an empty result string
++			// with rtn 0 means the same thing, and 9 is reserved for a real fault.
++			//
++			if( nRtn != 0 || pRows == NULL || pRows[ 0 ] == '\0' )	{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++			//
++			// clanNo|name|leader|notice|mark|maxMember|myRank
++			//
++			char szWork[ 1024 ];
++			CopyStr( szWork, pRows, sizeof( szWork ) );
++
++			char * pField[ 7 ] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
++			if( ClanSplit( szWork, pField, 7 ) < 7 ) { this->sendClanResult( i_pMemento, 9 ); return; }
++			int nClanNo		= atoi( pField[ 0 ] );
++			char * pName	= pField[ 1 ];
++			char * pLeader	= pField[ 2 ];
++			char * pNotice	= pField[ 3 ];
++			char * pMark	= pField[ 4 ];
++			char * pMax		= pField[ 5 ];
++			char * pRank	= pField[ 6 ];
++			if( pName == NULL || pRank == NULL ) { this->sendClanResult( i_pMemento, 9 ); return; }
++
++			CClan * pClan	= FindByNo( nClanNo );
++			if( pClan == NULL )
++			{
++				pClan		= ::GameServer::Clan::Create( pName, pLeader ? pLeader : "", pLeader ? pLeader : "", pMax ? atoi( pMax ) : s_nMaxMembers );
++				if( pClan == NULL ) { this->sendClanResult( i_pMemento, 9 ); return; }
++				pClan->nClanNo = nClanNo;
++			}
++			if( pNotice )	CopyStr( pClan->szNotice, pNotice, s_nNoticeLen );
++			if( pMark )		pClan->nMarkIndex = atoi( pMark );
++
++			if( FindMember( pClan, i_pMemento->GetUserNo().GetCSTR() ) == NULL )
++			{
++				AddMember( pClan, i_pMemento->GetUserNo().GetCSTR(), i_pMemento->GetUserNo().GetCSTR(), atoi( pRank ) );
++			}
++
++			static char			s_szInfo[ 512 ];
++			static C::SN_Info	s_stInfo;
++			BuildInfo( pClan, atoi( pRank ), s_szInfo, sizeof( s_szInfo ) );
++			s_stInfo.SetCommand( C::SN_Info::s_nCode );
++			s_stInfo.SetTable( s_szInfo );
++			ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stInfo );
++
++			//
++			// The clan row is one member. Chat and the rank checks walk the
++			// roster, so pull the database's roster in once per clan instead of
++			// leaving it to whoever opened the window.
++			//
++			if( pClan->bRosterLoaded == false )
++			{
++				this->onClanMemberList( i_pMemento );
++			}
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_MEMBERS :
++		{
++			if( nRtn != 0 || pRows == NULL )	{ this->sendClanResult( i_pMemento, 9 ); return; }
++
++			//
++			// The rows are the database's roster, so they refresh the cache as
++			// well: onClanChat and every rank check walk stMembers, and a
++			// roster built only from the players who opened this window on
++			// this process misses everybody else.
++			//
++			CClan * pClan	= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++			if( pClan != NULL ) FillMembers( pClan, pRows );
++
++			this->sendClanPages< C::SN_MemberList >( i_pMemento, pRows );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_PROFILE :
++		{
++			if( nRtn != 0 || pRows == NULL )	{ this->sendClanResult( i_pMemento, 9 ); return; }
++
++			static char					s_szProfile[ 2048 ];
++			static C::SN_ClanProfile	s_stProfile;
++
++			CopyStr( s_szProfile, pRows, sizeof( s_szProfile ) );
++			s_stProfile.SetCommand( C::SN_ClanProfile::s_nCode );
++			s_stProfile.SetTable( s_szProfile );
++			ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stProfile );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_APPLY_LIST :
++		{
++			if( nRtn != 0 || pRows == NULL )	{ this->sendClanResult( i_pMemento, 9 ); return; }
++
++			this->sendClanPages< C::SN_ApplyList >( i_pMemento, pRows );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_REJECT :
++		{
++			if( nRtn == 0 )
++			{
++				this->sendClanResult( i_pMemento, 0 );
++				this->onClanApplyList( i_pMemento );
++			}
++			else
++			{
++				this->sendClanResult( i_pMemento, 9 );
++			}
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_JOIN :
++		{
++			if( nRtn == 0 )				this->sendClanResult( i_pMemento, 0 );
++			else if( nRtn == -4 )		this->sendClanResult( i_pMemento, 4 );
++			else if( nRtn == -2 )		this->sendClanResult( i_pMemento, 3 );
++			else						this->sendClanResult( i_pMemento, 9 );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_LEAVE :
++		{
++			if( nRtn == 0 )
++			{
++				RemoveMember( FindByUser( i_pMemento->GetUserNo().GetCSTR() ), i_pMemento->GetUserNo().GetCSTR() );
++				this->sendClanResult( i_pMemento, 0 );
++			}
++			else						this->sendClanResult( i_pMemento, 9 );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_NOTICE :
++		{
++			if( nRtn == 0 )				{ this->sendClanResult( i_pMemento, 0 ); this->onClanInfo( i_pMemento ); }
++			else						this->sendClanResult( i_pMemento, 9 );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_APPLY :
++		{
++			if( nRtn == 0 )				this->sendClanResult( i_pMemento, 7 );
++			else						this->sendClanResult( i_pMemento, 9 );
++		}
++		break;
++
++	default :
++		DEBUG_BREAK;
++		break;
++	}
++}
++
++void
++Lobby::OnClose( Memento * i_pMemento )
++{
++	IChannel * pChannel		= i_pMemento->GetChannel();
++	pChannel->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
++	i_pMemento->SetRoom( NULL );
++	i_pMemento->SetChannel( NULL );
++
++	i_pMemento->GetPlayer()->LogoutProcess();
++	i_pMemento->SetState( FIN() );
+ }
+ 
+ inline void
+diff --git a/GameServer/Player/State/Login/Lobby.h b/GameServer/Player/State/Login/Lobby.h
+index c199362..db2d71b 100644
+--- a/GameServer/Player/State/Login/Lobby.h
++++ b/GameServer/Player/State/Login/Lobby.h
+@@ -40,6 +40,25 @@ private:
+ 
+ 	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
+ 
++	void					onEnterShop( Memento * i_pMemento );
++
++	void					sendClanResult( Memento * i_pMemento, unsigned char i_byResult );
++	void					onClanCreate( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanChat( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanApplyList( Memento * i_pMemento );
++	void					onClanReject( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanInfo( Memento * i_pMemento );
++	void					onClanMemberList( Memento * i_pMemento );
++	void					onClanSearch( Memento * i_pMemento );
++	void					onClanApply( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanApprove( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanLeave( Memento * i_pMemento );
++	void					onClanNotice( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanProfile( Memento * i_pMemento, PACKET * i_pPacket );
++
++	template< class T >
++	void					sendClanPages( Memento * i_pMemento, const char * i_pRows );
++
+ };
+ static inline				Lobby *
+ LOBBY()						{ return Lobby::GetInstance(); }
+diff --git a/GameServer/Player/State/Login/ShopList.h b/GameServer/Player/State/Login/ShopList.h
+new file mode 100644
+index 0000000..f725823
+--- /dev/null
++++ b/GameServer/Player/State/Login/ShopList.h
+@@ -0,0 +1,320 @@
++#pragma once
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++//
++// ShopList: the shop catalogue, read from Shop.ini next to the server
++// executable. Nothing about the shop is compiled in: prices, durations, which
++// weapons are sold and the starting balance are all in the file.
++//
++// File format, one thing per line:
++//   # comment
++//   KEY = value                (settings; see the two keys below)
++//   class1|class2|itemIndex|period|default|buy|price|sortSeq
++//
++// Settings:
++//   START_MONEY = 5000   money a player with a zero balance starts with
++//                        (0 disables the grant)
++//
++namespace GameServer {		namespace Player {			namespace State {
++namespace Login {			namespace ShopList {
++
++enum						{ s_nMaxRows = 1024, s_nMaxTable = 4096 };
++
++struct Row
++{
++	char					cClass1;
++	char					szClass2[ 3 ];
++	int						nItemIndex;
++	int						nPeriod;
++	bool					bDefault;
++	bool					bBuy;
++	int						nPrice;
++	int						nSort;
++};
++
++static Row					s_stRows[ s_nMaxRows ];
++static int					s_nRowCount	= 0;
++static bool					s_bLoaded	= false;
++static int					s_nStartMoney = 0;
++static char					s_szError[ 256 ] = { 0 };
++static char					s_szPath[ 260 ] = { 0 };
++
++inline void					EnsureLoaded();
++
++inline const char *			GetError()
++{
++	return s_szError;
++}
++
++inline const char *			GetPath()
++{
++	return s_szPath;
++}
++
++inline int					GetRowCount()
++{
++	return s_nRowCount;
++}
++
++//
++// The starting balance for a player whose stored money is zero. 0 means the
++// grant is off, which is what a missing or unparsable START_MONEY gives.
++//
++inline int					GetStartMoney()
++{
++	EnsureLoaded();
++	return s_nStartMoney;
++}
++
++inline bool					EqualsNoCase( const char * i_szA, const char * i_szB )
++{
++	while( *i_szA != '\0' && *i_szB != '\0' )
++	{
++		char a			= *i_szA;
++		char b			= *i_szB;
++		if( a >= 'a' && a <= 'z' ) a = static_cast< char >( a - 32 );
++		if( b >= 'a' && b <= 'z' ) b = static_cast< char >( b - 32 );
++		if( a != b )
++		{
++			return false;
++		}
++		i_szA++;
++		i_szB++;
++	}
++	return ( *i_szA == '\0' && *i_szB == '\0' );
++}
++
++//
++// One "KEY = value" line. Unknown keys are ignored on purpose: the file is
++// edited by hand and a typo must not stop the shop from loading.
++//
++inline void					ApplySetting( char * i_szKey, char * i_szValue )
++{
++	if( EqualsNoCase( i_szKey, "START_MONEY" ) )
++	{
++		s_nStartMoney	= atoi( i_szValue );
++		if( s_nStartMoney < 0 )
++		{
++			s_nStartMoney = 0;
++		}
++	}
++}
++
++inline bool					Load( const char * i_szPath )
++{
++	FILE * pFile	= fopen( i_szPath, "rt" );
++	s_nRowCount		= 0;
++	s_nStartMoney	= 0;
++	s_bLoaded		= true;
++
++	if( i_szPath != NULL )
++	{
++		strncpy( s_szPath, i_szPath, sizeof( s_szPath ) - 1 );
++		s_szPath[ sizeof( s_szPath ) - 1 ] = '\0';
++	}
++
++	if( pFile == NULL )
++	{
++		sprintf( s_szError, "cannot open %s", i_szPath ? i_szPath : "(null)" );
++		return false;
++	}
++
++	char					szLine[ 256 ];
++	while( fgets( szLine, sizeof( szLine ), pFile ) != NULL )
++	{
++		char * p = szLine;
++		while( *p == ' ' || *p == '\t' ) p++;
++
++		if( *p == '\0' || *p == '\r' || *p == '\n' || *p == '#' || *p == ';' )
++		{
++			continue;
++		}
++
++		//
++		// A setting line has '=' and no '|'. A row has both '|'s and never
++		// an '='. That keeps the two apart without a section header.
++		//
++		if( strchr( p, '=' ) != NULL && strchr( p, '|' ) == NULL )
++		{
++			char * pEq	= strchr( p, '=' );
++			char * pKey	= p;
++			char * pVal	= pEq + 1;
++			*pEq		= '\0';
++
++			char * pKeyEnd = pEq - 1;
++			while( pKeyEnd > pKey && ( *pKeyEnd == ' ' || *pKeyEnd == '\t' ) )
++			{
++				*pKeyEnd = '\0';
++				pKeyEnd--;
++			}
++
++			while( *pVal == ' ' || *pVal == '\t' ) pVal++;
++			char * pValEnd = pVal + strlen( pVal );
++			while( pValEnd > pVal && ( pValEnd[ -1 ] == '\r' || pValEnd[ -1 ] == '\n' ||
++									   pValEnd[ -1 ] == ' '  || pValEnd[ -1 ] == '\t' ) )
++			{
++				pValEnd--;
++				*pValEnd = '\0';
++			}
++
++			ApplySetting( pKey, pVal );
++			continue;
++		}
++
++		if( s_nRowCount >= s_nMaxRows )
++		{
++			break;
++		}
++
++		char				szWork[ 256 ];
++		strncpy( szWork, p, sizeof( szWork ) - 1 );
++		szWork[ sizeof( szWork ) - 1 ] = '\0';
++		char * pEnd = strchr( szWork, '\r' );
++		if( pEnd != NULL ) *pEnd = '\0';
++		pEnd = strchr( szWork, '\n' );
++		if( pEnd != NULL ) *pEnd = '\0';
++
++		char *				pF[ 8 ] = { 0 };
++		int					nFields = 0;
++		char *				pTok = szWork;
++		while( nFields < 8 && pTok != NULL )
++		{
++			pF[ nFields++ ]	= pTok;
++			char * pBar		= strchr( pTok, '|' );
++			if( pBar != NULL )
++			{
++				*pBar		= '\0';
++				pTok		= pBar + 1;
++			}
++			else
++			{
++				pTok		= NULL;
++			}
++		}
++		if( nFields < 8 )
++		{
++			continue;
++		}
++
++		Row & stRow			= s_stRows[ s_nRowCount ];
++		stRow.cClass1		= pF[ 0 ][ 0 ];
++		stRow.szClass2[ 0 ]	= pF[ 1 ][ 0 ];
++		stRow.szClass2[ 1 ]	= ( pF[ 1 ][ 0 ] != '\0' ) ? pF[ 1 ][ 1 ] : '\0';
++		stRow.szClass2[ 2 ]	= '\0';
++		stRow.nItemIndex	= atoi( pF[ 2 ] );
++		stRow.nPeriod		= atoi( pF[ 3 ] );
++		stRow.bDefault		= ( pF[ 4 ][ 0 ] == 'Y' || pF[ 4 ][ 0 ] == 'y' );
++		stRow.bBuy			= ( pF[ 5 ][ 0 ] == 'Y' || pF[ 5 ][ 0 ] == 'y' );
++		stRow.nPrice		= atoi( pF[ 6 ] );
++		stRow.nSort			= atoi( pF[ 7 ] );
++		s_nRowCount++;
++	}
++
++	fclose( pFile );
++
++	if( s_nRowCount == 0 )
++	{
++		sprintf( s_szError, "%s has no rows", i_szPath ? i_szPath : "(null)" );
++		return false;
++	}
++
++	return true;
++}
++
++inline void					EnsureLoaded()
++{
++	if( s_bLoaded == false )
++	{
++		Load( "Shop.ini" );
++	}
++}
++
++//
++// The catalogue row a purchase refers to. The period is part of the key
++// because each weapon is sold in up to four durations, each with its own
++// price; the period the client sends picks the price. Returns NULL when the
++// shop does not sell that weapon for that period.
++//
++inline const Row *			Find( char i_cClass1, const char * i_szClass2,
++								  int i_nItemIndex, int i_nPeriod )
++{
++	EnsureLoaded();
++
++	if( i_szClass2 == NULL )
++	{
++		return NULL;
++	}
++
++	for( int i = 0; i < s_nRowCount; i++ )
++	{
++		const Row & stRow	= s_stRows[ i ];
++		if( stRow.nItemIndex != i_nItemIndex || stRow.nPeriod != i_nPeriod )
++		{
++			continue;
++		}
++		if( ( stRow.cClass1 | 0x20 ) != ( i_cClass1 | 0x20 ) )
++		{
++			continue;
++		}
++		if( ( stRow.szClass2[ 0 ] | 0x20 ) != ( i_szClass2[ 0 ] | 0x20 ) ||
++			( stRow.szClass2[ 1 ] | 0x20 ) != ( i_szClass2[ 1 ] | 0x20 ) )
++		{
++			continue;
++		}
++		return & stRow;
++	}
++
++	return NULL;
++}
++
++//
++// Build the table string for SN_Shop. Returns the number of rows written.
++// A row is never split: if it would not fit, the table stops there, so the
++// client never receives half a row.
++//
++inline int					Build( char * o_szTable, int i_nCap, int i_nFromRow = 0 )
++{
++	EnsureLoaded();
++
++	if( o_szTable == NULL || i_nCap <= 1 )
++	{
++		return 0;
++	}
++
++	if( i_nFromRow < 0 )
++	{
++		i_nFromRow = 0;
++	}
++
++	int						nUsed	= 0;
++	int						nRows	= 0;
++	o_szTable[ 0 ]			= '\0';
++
++	for( int i = i_nFromRow; i < s_nRowCount; i++ )
++	{
++		const Row & stRow	= s_stRows[ i ];
++		char				szRow[ 96 ];
++		int					n = sprintf( szRow, "%c|%s|%d|%d|%c|%c|%d|%d\r",
++										stRow.cClass1, stRow.szClass2,
++										stRow.nItemIndex, stRow.nPeriod,
++										stRow.bDefault ? 'Y' : 'N',
++										stRow.bBuy ? 'Y' : 'N',
++										stRow.nPrice, stRow.nSort );
++		if( nUsed + n >= i_nCap )
++		{
++			break;
++		}
++		memcpy( o_szTable + nUsed, szRow, n );
++		nUsed				+= n;
++		nRows++;
++	}
++
++	o_szTable[ nUsed ]		= '\0';
++	return nRows;
++}
++
++} /* ShopList */			} /* Login */				} /* State */
++} /* Player */				} /* GameServer */
+diff --git a/GameServer/Query.h b/GameServer/Query.h
+index 7710d7f..f2e5d25 100644
+--- a/GameServer/Query.h
++++ b/GameServer/Query.h
+@@ -57,4 +57,20 @@ struct Shop
+ 	};	/* ENUM */			};	/* E_CODE */
+ };
+ 
++struct Clan
++{
++	struct E_CODE {			enum ENUM {
++		REQ_CREATE			= 400,
++		REQ_INFO,
++		REQ_MEMBERS,
++		REQ_APPLY,
++		REQ_JOIN,
++		REQ_LEAVE,
++		REQ_NOTICE,
++		REQ_APPLY_LIST,
++		REQ_REJECT,
++		REQ_PROFILE,
++	}; /* ENUM */			}; /* E_CODE */
++};
++
+ } /* Query */				} /* GameServer */
+\ No newline at end of file

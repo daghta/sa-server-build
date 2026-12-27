@@ -178,6 +178,21 @@ jobs:
           "REVO_USER_NO2=$($f2[1])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           exit 0
 
+      - name: Register the third account for the clan approve
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # the clan run needs one account that creates a clan and one that
+          # applies to CI-CLAN, so the leader can approve it and the member
+          # list holds two rows. 1003 comes from the step above; this adds
+          # 1004 and puts both in a known state.
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i 'harness\register-peer3.sql' 2>&1
+          $rc = $LASTEXITCODE
+          foreach ($l in $o) { Note ('peer3: ' + [string]$l) }
+          if ($rc -ne 0) { Note 'STOP: the third account registration failed'; exit 1 }
+          exit 0
+
       - name: Seed the account fields the 106 carries
         shell: pwsh
         run: |
@@ -237,7 +252,13 @@ jobs:
           $inv = 'inv/inventory-equip.patch'
           # the lobby rows, the invite and the SAREVO chat shape
           $room = 'room/room-413-416-620.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room)) {
+          # the clan namespace. This is the clan branch's patch merged onto
+          # the shop, inventory and room tree: the branch's own copy of
+          # Lobby.cpp dropped the shop dispatch and the shop response hook,
+          # which would have removed the shop from the lobby silently, so
+          # clan/clan-server-integrated.patch carries those back.
+          $clan = 'clan/clan-server-integrated.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"
