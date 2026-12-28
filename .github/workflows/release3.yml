@@ -783,8 +783,14 @@ jobs:
           rem the solution builds the 2009 project set and does not pick up the
           rem patched login-state files; harness1 builds the vcxproj directly and
           rem that is the tree the packets were proven against
-          msbuild srv\GameServer\GameServer.vcxproj /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /m /v:minimal /nologo > srvbuild.log 2>&1
+          dir srv\GameServer\Player\State\Login\Lobby.cpp
+          findstr /C:"class Clan" srv\GameServer\Player\State\Login\ClanMgr.h >nul && echo CLANMGR_PRESENT
+          msbuild srv\GameServer\GameServer.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /m /v:minimal /nologo > srvbuild.log 2>&1
           set RC=%ERRORLEVEL%
+          echo == did Lobby.cpp compile
+          findstr /C:"Lobby.cpp" srvbuild.log
+          echo == did ClanMgr compile
+          findstr /C:"ClanMgr" srvbuild.log
           findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" srvbuild.log
           powershell -NoProfile -Command "Get-Content srvbuild.log -Tail 15"
           if %RC% neq 0 (echo SERVER_BUILD_FAILED & exit /b 1)
