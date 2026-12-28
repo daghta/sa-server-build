@@ -228,6 +228,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the field seed failed'; exit 1 }
           exit 0
 
+      - name: Clear the login flags the packet client leaves behind
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # SP_GS_MB_LOGIN refuses an account whose MB_USR.login_flag is not 0, and
+          # only SP_GS_MB_LOGOUT clears it. The packet client ends a block with
+          # close, and the server that owns that session is killed between steps,
+          # so the flag stays set and every later run is refused at login with
+          # result 1 and dropped straight to CLOSING. That is what swallowed the
+          # leader's blocks 4, 5 and 6 in the pass-2 run. Clear it before the
+          # server starts: on this throwaway database no session is live.
+          $q = 'UPDATE dbo.MB_USR SET login_flag = 0; SELECT COUNT(*) AS cleared FROM dbo.MB_USR;'
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -Q $q 2>&1
+          foreach ($l in $o) { Note ('loginflag: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the login flag reset failed'; exit 1 }
+          exit 0
+
       - name: Build the server
         shell: pwsh
         run: |

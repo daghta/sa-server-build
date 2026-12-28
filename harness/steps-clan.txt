@@ -33,6 +33,8 @@ readall 2000
 send 04 00 24 03
 readall 2000
 close
+# let the server process the close before another account logs in
+sleep 1500
 
 # ---- 2. the second account creates a clan of its own ----
 open
@@ -45,6 +47,8 @@ readall 2000
 send 04 00 22 03
 readall 2000
 close
+# let the server process the close before another account logs in
+sleep 1500
 
 # ---- 3. the third account applies to CI-CLAN (clan_no 1) ----
 open
@@ -55,6 +59,8 @@ readall 1500
 send 08 00 26 03 01 00 00 00
 readall 2000
 close
+# let the server process the close before another account logs in
+sleep 1500
 
 # ---- 4. the leader approves, and the member list holds two rows ----
 open
@@ -105,6 +111,8 @@ readall 2000
 send 2e 00 84 02 63 69 5f 70 6c 61 79 65 72 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 readall 2000
 close
+# let the server process the close before another account logs in
+sleep 1500
 
 # ---- 6. the member comes back by accepting the invite, then leaves by name ----
 open
@@ -118,6 +126,8 @@ readall 1500
 send 58 00 22 02 00 43 49 2d 43 4c 41 4e 58 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 readall 2000
 close
+# let the server process the close before another account logs in
+sleep 1500
 
 open
 sendlogin 127.0.0.1 {USER_NO}
@@ -128,6 +138,8 @@ readall 1500
 send 04 00 87 02
 readall 2000
 close
+# let the server process the close before another account logs in
+sleep 1500
 
 open
 sendlogin 127.0.0.1 1004
@@ -142,6 +154,8 @@ readall 2000
 send 2e 00 23 02 43 49 2d 43 4c 41 4e 58 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 readall 2000
 close
+# let the server process the close before another account logs in
+sleep 1500
 
 open
 sendlogin 127.0.0.1 {USER_NO}
@@ -155,3 +169,5 @@ readall 2000
 send 04 00 3b 02
 readall 2000
 close
+# let the server process the close before another account logs in
+sleep 1500

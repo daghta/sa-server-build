@@ -1092,8 +1092,16 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 			static C::SN_ClanProfile	s_stProfile;
 
 			CopyStr( s_szProfile, pRows, sizeof( s_szProfile ) );
+			//
+			// Not Builder: SN_ClanProfile is 2052 bytes and Builder's buffer is
+			// 1024 (Builder.h s_nMaxBuff), so building this one through Builder
+			// would write past it. SetTable sets the declared length here, which
+			// is the only thing Builder would have added.
+			//
 			s_stProfile.SetCommand( C::SN_ClanProfile::s_nCode );
 			s_stProfile.SetTable( s_szProfile );
+			ClanTrace( "Clan\tsend\t%s\tcode=%d\tsize=%d", i_pMemento->GetUserNo().GetCSTR(),
+						(int)C::SN_ClanProfile::s_nCode, (int)s_stProfile.GetLength() );
 			ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stProfile );
 		}
 		break;
@@ -1273,6 +1281,8 @@ Lobby::onAwayChannel( Memento * i_pMemento )
 
 	C::SN_Info * pInfo		= ::Packet::Builder::Build<C::SN_Info>();
 	pInfo->m_byChannelCount	= ISERVER()->GetChannelCount();
+	ClanTrace( "Clan\tsend\t%s\tcode=%d\tsize=%d", i_pMemento->GetUserNo().GetCSTR(),
+				(int)C::SN_ClanInfo::s_nCode, (int)pInfo->GetLength() );
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
 
 	pChannel				= ISERVER()->GetFirstChannel();
@@ -1603,22 +1613,27 @@ Lobby::sendClanInfoNow( Memento * i_pMemento, int i_nMyRank )
 	CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
 	if( pClan == NULL )		{ this->sendClanResult( i_pMemento, 1 ); return; }
 
-	static C::SN_ClanInfo	s_stInfo;
-	memset( & s_stInfo, 0, sizeof( s_stInfo ) );
+	//
+	// Built through Packet::Builder, not a static struct: Builder is what sets the
+	// declared length (Builder.h: memset, SetLength( sizeof TYPE ), SetCommand).
+	// A static struct that only sets the command goes out with length 0 and the
+	// transport drops it before SendData, which is exactly what the first pass-2
+	// run showed on the wire: the handler ran, the row came back, nothing left.
+	//
+	C::SN_ClanInfo * pInfo	= ::Packet::Builder::Build< C::SN_ClanInfo >();
 
-	CopyStr( s_stInfo.m_strName, pClan->szName, sizeof( s_stInfo.m_strName ) );
-	CopyStr( s_stInfo.m_strOwner, pClan->szLeader, sizeof( s_stInfo.m_strOwner ) );
-	CopyStr( s_stInfo.m_strNotice, pClan->szNotice, sizeof( s_stInfo.m_strNotice ) );
+	CopyStr( pInfo->m_strName, pClan->szName, sizeof( pInfo->m_strName ) );
+	CopyStr( pInfo->m_strOwner, pClan->szLeader, sizeof( pInfo->m_strOwner ) );
+	CopyStr( pInfo->m_strNotice, pClan->szNotice, sizeof( pInfo->m_strNotice ) );
 
-	s_stInfo.m_nMembers		= pClan->nCount;
-	s_stInfo.m_nOwnerGrade	= i_nMyRank;
-	s_stInfo.m_nEmblemBack	= pClan->nMarkIndex / 100;
-	s_stInfo.m_nEmblem		= pClan->nMarkIndex % 100;
-	s_stInfo.m_nEmblemBackId	= pClan->nMarkBackId;
-	s_stInfo.m_nEmblemId	= pClan->nEmblemId;
-	s_stInfo.SetCommand( C::SN_ClanInfo::s_nCode );
+	pInfo->m_nMembers		= pClan->nCount;
+	pInfo->m_nOwnerGrade	= i_nMyRank;
+	pInfo->m_nEmblemBack	= pClan->nMarkIndex / 100;
+	pInfo->m_nEmblem		= pClan->nMarkIndex % 100;
+	pInfo->m_nEmblemBackId	= pClan->nMarkBackId;
+	pInfo->m_nEmblemId		= pClan->nEmblemId;
 
-	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stInfo );
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
 }
 
 //
@@ -1633,7 +1648,6 @@ Lobby::sendClanMembers( Memento * i_pMemento, const char * i_pRows )
 	namespace				C = ::Packet::Service::Clan;
 
 	static char				s_szPage[ 200 ];
-	static C::SN_ClanMembers s_stList;
 
 	if( i_pRows == NULL )	return;
 
@@ -1678,9 +1692,15 @@ Lobby::sendClanMembers( Memento * i_pMemento, const char * i_pRows )
 		s_szPage[ nOut ]	= 0;
 		if( nRows <= 0 )	break;
 
-		s_stList.SetCommand( C::SN_ClanMembers::s_nCode );
-		s_stList.SetTable( s_szPage, nRows );
-		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stList );
+		//
+		// Builder per frame: it sets the declared length, and SetTable then trims
+		// it to the rows actually in the page.
+		//
+		C::SN_ClanMembers * pList	= ::Packet::Builder::Build< C::SN_ClanMembers >();
+		pList->SetTable( s_szPage, nRows );
+		ClanTrace( "Clan\tsend\t%s\tcode=%d\tsize=%d\trows=%d", i_pMemento->GetUserNo().GetCSTR(),
+					(int)C::SN_ClanMembers::s_nCode, (int)pList->GetLength(), nRows );
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pList );
 	}
 }
 
@@ -1698,13 +1718,12 @@ Lobby::sendClanSearch( Memento * i_pMemento, const char * i_pRows )
 	namespace				C = ::Packet::Service::Clan;
 	using namespace			::GameServer::Clan;
 
-	static C::SN_ClanSearch	s_stFound;
+	C::SN_ClanSearch * pFound	= ::Packet::Builder::Build< C::SN_ClanSearch >();
 
 	if( i_pRows == NULL || i_pRows[ 0 ] == '\0' )
 	{
-		s_stFound.SetCommand( C::SN_ClanSearch::s_nCode );
-		s_stFound.m_byResult	= 1;
-		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stFound );
+		pFound->m_byResult	= 1;
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pFound );
 		return;
 	}
 
@@ -1718,14 +1737,14 @@ Lobby::sendClanSearch( Memento * i_pMemento, const char * i_pRows )
 	char * pField[ 4 ]		= { NULL, NULL, NULL, NULL };
 	if( ClanSplit( szWork, pField, 4 ) < 2 )	return;
 
-	memset( & s_stFound, 0, sizeof( s_stFound ) );
-	s_stFound.SetCommand( C::SN_ClanSearch::s_nCode );
-	s_stFound.m_byResult	= 0;
-	s_stFound.m_nClanNo		= atoi( pField[ 0 ] );
-	CopyStr( s_stFound.m_strName, pField[ 1 ], sizeof( s_stFound.m_strName ) );
-	s_stFound.m_nMembers	= pField[ 2 ] ? atoi( pField[ 2 ] ) : 0;
+	pFound->m_byResult		= 0;
+	pFound->m_nClanNo		= atoi( pField[ 0 ] );
+	CopyStr( pFound->m_strName, pField[ 1 ], sizeof( pFound->m_strName ) );
+	pFound->m_nMembers		= pField[ 2 ] ? atoi( pField[ 2 ] ) : 0;
 
-	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stFound );
+	ClanTrace( "Clan\tsend\t%s\tcode=%d\tsize=%d", i_pMemento->GetUserNo().GetCSTR(),
+				(int)C::SN_ClanSearch::s_nCode, (int)pFound->GetLength() );
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pFound );
 }
 
 //
