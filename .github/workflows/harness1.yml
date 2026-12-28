@@ -165,6 +165,7 @@ jobs:
           foreach ($l in $o) { Note ('result-proc: ' + [string]$l) }
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the result-procedure check failed'; exit 1 }
           "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
           # the second player: the lobby rows, the invite and the chat echo all
           # need somebody else on the server
           $out2 = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -i 'harness\register-account2.sql' 2>&1
