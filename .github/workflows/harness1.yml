@@ -267,7 +267,10 @@ jobs:
           # cannot see (a tunnel), in the start path and in the mid-match
           # host-change path
           $nat = 'harness/nat-host.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan, $match, $nat)) {
+          # the team switch answers instead of returning quietly when the team
+          # is full or the index on the packet is not the sender's own
+          $teamfail = 'harness/team-fail.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan, $match, $nat, $teamfail)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"
@@ -338,6 +341,18 @@ jobs:
           else { $a += @('-StepsFile', $env:STEPS_FILE) }
           & pwsh @a
           exit $LASTEXITCODE
+
+      - name: Team switch: the full team and the foreign index answer 508
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
+          # one room, team max 1. Player 1 switches to BLUE while alone (taken),
+          # back to RED, player 2 joins, then a switch into the full BLUE and a
+          # switch carrying an index the sender does not own. Both refusals must
+          # come back as 508 SN_ChangeTeamFail with result 1.
+          & pwsh -NoProfile -File '.\harness\run-harness.ps1' -RunDir 'run' -Port ([int]$env:PORT) -AliveSeconds ([int]$env:ALIVE_SECONDS) -StepsFile 'harness/steps-team-fail.txt' -TranscriptPath 'harness/transcript-team-fail.txt'
+          exit 0
 
       - name: Solo start with the gate open (solo_start=1)
         shell: pwsh

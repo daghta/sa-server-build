@@ -1,0 +1,72 @@
+# harness/steps-team-fail.txt
+#
+# The team switch, answered instead of dropped. Three presses in one room:
+# one that the server takes, one into a team that is already full, and one
+# that carries an index the sender does not own.
+#
+# Frame: [length:2 LE][command:2 LE][body][0x10 0x10]; the length counts the
+# packet without the trailer.
+#
+#   504 NN_ChangeTeam     12 bytes: int index at +4 (the sender's own index,
+#                         the one the client captured at login), byte team at
+#                         +8 (0 = RED, 1 = BLUE). This is the number and the
+#                         body the client sends: CShell.dll CNetwork+0x149C,
+#                         command 0x01F8 set in SetPacketValue.
+#   508 SN_ChangeTeamFail  6 bytes: byte result at +4, FAIL = 1.
+#
+# The room is created with option byte 0x03: mode 3 (RESPAWN) in the low
+# nibble, team max nibble 0, and GetTeamMax() is nibble + 1, so this room
+# holds one player a side (Option.cpp:147). That is what makes a switch into
+# the other team fail once both players are in.
+
+# ---- player 1: login, enter channel 0, create a RESPAWN room, team max 1 ----
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 31 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00
+readall 1500
+
+# ---- the switch that works: player 1 alone, RED -> BLUE ----
+# BLUE is empty, so the count is 0 and 0 + 1 <= 1. Expect the same 504 relayed
+# back on socket 1 with index 0 and team 1, and no 508 anywhere.
+send 0c 00 f8 01 00 00 00 00 01 00 00 00
+sleep 300
+readall 1200
+
+# ---- and back to RED, so the room is RED = player 1 again ----
+send 0c 00 f8 01 00 00 00 00 00 00 00 00
+sleep 300
+readall 1200
+
+# ---- player 2: login, enter the channel, join the room ----
+# The server puts player 2 on BLUE (RED holds one and the room holds one a
+# side), so now both teams are full.
+open2
+sendlogin2 127.0.0.1 {USER_NO2}
+readall2 1500
+send2 05 00 ca 00 00
+readall2 1500
+sendpad2 23 17 00 5e 02 01 00
+readall2 1500
+
+# ---- the team that is full: player 1 asks for BLUE ----
+# BLUE holds player 2, so 1 + 1 > 1 and isChangable is false. Before the fix
+# the handler returned here and the player saw nothing at all. Expect on
+# socket 1 only: 06 00 fc 01 01 00 (508, result 1). Socket 2 must see nothing.
+send 0c 00 f8 01 00 00 00 00 01 00 00 00
+sleep 400
+readall 1500
+readall2 800
+
+# ---- an index the sender does not own ----
+# Player 2 sends 504 carrying index 99, which is neither its own index nor
+# anybody's. The server cannot apply that, and now it says so instead of
+# ignoring the packet. Expect on socket 2 only: 06 00 fc 01 01 00.
+send2 0c 00 f8 01 63 00 00 00 00 00 00 00
+sleep 400
+readall2 1500
+readall 800
+
+close2
+close

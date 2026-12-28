@@ -1,0 +1,52 @@
+diff --git a/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeTeam.cpp b/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeTeam.cpp
+index 5f8faaf..1ae7d19 100644
+--- a/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeTeam.cpp
++++ b/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeTeam.cpp
+@@ -27,11 +27,18 @@ OnChangeTeam::Execute( Memento * i_pMemento, PACKET * i_pPacket )
+ 
+ 	if( pRelay->m_nIndex != i_pMemento->GetPlayer()->GetIndex() )
+ 	{
++		// The client only ever asks to move itself, and the index it puts on
++		// the packet is the one it captured at login. A mismatch means that
++		// index is stale, so nothing here can be applied. Answer instead of
++		// returning quietly, so a stale index cannot look like a dead button.
++		OnChangeTeam::sendFail( i_pMemento );
+ 		return;
+ 	}
+ 
+ 	if( OnChangeTeam::isChangable( i_pMemento, pRelay->m_byTeam ) == FALSE )
+ 	{
++		// the team is full: say so rather than leaving the press unanswered
++		OnChangeTeam::sendFail( i_pMemento );
+ 		return;
+ 	}
+ 
+@@ -59,6 +66,16 @@ OnChangeTeam::Execute( Memento * i_pMemento, PACKET * i_pPacket )
+ 
+ }
+ 
++inline void
++OnChangeTeam::sendFail( Memento * i_pMemento )
++{
++	namespace				P = ::Packet::Service::Player;
++
++	P::SN_ChangeTeamFail * pAck	= ::Packet::Builder::Build<P::SN_ChangeTeamFail>();
++	pAck->m_byResult			= P::SN_ChangeTeamFail::E_RESULT::FAIL;
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++}
++
+ inline CBOOL
+ OnChangeTeam::isChangable( Memento * i_pMemento, CBYTE i_byTeam )
+ {
+diff --git a/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeTeam.h b/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeTeam.h
+index c0f029e..0f12539 100644
+--- a/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeTeam.h
++++ b/GameServer/Player/State/Buff/BuffRoomProcess/OnChangeTeam.h
+@@ -20,6 +20,7 @@ public:
+ 
+ private:
+ 	static CBOOL			isChangable( Memento * i_pMemento, CBYTE i_byTeam );
++	static void				sendFail( Memento * i_pMemento );
+ 
+ };
+ 
