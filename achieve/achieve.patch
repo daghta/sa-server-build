@@ -1,8 +1,167 @@
+diff --git a/GameServer/Player/State/Login/AchievePacket.h b/GameServer/Player/State/Login/AchievePacket.h
+new file mode 100644
+index 0000000..ba95e10
+--- /dev/null
++++ b/GameServer/Player/State/Login/AchievePacket.h
+@@ -0,0 +1,153 @@
++#pragma once
++
++#include "../../../../Jolyo/NJean/Application/Packet.h"
++
++//
++// The SAREVO achievement / record traffic.
++//
++// Everything here is measured from SAREVO/CShell.dll, not guessed:
++//
++//   * the four counter packets are the arrays the record page reads. The client
++//     maps row 0-20 onto four arrays (0x100c3bd0, called from 0x100c6656):
++//     rows 0-5 read manager+0xC4, 6-9 read +0xDC, 10-15 read +0xEC, 16-20 read
++//     +0x104. The setter loops that fill them are 661 (six int32), 662 (four),
++//     663 (six) and 664 (five), in the inbound dispatcher at 0x10153040.
++//   * the quest commands are the client's own templates, built in the network
++//     manager constructor at 0x10162450: 721/725/727 are 8 bytes with one
++//     int32 quest id, and the answers 722/726/728 are read at the offsets the
++//     structs below reproduce.
++//
++// The base CPacket is { short length; short command; }, four bytes, and nothing
++// here is packed, so a dword after the leading byte lands at body offset 4, i.e.
++// packet offset 8, which is where the client reads it. The sizeof of every
++// struct below is asserted in the report: 661=28, 662=20, 663=28, 664=24,
++// 721/725/727=8, 722=52, 726=24, 728=32.
++
++namespace Packet {		namespace Service {		namespace Achieve {
++
++enum						{ s_nAchieveCode = 660 };
++
++//
++// ---- the record counters -------------------------------------------------
++//
++// 661: rows 0-5, the six classes.
++//
++struct SN_CounterClass
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 1 };
++
++	int						m_nValue[ 6 ];
++};
++
++//
++// 662: rows 6-9.
++//
++struct SN_CounterMedal
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 2 };
++
++	int						m_nValue[ 4 ];
++};
++
++//
++// 663: rows 10-15.
++//
++struct SN_CounterMission
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 3 };
++
++	int						m_nValue[ 6 ];
++};
++
++//
++// 664: rows 16-20.
++//
++struct SN_CounterTrophy
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 4 };
++
++	int						m_nValue[ 5 ];
++};
++
++//
++// ---- the quest traffic ---------------------------------------------------
++//
++struct CQ_RequestMission
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 61 };		// 721
++
++	int						m_nQuestId;
++};
++
++struct CQ_QuestGiveUp
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 65 };		// 725
++
++	int						m_nQuestId;
++};
++
++struct CQ_QuestComplete
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 67 };		// 727
++
++	int						m_nQuestId;
++};
++
++//
++// 722. The client reads a byte result at body 0, the quest id at body 4, then
++// dwords at body 8, 12 and 16, and again at body 36, 40 and 44. The four
++// dwords in between are never read by the path at 0x10157216; they are carried
++// as padding so the later three land where the client looks for them.
++//
++struct SN_MissionAssigned
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 62 };		// 722
++
++	unsigned char			m_byResult;			// body 0
++	int						m_nQuestId;			// body 4
++	int						m_nParam[ 3 ];		// body 8, 12, 16: body 8 is a code the
++										// client range-checks (0x100b99a0); the other
++										// two are stored unnamed. All three stay zero.
++	int						m_nUnread[ 4 ];		// body 20..32
++	int						m_nProgress;			// body 36: first half of "%d/%d"
++	int						m_nTarget;			// body 40: second half of "%d/%d"
++	int						m_nUnnamed;			// body 44: stored at manager+0x854,
++										// no name proven. Stays zero.
++};
++
++//
++// 726. Byte result, quest id, then body 12 and 16 are read.
++//
++struct SN_QuestGiveUpResult
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 66 };		// 726
++
++	unsigned char			m_byResult;			// body 0
++	int						m_nQuestId;			// body 4
++	int						m_nUnread;			// body 8
++	int						m_nParam[ 2 ];		// body 12, 16
++};
++
++//
++// 728. Byte result, quest id, then body 8, 12, 16, 20 and 24 are read.
++//
++struct SN_QuestCompleteResult
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 68 };		// 728
++
++	unsigned char			m_byResult;			// body 0
++	int						m_nQuestId;			// body 4
++	int						m_nParam[ 5 ];		// body 8, 12, 16, 20, 24
++};
++
++} /* Achieve */		} /* Service */		} /* Packet */
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index db85763..8b7cf12 100644
+index 3ed6c41..ca06b29 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
-@@ -14,14 +14,32 @@
+@@ -15,14 +15,32 @@
  #include "../../../Player/IResult.h"
  
  #include "../../../../Dispatcher/ITime.h"
@@ -35,38 +194,28 @@ index db85763..8b7cf12 100644
  Lobby::Lobby()
  {
  	this->install();
-@@ -38,6 +56,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
- 	namespace				R = ::Packet::Service::Room;
- 	namespace				C = ::Packet::Service::Channel;
- 	namespace				P = ::Packet::Service::Player;
-+	namespace				A = ::Packet::Service::Achieve;
- 	switch( i_pPacket->GetCommand() )
- 	{
- 	case C::CN_Away::s_nCode :
-@@ -76,6 +95,18 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -83,6 +101,18 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
  		this->onInfo( i_pMemento, i_pPacket );
  		break;
  
-+	case A::CQ_RequestMission::s_nCode :
++	case ::Packet::Service::Achieve::CQ_RequestMission::s_nCode :
 +		this->onRequestMission( i_pMemento, i_pPacket );
 +		break;
 +
-+	case A::CQ_QuestGiveUp::s_nCode :
++	case ::Packet::Service::Achieve::CQ_QuestGiveUp::s_nCode :
 +		this->onQuestGiveUp( i_pMemento, i_pPacket );
 +		break;
 +
-+	case A::CQ_QuestComplete::s_nCode :
++	case ::Packet::Service::Achieve::CQ_QuestComplete::s_nCode :
 +		this->onQuestComplete( i_pMemento, i_pPacket );
 +		break;
 +
  	default :
  		return TRUE;
  	}
-@@ -98,7 +129,84 @@ Lobby::OnClose( Memento * i_pMemento )
- void
- Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
- {
+@@ -113,4 +143,82 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 -	DEBUG_BREAK;
++
 +	namespace				Q = ::GameServer::Query;
 +	namespace				A = ::Packet::Service::Achieve;
 +
@@ -148,7 +297,7 @@ index db85763..8b7cf12 100644
  }
  
  inline void
-@@ -416,5 +524,244 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -428,5 +536,243 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
  
  }
  
@@ -368,19 +517,18 @@ index db85763..8b7cf12 100644
 +CBOOL
 +Lobby::onQuestPacket( Memento * i_pMemento, PACKET * i_pPacket )
 +{
-+	namespace				A = ::Packet::Service::Achieve;
 +
 +	switch( i_pPacket->GetCommand() )
 +	{
-+	case A::CQ_RequestMission::s_nCode :
++	case ::Packet::Service::Achieve::CQ_RequestMission::s_nCode :
 +		this->onRequestMission( i_pMemento, i_pPacket );
 +		return TRUE;
 +
-+	case A::CQ_QuestGiveUp::s_nCode :
++	case ::Packet::Service::Achieve::CQ_QuestGiveUp::s_nCode :
 +		this->onQuestGiveUp( i_pMemento, i_pPacket );
 +		return TRUE;
 +
-+	case A::CQ_QuestComplete::s_nCode :
++	case ::Packet::Service::Achieve::CQ_QuestComplete::s_nCode :
 +		this->onQuestComplete( i_pMemento, i_pPacket );
 +		return TRUE;
 +
@@ -429,7 +577,7 @@ index c199362..5cd88a2 100644
  static inline				Lobby *
  LOBBY()						{ return Lobby::GetInstance(); }
 diff --git a/GameServer/Player/State/Login/Logined.cpp b/GameServer/Player/State/Login/Logined.cpp
-index ee5f928..46cc48f 100644
+index ee5f928..9a896fb 100644
 --- a/GameServer/Player/State/Login/Logined.cpp
 +++ b/GameServer/Player/State/Login/Logined.cpp
 @@ -14,6 +14,7 @@
@@ -598,10 +746,10 @@ index 3bc3e60..d171fca 100644
  static inline				Logined *
  LOGINED()					{ return Logined::GetInstance(); }
 diff --git a/GameServer/Player/State/Login/Ready.cpp b/GameServer/Player/State/Login/Ready.cpp
-index 0ffbed3..77a75c3 100644
+index 8f87d41..f5cea90 100644
 --- a/GameServer/Player/State/Login/Ready.cpp
 +++ b/GameServer/Player/State/Login/Ready.cpp
-@@ -10,6 +10,8 @@
+@@ -11,6 +11,8 @@
  #include "../../../IRoom.h"
  #include "../../../ICaster.h"
  #include "../../../IPlayer.h"
@@ -610,7 +758,7 @@ index 0ffbed3..77a75c3 100644
  #include "../../../../Share/Packet/Builder.h"
  #include "../../../../Share/Packet/Service/Channel.h"
  #include "../../../../Share/Packet/Service/Room.h"
-@@ -44,6 +46,12 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -57,6 +59,12 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
  		break;
  
  	default:
@@ -623,10 +771,7 @@ index 0ffbed3..77a75c3 100644
  		break;
  	}
  
-@@ -60,6 +68,28 @@ Ready::OnClose( Memento * i_pMemento )
- void
- Ready::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
- {
+@@ -81,3 +89,25 @@ Ready::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 +	//
 +	// An answer comes back to the state the player is in when it arrives, not
 +	// the state that asked the question. The login asks for the record counters
@@ -653,13 +798,10 @@ index 0ffbed3..77a75c3 100644
  }
  
 diff --git a/GameServer/Query.h b/GameServer/Query.h
-index 052e3bb..a9564de 100644
+index ab38376..9e2aec4 100644
 --- a/GameServer/Query.h
 +++ b/GameServer/Query.h
-@@ -40,4 +40,16 @@ struct Server
- 							= 2000;
- };
- 
+@@ -58,1 +58,13 @@ struct Shop
 +struct Achieve
 +{
 +	struct E_CODE {			enum ENUM {
@@ -674,162 +816,3 @@ index 052e3bb..a9564de 100644
 +
  } /* Query */				} /* GameServer */
 \ No newline at end of file
-diff --git a/GameServer/Player/State/Login/AchievePacket.h b/GameServer/Player/State/Login/AchievePacket.h
-new file mode 100644
-index 0000000..0e01de5
---- /dev/null
-+++ b/GameServer/Player/State/Login/AchievePacket.h
-@@ -0,0 +1,153 @@
-+#pragma once
-+
-+#include "../../../../Jolyo/NJean/Application/Packet.h"
-+
-+//
-+// The SAREVO achievement / record traffic.
-+//
-+// Everything here is measured from SAREVO/CShell.dll, not guessed:
-+//
-+//   * the four counter packets are the arrays the record page reads. The client
-+//     maps row 0-20 onto four arrays (0x100c3bd0, called from 0x100c6656):
-+//     rows 0-5 read manager+0xC4, 6-9 read +0xDC, 10-15 read +0xEC, 16-20 read
-+//     +0x104. The setter loops that fill them are 661 (six int32), 662 (four),
-+//     663 (six) and 664 (five), in the inbound dispatcher at 0x10153040.
-+//   * the quest commands are the client's own templates, built in the network
-+//     manager constructor at 0x10162450: 721/725/727 are 8 bytes with one
-+//     int32 quest id, and the answers 722/726/728 are read at the offsets the
-+//     structs below reproduce.
-+//
-+// The base CPacket is { short length; short command; }, four bytes, and nothing
-+// here is packed, so a dword after the leading byte lands at body offset 4, i.e.
-+// packet offset 8, which is where the client reads it. The sizeof of every
-+// struct below is asserted in the report: 661=28, 662=20, 663=28, 664=24,
-+// 721/725/727=8, 722=52, 726=24, 728=32.
-+
-+namespace Packet {		namespace Service {		namespace Achieve {
-+
-+enum						{ s_nAchieveCode = 660 };
-+
-+//
-+// ---- the record counters -------------------------------------------------
-+//
-+// 661: rows 0-5, the six classes.
-+//
-+struct SN_CounterClass
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 1 };
-+
-+	int						m_nValue[ 6 ];
-+};
-+
-+//
-+// 662: rows 6-9.
-+//
-+struct SN_CounterMedal
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 2 };
-+
-+	int						m_nValue[ 4 ];
-+};
-+
-+//
-+// 663: rows 10-15.
-+//
-+struct SN_CounterMission
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 3 };
-+
-+	int						m_nValue[ 6 ];
-+};
-+
-+//
-+// 664: rows 16-20.
-+//
-+struct SN_CounterTrophy
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 4 };
-+
-+	int						m_nValue[ 5 ];
-+};
-+
-+//
-+// ---- the quest traffic ---------------------------------------------------
-+//
-+struct CQ_RequestMission
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 61 };		// 721
-+
-+	int						m_nQuestId;
-+};
-+
-+struct CQ_QuestGiveUp
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 65 };		// 725
-+
-+	int						m_nQuestId;
-+};
-+
-+struct CQ_QuestComplete
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 67 };		// 727
-+
-+	int						m_nQuestId;
-+};
-+
-+//
-+// 722. The client reads a byte result at body 0, the quest id at body 4, then
-+// dwords at body 8, 12 and 16, and again at body 36, 40 and 44. The four
-+// dwords in between are never read by the path at 0x10157216; they are carried
-+// as padding so the later three land where the client looks for them.
-+//
-+struct SN_MissionAssigned
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 62 };		// 722
-+
-+	unsigned char			m_byResult;			// body 0
-+	int						m_nQuestId;			// body 4
-+	int						m_nParam[ 3 ];		// body 8, 12, 16: body 8 is a code the
-+										// client range-checks (0x100b99a0); the other
-+										// two are stored unnamed. All three stay zero.
-+	int						m_nUnread[ 4 ];		// body 20..32
-+	int						m_nProgress;			// body 36: first half of "%d/%d"
-+	int						m_nTarget;			// body 40: second half of "%d/%d"
-+	int						m_nUnnamed;			// body 44: stored at manager+0x854,
-+										// no name proven. Stays zero.
-+};
-+
-+//
-+// 726. Byte result, quest id, then body 12 and 16 are read.
-+//
-+struct SN_QuestGiveUpResult
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 66 };		// 726
-+
-+	unsigned char			m_byResult;			// body 0
-+	int						m_nQuestId;			// body 4
-+	int						m_nUnread;			// body 8
-+	int						m_nParam[ 2 ];		// body 12, 16
-+};
-+
-+//
-+// 728. Byte result, quest id, then body 8, 12, 16, 20 and 24 are read.
-+//
-+struct SN_QuestCompleteResult
-+:	public					CPacket
-+{
-+	enum					{ s_nCode = s_nAchieveCode + 68 };		// 728
-+
-+	unsigned char			m_byResult;			// body 0
-+	int						m_nQuestId;			// body 4
-+	int						m_nParam[ 5 ];		// body 8, 12, 16, 20, 24
-+};
-+
-+} /* Achieve */		} /* Service */		} /* Packet */

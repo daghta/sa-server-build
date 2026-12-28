@@ -41,6 +41,8 @@ on:
     paths:
       - '.github/workflows/shop1.yml'
       - 'harness/patch-shop.patch'
+      - 'achieve/achieve.patch'
+      - 'sap/server-run-revo1.ps1'
       - 'harness/steps-shop.txt'
       - 'sql/migrations/**'
 
@@ -188,6 +190,32 @@ jobs:
           if (-not $exe) { Note 'STOP: no GameServer.exe after the shop rebuild'; exit 1 }
           Copy-Item $exe.FullName 'GameServer.exe' -Force
           Note ('shop GameServer.exe: ' + $exe.Length + ' bytes, sha256 ' + (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower())
+
+      - name: Add the achievement handlers (661-664, 721-728) and rebuild
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $patch = 'achieve/achieve.patch'
+          if (-not (Test-Path $patch)) { Note 'STOP: achieve/achieve.patch is missing'; exit 1 }
+          $enc = [System.Text.Encoding]::GetEncoding(28591)
+          $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
+          $t = $t -replace "`n", "`r`n"
+          [System.IO.File]::WriteAllBytes($patch, $enc.GetBytes($t))
+          Push-Location 'srv'
+          & git apply -p1 --ignore-whitespace (Join-Path (Get-Location).Path ('..\' + $patch)) 2>&1 | ForEach-Object { Note ([string]$_) }
+          $rc = $LASTEXITCODE
+          Pop-Location
+          if ($rc -ne 0) { Note ('STOP: ' + $patch + ' did not apply'); exit 1 }
+          Note ('applied ' + $patch)
+          $out = & msbuild 'srv\GameServer\GameServer.vcxproj' /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /t:Build /v:minimal /nologo 2>&1
+          $errors = @($out | Where-Object { [string]$_ -match 'error [A-Z]+[0-9]+|error LNK|error MSB|fatal error' })
+          foreach ($l in $errors) { Note ('ERR ' + [string]$l) }
+          if ($errors.Count -gt 0) { Note 'STOP: the achievement rebuild failed'; exit 1 }
+          $exe = Get-ChildItem 'srv' -Recurse -Filter 'GameServer.exe' | Select-Object -First 1
+          if (-not $exe) { Note 'STOP: no GameServer.exe after the achievement rebuild'; exit 1 }
+          Copy-Item $exe.FullName 'GameServer.exe' -Force
+          Note ('achieve GameServer.exe: ' + $exe.Length + ' bytes, sha256 ' + (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower())
 
       - name: Config.ini and the table files
         shell: pwsh
