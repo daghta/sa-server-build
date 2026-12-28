@@ -384,7 +384,7 @@ index c199362..5cd88a2 100644
  static inline				Lobby *
  LOBBY()						{ return Lobby::GetInstance(); }
 diff --git a/GameServer/Player/State/Login/Logined.cpp b/GameServer/Player/State/Login/Logined.cpp
-index ee5f928..82c8c95 100644
+index ee5f928..46cc48f 100644
 --- a/GameServer/Player/State/Login/Logined.cpp
 +++ b/GameServer/Player/State/Login/Logined.cpp
 @@ -14,6 +14,7 @@
@@ -417,7 +417,7 @@ index ee5f928..82c8c95 100644
  }
  
  inline void
-@@ -272,5 +281,141 @@ Logined::castRank( Memento * i_pMemento )
+@@ -272,5 +281,119 @@ Logined::castRank( Memento * i_pMemento )
  	ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
  }
  
@@ -433,52 +433,30 @@ index ee5f928..82c8c95 100644
 +Logined::requestAchieveCounters( Memento * i_pMemento )
 +{
 +	//
-+	// The counters, straight out of the player's own record for now.
++	// 661-664 are the 21 counters the record page renders. Nothing in the
++	// client asks for them, so the request is made here, as the player enters
++	// the channel. The answer does not come back to this state: the player is
++	// in READY by then, and Player::Provider::OnResponse routes an answer by
++	// its code, so code 600 reaches Lobby::onAchieveCounters whoever is
++	// asking. That routing is what the first attempt was missing - the answer
++	// landed on Ready::OnResponse, whose body was a DEBUG_BREAK, and the
++	// process died with an INT 3 one packet after "State READY".
 +	//
-+	// The database read is written and the procedure exists (009), but the
-+	// query factory does not know the Achieve codes yet: Create() returns null
-+	// and Build() on a null query kills the process, which is exactly what the
-+	// first attempt did (no SP_GS_ACHIEVE_COUNTER_R line in the server log and a
-+	// fresh "REVO: 1 channel(s) configured" banner 35 seconds later, i.e. a
-+	// restart). Until the codes are registered, the four packets go out from
-+	// what the server already holds, so the wire is proven and nothing crashes.
-+	//
-+	namespace				A = ::Packet::Service::Achieve;
-+	int aSlot[ 21 ];
-+	int i;
-+	for( i = 0; i < 21; i++ )
++	try
 +	{
-+		aSlot[ i ]			= 0;
-+	}
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Query::Achieve::E_CODE::REQ_COUNTERS );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_ACHIEVE_COUNTER_R" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
 +
-+	A::SN_CounterClass * p1	= ::Packet::Builder::Build<A::SN_CounterClass>();
-+	for( i = 0; i < 6; i++ )
-+	{
-+		p1->m_nValue[ i ]	= aSlot[ i ];
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
 +	}
-+	ICASTER()->Cast( i_pMemento->GetPlayer(), p1 );
-+
-+	A::SN_CounterMedal * p2	= ::Packet::Builder::Build<A::SN_CounterMedal>();
-+	for( i = 0; i < 4; i++ )
++	catch( ... )
 +	{
-+		p2->m_nValue[ i ]	= aSlot[ 6 + i ];
 +	}
-+	ICASTER()->Cast( i_pMemento->GetPlayer(), p2 );
-+
-+	A::SN_CounterMission * p3 = ::Packet::Builder::Build<A::SN_CounterMission>();
-+	for( i = 0; i < 6; i++ )
-+	{
-+		p3->m_nValue[ i ]	= aSlot[ 10 + i ];
-+	}
-+	ICASTER()->Cast( i_pMemento->GetPlayer(), p3 );
-+
-+	A::SN_CounterTrophy * p4 = ::Packet::Builder::Build<A::SN_CounterTrophy>();
-+	for( i = 0; i < 5; i++ )
-+	{
-+		p4->m_nValue[ i ]	= aSlot[ 16 + i ];
-+	}
-+	ICASTER()->Cast( i_pMemento->GetPlayer(), p4 );
 +}
++
 +
 +inline void
 +Logined::onAchieveCounters( Memento * i_pMemento, IQUERY * i_pQuery )

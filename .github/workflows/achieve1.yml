@@ -230,6 +230,15 @@ jobs:
           $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $f 2>&1
           foreach ($l in $o) { Note ('seed: ' + [string]$l) }
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the field seed failed'; exit 1 }
+
+          # the 21 record counters, so 661-664 carry real numbers: a fresh
+          # account has none, and an all-zero frame proves nothing
+          $c = Join-Path $PWD 'harness\seed-achieve-counters.sql'
+          $txt = (Get-Content $c -Raw) -replace '\$\(USER_NO\)', $env:REVO_USER_NO
+          Set-Content -Path $c -Value $txt -NoNewline
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $c 2>&1
+          foreach ($l in $o) { Note ('seed: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the counter seed failed'; exit 1 }
           exit 0
 
       - name: Build the server
