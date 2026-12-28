@@ -1,8 +1,8 @@
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index 0a5a21b..06d6b48 100644
+index 3e4a26e..118c345 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
-@@ -25,20 +25,6 @@
+@@ -26,20 +26,6 @@
  namespace GameServer {		namespace Player {			namespace State {
  namespace Login {
  
@@ -23,7 +23,7 @@ index 0a5a21b..06d6b48 100644
  Lobby::Lobby()
  {
  	this->install();
-@@ -171,7 +157,7 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+@@ -172,7 +158,7 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  
  	if( nCode == Q::Achieve::E_CODE::REQ_ASSIGN )
  	{
@@ -32,7 +32,7 @@ index 0a5a21b..06d6b48 100644
  		pNoti->m_byResult	= byResult;
  		pNoti->m_nQuestId	= nQuestId;
  		//
-@@ -185,14 +171,14 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+@@ -186,14 +172,14 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  	}
  	else if( nCode == Q::Achieve::E_CODE::REQ_COMPLETE )
  	{
@@ -49,7 +49,7 @@ index 0a5a21b..06d6b48 100644
  		pNoti->m_byResult	= byResult;
  		pNoti->m_nQuestId	= nQuestId;
  		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
-@@ -536,7 +522,7 @@ Lobby::onRequestMission( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -537,7 +523,7 @@ Lobby::onRequestMission( Memento * i_pMemento, PACKET * i_pPacket )
  		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_ASSIGN );
  		if( pQuery == NULL )
  		{
@@ -58,7 +58,7 @@ index 0a5a21b..06d6b48 100644
  			pNoti->m_byResult	= 1;
  			pNoti->m_nQuestId	= pReq->m_nQuestId;
  			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
-@@ -569,7 +555,7 @@ Lobby::onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -570,7 +556,7 @@ Lobby::onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket )
  		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_GIVEUP );
  		if( pQuery == NULL )
  		{
@@ -67,7 +67,7 @@ index 0a5a21b..06d6b48 100644
  			pNoti->m_byResult	= 1;
  			pNoti->m_nQuestId	= pReq->m_nQuestId;
  			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
-@@ -600,7 +586,7 @@ Lobby::onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -601,7 +587,7 @@ Lobby::onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket )
  		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_COMPLETE );
  		if( pQuery == NULL )
  		{

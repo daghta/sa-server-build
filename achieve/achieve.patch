@@ -1,11 +1,12 @@
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index db85763..0a5a21b 100644
+index db85763..3e4a26e 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
-@@ -14,14 +14,31 @@
+@@ -14,14 +14,32 @@
  #include "../../../Player/IResult.h"
  
  #include "../../../../Dispatcher/ITime.h"
++#include "../../../../Dispatcher/IConsole.h"
 +#include "../../../../Dispatcher/IQuery.h"
  #include "../../../../Share/Packet/Builder.h"
  #include "../../../../Share/Packet/Service/Player.h"
@@ -34,7 +35,7 @@ index db85763..0a5a21b 100644
  Lobby::Lobby()
  {
  	this->install();
-@@ -38,6 +55,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -38,6 +56,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
  	namespace				R = ::Packet::Service::Room;
  	namespace				C = ::Packet::Service::Channel;
  	namespace				P = ::Packet::Service::Player;
@@ -42,7 +43,7 @@ index db85763..0a5a21b 100644
  	switch( i_pPacket->GetCommand() )
  	{
  	case C::CN_Away::s_nCode :
-@@ -76,6 +94,18 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -76,6 +95,18 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
  		this->onInfo( i_pMemento, i_pPacket );
  		break;
  
@@ -61,7 +62,7 @@ index db85763..0a5a21b 100644
  	default :
  		return TRUE;
  	}
-@@ -98,7 +128,75 @@ Lobby::OnClose( Memento * i_pMemento )
+@@ -98,7 +129,75 @@ Lobby::OnClose( Memento * i_pMemento )
  void
  Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  {
@@ -138,7 +139,7 @@ index db85763..0a5a21b 100644
  }
  
  inline void
-@@ -416,5 +514,243 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -416,5 +515,243 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
  
  }
  
