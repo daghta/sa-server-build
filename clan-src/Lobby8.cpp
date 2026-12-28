@@ -1281,8 +1281,6 @@ Lobby::onAwayChannel( Memento * i_pMemento )
 
 	C::SN_Info * pInfo		= ::Packet::Builder::Build<C::SN_Info>();
 	pInfo->m_byChannelCount	= ISERVER()->GetChannelCount();
-	ClanTrace( "Clan\tsend\t%s\tcode=%d\tsize=%d", i_pMemento->GetUserNo().GetCSTR(),
-				(int)C::SN_ClanInfo::s_nCode, (int)pInfo->GetLength() );
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
 
 	pChannel				= ISERVER()->GetFirstChannel();
@@ -1633,6 +1631,8 @@ Lobby::sendClanInfoNow( Memento * i_pMemento, int i_nMyRank )
 	pInfo->m_nEmblemBackId	= pClan->nMarkBackId;
 	pInfo->m_nEmblemId		= pClan->nEmblemId;
 
+	ClanTrace( "Clan\tsend\t%s\tcode=%d\tsize=%d", i_pMemento->GetUserNo().GetCSTR(),
+				(int)C::SN_ClanInfo::s_nCode, (int)pInfo->GetLength() );
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
 }
 

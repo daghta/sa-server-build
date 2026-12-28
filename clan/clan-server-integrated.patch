@@ -1255,7 +1255,7 @@ index 0000000..5020d29
 +} /* Clan */				} /* Service */				} /* Packet */
 +
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index 3ed6c41..e4d9118 100644
+index 3ed6c41..16a8566 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
 @@ -1,432 +1,1978 @@
@@ -2975,8 +2975,6 @@ index 3ed6c41..e4d9118 100644
 +
 +	C::SN_Info * pInfo		= ::Packet::Builder::Build<C::SN_Info>();
 +	pInfo->m_byChannelCount	= ISERVER()->GetChannelCount();
-+	ClanTrace( "Clan\tsend\t%s\tcode=%d\tsize=%d", i_pMemento->GetUserNo().GetCSTR(),
-+				(int)C::SN_ClanInfo::s_nCode, (int)pInfo->GetLength() );
 +	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
 +
 +	pChannel				= ISERVER()->GetFirstChannel();
@@ -3327,6 +3325,8 @@ index 3ed6c41..e4d9118 100644
 +	pInfo->m_nEmblemBackId	= pClan->nMarkBackId;
 +	pInfo->m_nEmblemId		= pClan->nEmblemId;
 +
++	ClanTrace( "Clan\tsend\t%s\tcode=%d\tsize=%d", i_pMemento->GetUserNo().GetCSTR(),
++				(int)C::SN_ClanInfo::s_nCode, (int)pInfo->GetLength() );
 +	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
 +}
 +
