@@ -1,5 +1,5 @@
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index db85763..3e4a26e 100644
+index db85763..8b7cf12 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
 @@ -14,14 +14,32 @@
@@ -62,7 +62,7 @@ index db85763..3e4a26e 100644
  	default :
  		return TRUE;
  	}
-@@ -98,7 +129,75 @@ Lobby::OnClose( Memento * i_pMemento )
+@@ -98,7 +129,84 @@ Lobby::OnClose( Memento * i_pMemento )
  void
  Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  {
@@ -89,12 +89,14 @@ index db85763..3e4a26e 100644
 +	int nResult				= -99;
 +	int nTarget				= 0;
 +	int nProgress			= 0;
++	int nTextCode			= 0;
 +
 +	try
 +	{
 +		nQuestId			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@i_quest_id" ) );
 +		nResult				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_sp_rtn" ) );
 +		nTarget				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_target" ) );
++		nTextCode			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_text_code" ) );
 +		nProgress			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_progress" ) );
 +	}
 +	catch( ... )
@@ -120,6 +122,13 @@ index db85763..3e4a26e 100644
 +		//
 +		pNoti->m_nProgress	= nProgress;
 +		pNoti->m_nTarget	= nTarget;
++		//
++		// body 8 is an id into the client's own GameText.xml, not text: the
++		// client range-checks it against 250100..250343 and then reads id+1,
++		// id+2 and id+3. The value comes from QUEST_DEF.text_code, which can
++		// only hold ids that exist in that file.
++		//
++		pNoti->m_nParam[ 0 ]	= nTextCode;
 +		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 +	}
 +	else if( nCode == Q::Achieve::E_CODE::REQ_COMPLETE )
@@ -139,7 +148,7 @@ index db85763..3e4a26e 100644
  }
  
  inline void
-@@ -416,5 +515,243 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -416,5 +524,244 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
  
  }
  
@@ -174,6 +183,7 @@ index db85763..3e4a26e 100644
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_QUEST_ASSIGN" ) );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_quest_id" ), pReq->m_nQuestId, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_text_code" ), 0, FALSE );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_target" ), 0, FALSE );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_progress" ), 0, FALSE );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
