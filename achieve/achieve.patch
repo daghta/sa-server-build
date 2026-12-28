@@ -1,0 +1,540 @@
+diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
+index db85763..d7c8ab8 100644
+--- a/GameServer/Player/State/Login/Lobby.cpp
++++ b/GameServer/Player/State/Login/Lobby.cpp
+@@ -14,10 +14,13 @@
+ #include "../../../Player/IResult.h"
+ 
+ #include "../../../../Dispatcher/ITime.h"
++#include "../../../../Dispatcher/IQuery.h"
+ #include "../../../../Share/Packet/Builder.h"
+ #include "../../../../Share/Packet/Service/Player.h"
+ #include "../../../../Share/Packet/Service/Room.h"
+ #include "../../../../Share/Packet/Service/Channel.h"
++#include "./AchievePacket.h"
++#include "../../../Query.h"
+ 
+ namespace GameServer {		namespace Player {			namespace State {
+ namespace Login {
+@@ -38,6 +41,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ 	namespace				R = ::Packet::Service::Room;
+ 	namespace				C = ::Packet::Service::Channel;
+ 	namespace				P = ::Packet::Service::Player;
++	namespace				A = ::Packet::Service::Achieve;
+ 	switch( i_pPacket->GetCommand() )
+ 	{
+ 	case C::CN_Away::s_nCode :
+@@ -76,6 +80,18 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ 		this->onInfo( i_pMemento, i_pPacket );
+ 		break;
+ 
++	case A::CQ_RequestMission::s_nCode :
++		this->onRequestMission( i_pMemento, i_pPacket );
++		break;
++
++	case A::CQ_QuestGiveUp::s_nCode :
++		this->onQuestGiveUp( i_pMemento, i_pPacket );
++		break;
++
++	case A::CQ_QuestComplete::s_nCode :
++		this->onQuestComplete( i_pMemento, i_pPacket );
++		break;
++
+ 	default :
+ 		return TRUE;
+ 	}
+@@ -98,7 +114,58 @@ Lobby::OnClose( Memento * i_pMemento )
+ void
+ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+ {
+-	DEBUG_BREAK;
++	namespace				Q = ::GameServer::Query;
++	namespace				A = ::Packet::Service::Achieve;
++
++	int nCode				= i_pQuery->GetCode();
++	if( nCode != Q::Achieve::E_CODE::REQ_ASSIGN &&
++		nCode != Q::Achieve::E_CODE::REQ_COMPLETE &&
++		nCode != Q::Achieve::E_CODE::REQ_GIVEUP )
++	{
++		DEBUG_BREAK;
++		return;
++	}
++
++	int nQuestId			= 0;
++	int nResult				= -99;
++
++	try
++	{
++		nQuestId			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@i_quest_id" ) );
++		nResult				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_sp_rtn" ) );
++	}
++	catch( ... )
++	{
++	}
++
++	//
++	// 0 means the state machine accepted it. Anything else is reported as a
++	// failure result the client already knows how to draw, and the quest id is
++	// echoed either way so the client can close the row it asked about.
++	//
++	unsigned char byResult	= ( nResult == 0 ) ? 0 : 1;
++
++	if( nCode == Q::Achieve::E_CODE::REQ_ASSIGN )
++	{
++		A::SN_MissionAssigned * pNoti	= ::Packet::Builder::Build<A::SN_MissionAssigned>();
++		pNoti->m_byResult	= byResult;
++		pNoti->m_nQuestId	= nQuestId;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
++	}
++	else if( nCode == Q::Achieve::E_CODE::REQ_COMPLETE )
++	{
++		A::SN_QuestCompleteResult * pNoti = ::Packet::Builder::Build<A::SN_QuestCompleteResult>();
++		pNoti->m_byResult	= byResult;
++		pNoti->m_nQuestId	= nQuestId;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
++	}
++	else
++	{
++		A::SN_QuestGiveUpResult * pNoti	= ::Packet::Builder::Build<A::SN_QuestGiveUpResult>();
++		pNoti->m_byResult	= byResult;
++		pNoti->m_nQuestId	= nQuestId;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
++	}
+ }
+ 
+ inline void
+@@ -416,5 +483,83 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
+ 
+ }
+ 
++//
++// ---- the quest commands ---------------------------------------------------
++//
++// 721, 725 and 727 come from the Mission Window and the order-quest popup, each
++// with one int32 quest id (the client's own templates at 0x10162450). Each is
++// answered with its own reply packet: 722, 726 and 728. The state lives in
++// dbo.QUEST_STATE, and the procedures decide what is legal, so a client that
++// asks twice does not move a quest twice.
++//
++inline void
++Lobby::onRequestMission( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				Q = ::GameServer::Query;
++	namespace				A = ::Packet::Service::Achieve;
++
++	A::CQ_RequestMission * pReq = static_cast<A::CQ_RequestMission *>( i_pPacket );
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_ASSIGN );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_QUEST_ASSIGN" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_quest_id" ), pReq->m_nQuestId, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++	}
++}
++
++inline void
++Lobby::onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				Q = ::GameServer::Query;
++	namespace				A = ::Packet::Service::Achieve;
++
++	A::CQ_QuestGiveUp * pReq	= static_cast<A::CQ_QuestGiveUp *>( i_pPacket );
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_GIVEUP );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_QUEST_GIVEUP" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_quest_id" ), pReq->m_nQuestId, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++	}
++}
++
++inline void
++Lobby::onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				Q = ::GameServer::Query;
++	namespace				A = ::Packet::Service::Achieve;
++
++	A::CQ_QuestComplete * pReq	= static_cast<A::CQ_QuestComplete *>( i_pPacket );
++
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_COMPLETE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_QUEST_COMPLETE" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_quest_id" ), pReq->m_nQuestId, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++	}
++}
++
+ } /* Login */
+ } /* State */				} /* Player */				} /* GameServer */
+\ No newline at end of file
+diff --git a/GameServer/Player/State/Login/Lobby.h b/GameServer/Player/State/Login/Lobby.h
+index c199362..6d57cf4 100644
+--- a/GameServer/Player/State/Login/Lobby.h
++++ b/GameServer/Player/State/Login/Lobby.h
+@@ -40,6 +40,11 @@ private:
+ 
+ 	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
+ 
++	// the quest traffic: 721 -> 722, 725 -> 726, 727 -> 728
++	void					onRequestMission( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket );
++
+ };
+ static inline				Lobby *
+ LOBBY()						{ return Lobby::GetInstance(); }
+diff --git a/GameServer/Player/State/Login/Logined.cpp b/GameServer/Player/State/Login/Logined.cpp
+index ee5f928..1432219 100644
+--- a/GameServer/Player/State/Login/Logined.cpp
++++ b/GameServer/Player/State/Login/Logined.cpp
+@@ -14,6 +14,7 @@
+ #include "../../../../Share/Packet/Builder.h"
+ #include "../../../../Share/Packet/Login.h"
+ #include "../../../../Share/Packet/Service/Channel.h"
++#include "./AchievePacket.h"
+ #include "../../../../Dispatcher/IQuery.h"
+ #include "../../../../Dispatcher/IConsole.h"
+ #include "../../../../Dispatcher/ITime.h"
+@@ -48,6 +49,12 @@ Logined::OnClose( Memento * i_pMemento )
+ void
+ Logined::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+ {
++	if( i_pQuery->GetCode() == ::GameServer::Query::Achieve::E_CODE::REQ_COUNTERS )
++	{
++		this->onAchieveCounters( i_pMemento, i_pQuery );
++		return;
++	}
++
+ 	typedef					Query::Result
+ 							RESULT;
+ 	Assert( i_pQuery->GetCode() == RESULT::E_CODE::REQ_READ );
+@@ -194,6 +201,8 @@ Logined::castChannel( Memento * i_pMemento )
+ 		
+ 		pChannel				= ISERVER()->GetNextChannel();
+ 	}
++
++	this->requestAchieveCounters( i_pMemento );
+ }
+ 
+ inline void
+@@ -272,5 +281,108 @@ Logined::castRank( Memento * i_pMemento )
+ 	ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+ }
+ 
++//
++// ---- the record counters --------------------------------------------------
++//
++// 661, 662, 663 and 664 carry the 21 counters the record page renders. The
++// page maps row 0-20 onto four arrays (client 0x100c3bd0), and the four packets
++// are those arrays in order: 6, 4, 6 and 5 int32. Nothing in the client asks
++// for them, so they are pushed when the player lands in the channel.
++//
++inline void
++Logined::requestAchieveCounters( Memento * i_pMemento )
++{
++	try
++	{
++		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Query::Achieve::E_CODE::REQ_COUNTERS );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_ACHIEVE_COUNTER_R" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++	}
++}
++
++inline void
++Logined::onAchieveCounters( Memento * i_pMemento, IQUERY * i_pQuery )
++{
++	namespace				A = ::Packet::Service::Achieve;
++
++	int aSlot[ 21 ];
++	int i;
++	for( i = 0; i < 21; i++ )
++	{
++		aSlot[ i ]			= 0;
++	}
++
++	try
++	{
++		STRING strTable		= IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@o_result_str" ) );
++		const char * psz	= strTable.GetCSTR();
++
++		while( psz != NULL && *psz != '\0' )
++		{
++			int nSlot		= atoi( psz );
++			const char * pPipe	= strchr( psz, '|' );
++			if( pPipe == NULL )
++			{
++				break;
++			}
++
++			int nValue		= atoi( pPipe + 1 );
++			if( 0 <= nSlot && nSlot < 21 )
++			{
++				aSlot[ nSlot ]	= ( nValue < 0 ) ? 0 : nValue;
++			}
++
++			const char * pNext	= strchr( pPipe, '\r' );
++			if( pNext == NULL )
++			{
++				pNext		= strchr( pPipe, '\n' );
++			}
++			if( pNext == NULL )
++			{
++				break;
++			}
++			psz				= pNext + 1;
++		}
++	}
++	catch( ... )
++	{
++	}
++
++	A::SN_CounterClass * p1	= ::Packet::Builder::Build<A::SN_CounterClass>();
++	for( i = 0; i < 6; i++ )
++	{
++		p1->m_nValue[ i ]	= aSlot[ i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p1 );
++
++	A::SN_CounterMedal * p2	= ::Packet::Builder::Build<A::SN_CounterMedal>();
++	for( i = 0; i < 4; i++ )
++	{
++		p2->m_nValue[ i ]	= aSlot[ 6 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p2 );
++
++	A::SN_CounterMission * p3 = ::Packet::Builder::Build<A::SN_CounterMission>();
++	for( i = 0; i < 6; i++ )
++	{
++		p3->m_nValue[ i ]	= aSlot[ 10 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p3 );
++
++	A::SN_CounterTrophy * p4 = ::Packet::Builder::Build<A::SN_CounterTrophy>();
++	for( i = 0; i < 5; i++ )
++	{
++		p4->m_nValue[ i ]	= aSlot[ 16 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p4 );
++}
++
+ } /* Login */
+ } /* State */				} /* Player */				} /* GameServer */
+diff --git a/GameServer/Player/State/Login/Logined.h b/GameServer/Player/State/Login/Logined.h
+index 3bc3e60..d171fca 100644
+--- a/GameServer/Player/State/Login/Logined.h
++++ b/GameServer/Player/State/Login/Logined.h
+@@ -29,6 +29,10 @@ private:
+ 	void					castUserResult( Memento * i_pMemento );
+ 	void					castRank( Memento * i_pMemento );
+ 
++	// the record counters: 661-664, read from dbo.ACHIEVE_COUNTER
++	void					requestAchieveCounters( Memento * i_pMemento );
++	void					onAchieveCounters( Memento * i_pMemento, IQUERY * i_pQuery );
++
+ };
+ static inline				Logined *
+ LOGINED()					{ return Logined::GetInstance(); }
+diff --git a/GameServer/Query.h b/GameServer/Query.h
+index 052e3bb..a9564de 100644
+--- a/GameServer/Query.h
++++ b/GameServer/Query.h
+@@ -40,4 +40,16 @@ struct Server
+ 							= 2000;
+ };
+ 
++struct Achieve
++{
++	struct E_CODE {			enum ENUM {
++		// 600 and up: Query::Shop owns 400-405 and Query::Clan owns 500+,
++		// and a shared code makes the wrong state answer a query.
++		REQ_COUNTERS		= 600,
++		REQ_ASSIGN,
++		REQ_COMPLETE,
++		REQ_GIVEUP,
++	}; /* ENUM */			}; /* E_CODE */
++};
++
+ } /* Query */				} /* GameServer */
+\ No newline at end of file
+diff --git a/GameServer/Player/State/Login/AchievePacket.h b/GameServer/Player/State/Login/AchievePacket.h
+new file mode 100644
+index 0000000..3733f69
+--- /dev/null
++++ b/GameServer/Player/State/Login/AchievePacket.h
+@@ -0,0 +1,148 @@
++#pragma once
++
++#include "../../../../Jolyo/NJean/Application/Packet.h"
++
++//
++// The SAREVO achievement / record traffic.
++//
++// Everything here is measured from SAREVO/CShell.dll, not guessed:
++//
++//   * the four counter packets are the arrays the record page reads. The client
++//     maps row 0-20 onto four arrays (0x100c3bd0, called from 0x100c6656):
++//     rows 0-5 read manager+0xC4, 6-9 read +0xDC, 10-15 read +0xEC, 16-20 read
++//     +0x104. The setter loops that fill them are 661 (six int32), 662 (four),
++//     663 (six) and 664 (five), in the inbound dispatcher at 0x10153040.
++//   * the quest commands are the client's own templates, built in the network
++//     manager constructor at 0x10162450: 721/725/727 are 8 bytes with one
++//     int32 quest id, and the answers 722/726/728 are read at the offsets the
++//     structs below reproduce.
++//
++// The base CPacket is { short length; short command; }, four bytes, and nothing
++// here is packed, so a dword after the leading byte lands at body offset 4, i.e.
++// packet offset 8, which is where the client reads it. The sizeof of every
++// struct below is asserted in the report: 661=28, 662=20, 663=28, 664=24,
++// 721/725/727=8, 722=52, 726=24, 728=32.
++
++namespace Packet {		namespace Service {		namespace Achieve {
++
++enum						{ s_nAchieveCode = 660 };
++
++//
++// ---- the record counters -------------------------------------------------
++//
++// 661: rows 0-5, the six classes.
++//
++struct SN_CounterClass
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 1 };
++
++	int						m_nValue[ 6 ];
++};
++
++//
++// 662: rows 6-9.
++//
++struct SN_CounterMedal
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 2 };
++
++	int						m_nValue[ 4 ];
++};
++
++//
++// 663: rows 10-15.
++//
++struct SN_CounterMission
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 3 };
++
++	int						m_nValue[ 6 ];
++};
++
++//
++// 664: rows 16-20.
++//
++struct SN_CounterTrophy
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 4 };
++
++	int						m_nValue[ 5 ];
++};
++
++//
++// ---- the quest traffic ---------------------------------------------------
++//
++struct CQ_RequestMission
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 61 };		// 721
++
++	int						m_nQuestId;
++};
++
++struct CQ_QuestGiveUp
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 65 };		// 725
++
++	int						m_nQuestId;
++};
++
++struct CQ_QuestComplete
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 67 };		// 727
++
++	int						m_nQuestId;
++};
++
++//
++// 722. The client reads a byte result at body 0, the quest id at body 4, then
++// dwords at body 8, 12 and 16, and again at body 36, 40 and 44. The four
++// dwords in between are never read by the path at 0x10157216; they are carried
++// as padding so the later three land where the client looks for them.
++//
++struct SN_MissionAssigned
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 62 };		// 722
++
++	unsigned char			m_byResult;			// body 0
++	int						m_nQuestId;			// body 4
++	int						m_nParam[ 3 ];		// body 8, 12, 16
++	int						m_nUnread[ 4 ];		// body 20..32
++	int						m_nTail[ 3 ];		// body 36, 40, 44
++};
++
++//
++// 726. Byte result, quest id, then body 12 and 16 are read.
++//
++struct SN_QuestGiveUpResult
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 66 };		// 726
++
++	unsigned char			m_byResult;			// body 0
++	int						m_nQuestId;			// body 4
++	int						m_nUnread;			// body 8
++	int						m_nParam[ 2 ];		// body 12, 16
++};
++
++//
++// 728. Byte result, quest id, then body 8, 12, 16, 20 and 24 are read.
++//
++struct SN_QuestCompleteResult
++:	public					CPacket
++{
++	enum					{ s_nCode = s_nAchieveCode + 68 };		// 728
++
++	unsigned char			m_byResult;			// body 0
++	int						m_nQuestId;			// body 4
++	int						m_nParam[ 5 ];		// body 8, 12, 16, 20, 24
++};
++
++} /* Achieve */		} /* Service */		} /* Packet */

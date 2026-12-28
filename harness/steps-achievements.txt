@@ -1,0 +1,48 @@
+# harness/steps-achievements.txt
+#
+# The achievement counters and the quest commands, at the packet level.
+#
+# Frame on this wire (Jolyo/NJean/Application/Packet.h and PacketCheckSum.h):
+#   [length:2 LE][command:2 LE][body][0x10 0x10]
+# The length counts the packet WITHOUT the 2-byte trailer, and the sizes below
+# are the client's own struct sizes, which include the 4-byte header.
+#
+# 661 SN_CounterClass    28 bytes: six int32, the record rows 0-5
+# 662 SN_CounterMedal    20 bytes: four int32, rows 6-9
+# 663 SN_CounterMission  28 bytes: six int32, rows 10-15
+# 664 SN_CounterTrophy   24 bytes: five int32, rows 16-20
+# 721 CQ_RequestMission   8 bytes: one int32 quest id
+# 725 CQ_QuestGiveUp      8 bytes: one int32 quest id
+# 727 CQ_QuestComplete    8 bytes: one int32 quest id
+# 722 SN_MissionAssigned 52 bytes: byte result, int32 quest id, params
+# 726 SN_QuestGiveUpResult 24 bytes
+# 728 SN_QuestCompleteResult 32 bytes
+#
+# {PORT} and {USER_NO} are substituted by the run.
+
+# 1. the login chain. The four counter packets are pushed with the channel
+#    entry, right after 106 and 109, without the client asking for them.
+sendlogin 127.0.0.1 {USER_NO}
+readall 4000
+
+# 2. ask for quest 1 (seeded in 009). The answer is 722.
+send 08 00 d1 02 01 00 00 00
+readall 3000
+
+# 3. ask for the same quest again: the procedure refuses it, so 722 comes back
+#    with a non-zero result and the same quest id.
+send 08 00 d1 02 01 00 00 00
+readall 3000
+
+# 4. complete quest 1. The answer is 728.
+send 08 00 d7 02 01 00 00 00
+readall 3000
+
+# 5. give up quest 1, which is already completed: 726 with a failure result.
+send 08 00 d5 02 01 00 00 00
+readall 3000
+
+# 6. give up quest 2, which is seeded and not yet assigned: 726 with a failure
+#    result too, so the two paths are distinguishable by the quest id.
+send 08 00 d5 02 02 00 00 00
+readall 3000

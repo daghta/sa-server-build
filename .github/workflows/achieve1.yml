@@ -1,0 +1,411 @@
+name: achieve1
+
+# The test harness for the game server: build it, start it on a windows-2022
+# runner, prove it stays up, then drive a packet-level client against it and
+# print every byte that comes back in hex.
+#
+# Nothing here edits another workflow. It calls the build script that already
+# works (sap/server-run-revo1.ps1) and the new scripts under harness/.
+#
+# inputs:
+#   port            TCP port the server listens on
+#   steps_file      the client's step list (harness/steps-default.txt)
+#   steps_inline    "; "-separated steps that replace steps_file when set,
+#                   e.g. "send 04 00 6f 00; read 36"
+#   alive_seconds   how long the server must survive before the client runs
+#   install_sql     install SQL Express and register the test account
+#   revo_enable     1 = the reVo login path and PREAUTH on port+2
+#   build_script    which sap/ script builds the server
+on:
+  workflow_dispatch:
+    inputs:
+      port:
+        description: 'TCP port the server listens on'
+        default: '12000'
+        required: false
+        type: string
+      steps_file:
+        description: 'client step list in the repo'
+        default: 'harness/steps-achievements.txt'
+        required: false
+        type: string
+      steps_inline:
+        description: 'inline steps, ; separated (overrides steps_file)'
+        default: ''
+        required: false
+        type: string
+      alive_seconds:
+        description: 'seconds the server must stay up before the client runs'
+        default: '20'
+        required: false
+        type: string
+      install_sql:
+        description: 'install SQL Express and register the test account'
+        type: choice
+        options:
+          - 'yes'
+          - 'no'
+        default: 'yes'
+      revo_enable:
+        description: 'revo_enable in Config.ini (0 = the stock path, which is what GameServer.exe compiles)'
+        default: '0'
+        required: false
+        type: string
+      build_script:
+        description: 'build script under sap/'
+        default: 'sap/server-run-achieve1.ps1'
+        required: false
+        type: string
+      serve_minutes:
+        description: 'keep the server up behind a public tunnel for this many minutes (0 = off)'
+        default: '0'
+        required: false
+        type: string
+      tunnel_topic:
+        description: 'optional public topic to post the tunnel address to while serving (empty = publish nothing)'
+        default: ''
+        required: false
+        type: string
+      trace:
+        description: 'add the per-packet SG trace (both directions) and rebuild'
+        type: choice
+        options:
+          - 'yes'
+          - 'no'
+        default: 'yes'
+  push:
+    paths:
+      - '.github/workflows/achieve1.yml'
+      - 'harness/**'
+      - 'achieve/**'
+      - 'sql/migrations/**'
+      - 'sap/server-run-achieve1.ps1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harness1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      PORT: ${{ inputs.port || '12000' }}
+      STEPS_FILE: ${{ inputs.steps_file || 'harness/steps-chain.txt' }}
+      STEPS_INLINE: ${{ inputs.steps_inline || '' }}
+      ALIVE_SECONDS: ${{ inputs.alive_seconds || '20' }}
+      INSTALL_SQL: ${{ inputs.install_sql || 'yes' }}
+      REVO_ENABLE: ${{ inputs.revo_enable || '0' }}
+      BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-revo1.ps1' }}
+      TRACE: ${{ inputs.trace || 'yes' }}
+      SERVE_MINUTES: ${{ inputs.serve_minutes || '0' }}
+      # the tunnel address is readable from the job summary only after the job ends;
+      # set tunnel_topic to publish it live, leave it empty to publish nothing
+      TUNNEL_TOPIC: ${{ inputs.tunnel_topic || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC with the full dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Bring SQL Server up (SQL Express, LocalDB if it will not)
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
+          & .\harness\sql-up.ps1
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: no SQL instance came up'; exit 1 }
+          exit 0
+
+      - name: Create the database and the account schema
+        if: env.INSTALL_SQL == 'yes'
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          & sqlcmd -S $env:SQL_INSTANCE -E -l 15 -Q "IF DB_ID(N'SA2009') IS NULL CREATE DATABASE SA2009" 2>&1 | ForEach-Object { Note ('sql: ' + $_) }
+          $files = Get-ChildItem 'sql' -Filter *.sql | Sort-Object Name
+          foreach ($f in $files) {
+            $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -i $f.FullName 2>&1
+            Note ($f.Name + ' rc=' + $LASTEXITCODE)
+            if ($LASTEXITCODE -ne 0) { foreach ($l in $o) { Note ('  ' + $l) }; Note 'STOP: schema failed'; exit 1 }
+          }
+          # SP_GS_MB_LOGIN calls SALOGDB.dbo.SP_GM_CONN_LOG_C, and SALOGDB is not
+          # in sql/: without this the login query throws and the reply is a failure
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -b -l 30 -i 'harness\salogdb-stub.sql' 2>&1
+          foreach ($l in $o) { Note ('salogdb: ' + $l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the SALOGDB stub failed'; exit 1 }
+
+          # the migrations in sql/migrations, so the packet tests run against the
+          # same schema a real database would have
+          & .\harness\apply-migrations.ps1 -Server $env:SQL_INSTANCE -Database 'SA2009' -Dir 'sql/migrations'
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: a migration failed'; exit 1 }
+
+          # the call lives in a .sql file: passing it through -Q mangles the quoting
+          $out = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -i 'harness\register-account.sql' 2>&1
+          $rc = $LASTEXITCODE
+          foreach ($l in $out) { Note ('register: ' + $l) }
+          if ($rc -ne 0) { Note 'STOP: the account registration failed'; exit 1 }
+          # first result row is "result_code user_no"; result 0 is ok, 3 already exists
+          $row = @($out | Where-Object { $_ -match '^\s*[0-9]+\s+[0-9]+\s*$' } | Select-Object -First 1)
+          if (-not $row) { Note 'STOP: no result row from the registration'; exit 1 }
+          $f = ($row[0].Trim() -split '\s+')
+          $resultCode = $f[0]; $userNo = $f[1]
+          Note ('register result_code=' + $resultCode + ' user_no=' + $userNo)
+          if ($resultCode -ne '0' -and $resultCode -ne '3') { Note 'STOP: the registration was refused'; exit 1 }
+          # what the result procedure answers for that account, straight from sqlcmd:
+          # a zero in the 106 has to be told apart from a zero in the database
+          $chk = Join-Path $PWD 'harness\check-result-proc.sql'
+          $txt = (Get-Content $chk -Raw) -replace '\$\(USER_NO\)', $userNo
+          Set-Content -Path $chk -Value $txt -NoNewline
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $chk 2>&1
+          foreach ($l in $o) { Note ('result-proc: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the result-procedure check failed'; exit 1 }
+          "REVO_USER_NO=$userNo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          # the second player: the lobby rows, the invite and the chat echo all
+          # need somebody else on the server
+          $out2 = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -i 'harness\register-account2.sql' 2>&1
+          $rc2 = $LASTEXITCODE
+          foreach ($l in $out2) { Note ('register2: ' + $l) }
+          if ($rc2 -ne 0) { Note 'STOP: the second account registration failed'; exit 1 }
+          $row2 = @($out2 | Where-Object { $_ -match '^\s*[0-9]+\s+[0-9]+\s*$' } | Select-Object -First 1)
+          if (-not $row2) { Note 'STOP: no result row from the second registration'; exit 1 }
+          $f2 = ($row2[0].Trim() -split '\s+')
+          Note ('register2 result_code=' + $f2[0] + ' user_no=' + $f2[1])
+          "REVO_USER_NO2=$($f2[1])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Register the second account for the clan member list
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # a clan member list with one row cannot show whether the table parser
+          # renders every row or only the first, so the clan runs get a peer:
+          # registered the same way as the first account, given a balance, and
+          # deliberately left out of every clan. The run puts it in one over the
+          # wire.
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i 'harness\register-peer.sql' 2>&1
+          foreach ($l in $o) { Note ('peer: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the peer registration failed'; exit 1 }
+          exit 0
+
+      - name: Register the third account for the clan approve
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # the clan run needs one account that creates a clan and one that
+          # applies to CI-CLAN, so the leader can approve it and the member
+          # list holds two rows. 1003 comes from the step above; this adds
+          # 1004 and puts both in a known state.
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i 'harness\register-peer3.sql' 2>&1
+          $rc = $LASTEXITCODE
+          foreach ($l in $o) { Note ('peer3: ' + [string]$l) }
+          if ($rc -ne 0) { Note 'STOP: the third account registration failed'; exit 1 }
+          # the three-player room (host migration) logs in as 1004
+          "REVO_USER_NO3=1004" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: Seed the account fields the 106 carries
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # a fresh account legitimately carries zeros in cash, the emblems, the
+          # clan and the type, so the dump would prove nothing. These are ordinary
+          # rows in the tables the login path reads; the server is not told about
+          # them, it reads them the same way it reads any account's.
+          $f = Join-Path $PWD 'harness\seed-106-fields.sql'
+          $txt = (Get-Content $f -Raw) -replace '\$\(USER_NO\)', $env:REVO_USER_NO
+          Set-Content -Path $f -Value $txt -NoNewline
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i $f 2>&1
+          foreach ($l in $o) { Note ('seed: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the field seed failed'; exit 1 }
+          exit 0
+
+      - name: Build the server
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File $env:BUILD_SCRIPT
+          if ($LASTEXITCODE -ne 0) { Write-Host ('BUILD FAILED, exit ' + $LASTEXITCODE); exit $LASTEXITCODE }
+          if (-not (Test-Path 'GameServer.exe')) { Write-Host 'BUILD OK but no GameServer.exe at the repo root'; exit 1 }
+          Write-Host ('GameServer.exe: ' + (Get-Item 'GameServer.exe').Length + ' bytes')
+
+      - name: Add the per-packet SG trace and rebuild
+        if: env.TRACE == 'yes'
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # recv side: revo/sg-trace.patch already in the repo, base64 in the tree
+          $recv = 'revo/sg-trace.patch'
+          if (-not (Test-Path $recv) -and (Test-Path ($recv + '.b64'))) {
+            $b = [System.Convert]::FromBase64String((([System.IO.File]::ReadAllText($recv + '.b64')) -replace '\s', ''))
+            [System.IO.File]::WriteAllBytes($recv, $b)
+            Note ('decoded ' + $recv + ' (' + $b.Length + ' bytes)')
+          }
+          if (-not (Test-Path $recv)) { Note 'STOP: revo/sg-trace.patch is missing'; exit 1 }
+          # send side: harness/sg-trace-send.patch adds one printf in CSessionGate::SendData
+          # gate: harness/sg-trace-gate.patch adds one printf in CNJeanGate::OnData, the
+          # dispatch every player packet goes through (the SessionGate trace is a path
+          # this transport does not use, which is why the first run printed no SG lines)
+          $send = 'harness/sg-trace-send.patch'
+          $gate = 'harness/sg-trace-gate.patch'
+          $recv2 = 'harness/sg-trace-recv2.patch'
+          $prov = 'harness/sg-trace-provider.patch'
+          $zero = 'harness/patch-zero-buffers.patch'
+          $prop = 'harness/patch-106-sarevo.patch'
+          # the 106 fields that had no source (cash, the five emblems, the clan,
+          # the account type) read from the columns migration 005 adds
+          $prop2 = 'harness/patch-106-db-fields.patch'
+          # the shop namespace, migration 006
+          $shop = 'harness/patch-shop.patch'
+          # equip and unequip: adds 706, 713 and 715-718 to the header the shop
+          # patch creates, so it has to come after it
+          $inv = 'inv/inventory-equip.patch'
+          # the lobby rows, the invite and the SAREVO chat shape
+          $room = 'room/room-413-416-620.patch'
+          # the clan namespace. This is the clan branch's patch merged onto
+          # the shop, inventory and room tree: the branch's own copy of
+          # Lobby.cpp dropped the shop dispatch and the shop response hook,
+          # which would have removed the shop from the lobby silently, so
+          # clan/clan-server-integrated.patch carries those back.
+          $clan = 'clan/clan-server-integrated.patch'
+          # the match start: 400 with the index SAREVO does not send, and the
+          # one-player gate in 403 behind an explicit Config.ini switch
+          $match = 'harness/match-start.patch'
+          # the host fallback for a client whose claimed address the server
+          # cannot see (a tunnel), in the start path and in the mid-match
+          # host-change path
+          $nat = 'harness/nat-host.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan, $match, $nat)) {
+            $enc = [System.Text.Encoding]::GetEncoding(28591)
+            $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
+            $t = $t -replace "`n", "`r`n"
+            [System.IO.File]::WriteAllBytes($patch, $enc.GetBytes($t))
+            Push-Location 'srv'
+            & git apply -p1 --ignore-whitespace (Join-Path (Get-Location).Path ('..\' + $patch)) 2>&1 | ForEach-Object { Note ([string]$_) }
+            $rc = $LASTEXITCODE
+            Pop-Location
+            if ($rc -ne 0) { Note ('STOP: ' + $patch + ' did not apply'); exit 1 }
+            Note ('applied ' + $patch)
+          }
+          $out = & msbuild 'srv\GameServer\GameServer.vcxproj' /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /t:Build /v:minimal /nologo 2>&1
+          $errors = @($out | Where-Object { [string]$_ -match 'error [A-Z]+[0-9]+|error LNK|error MSB|fatal error' })
+          foreach ($l in $errors) { Note ('ERR ' + [string]$l) }
+          if ($errors.Count -gt 0) { Note 'STOP: the traced rebuild failed'; exit 1 }
+          $exe = Get-ChildItem 'srv' -Recurse -Filter 'GameServer.exe' | Select-Object -First 1
+          if (-not $exe) { Note 'STOP: no GameServer.exe after the traced rebuild'; exit 1 }
+          Copy-Item $exe.FullName 'GameServer.exe' -Force
+          Note ('traced GameServer.exe: ' + $exe.Length + ' bytes, sha256 ' + (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower())
+
+      - name: Config.ini and the table files
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          $run = 'run'
+          New-Item -ItemType Directory -Force -Path $run | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $run 'log') | Out-Null
+          Copy-Item 'GameServer.exe' (Join-Path $run 'GameServer.exe') -Force
+          foreach ($f in @('Table.ini','Shop.ini')) {
+            $src = Join-Path 'srvcfg' $f
+            if (Test-Path $src) { Copy-Item $src (Join-Path $run $f) -Force; Note ('copied srvcfg\' + $f) }
+            else { Note ('MISSING srvcfg\' + $f) }
+          }
+          $conn = ('Provider=SQLOLEDB;Data Source=' + $env:SQL_INSTANCE + ';Initial Catalog=SA2009;Integrated Security=SSPI;')
+          $cfg = @(
+            '[SERVER]',
+            'IP=127.0.0.1',
+            ('Port=' + $env:PORT),
+            'GamehiLogin=1',
+            'NetmarbleLogin=1',
+            'RankTick=60',
+            'ChannelCount=1',
+            'ChannelMaxUser00=200',
+            'DB_ConnCount=4',
+            "DB_Conn=$conn",
+            'RECORD_FAIL_PATH=.\log',
+            'CHATTING_PATH=.\log',
+            'channels=1|Channel 1',
+            'Name=CI-Server',
+            ('revo_enable=' + $env:REVO_ENABLE),
+            'solo_start=0',
+            'host_fallback=0'
+          )
+          Set-Content -Path (Join-Path $run 'Config.ini') -Value $cfg -Encoding ascii
+          Note ('Config.ini written: Port=' + $env:PORT + ' revo_enable=' + $env:REVO_ENABLE)
+
+      - name: Start the server, prove it stays up, run the packet client
+        shell: pwsh
+        run: |
+          $a = @('-NoProfile', '-File', '.\harness\run-harness.ps1',
+                 '-RunDir', 'run',
+                 '-Port', [int]$env:PORT,
+                 '-AliveSeconds', [int]$env:ALIVE_SECONDS,
+                 '-TranscriptPath', 'harness/transcript.txt',
+                 '-ServeMinutes', [int]$env:SERVE_MINUTES)
+          if ($env:STEPS_INLINE) { $a += @('-Steps', $env:STEPS_INLINE) }
+          else { $a += @('-StepsFile', $env:STEPS_FILE) }
+          & pwsh @a
+          exit $LASTEXITCODE
+
+      - name: Solo start with the gate open (solo_start=1)
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
+          # the same steps file that was refused with 404 ALONE above, run
+          # against a server whose Config.ini says solo_start=1. The rule in
+          # isRunnable is untouched: this is the switch, and it is the only
+          # thing that changes between the two runs.
+          $cfg = Join-Path 'run' 'Config.ini'
+          $t = [System.IO.File]::ReadAllText($cfg)
+          if ($t -notmatch 'solo_start=0') { Note 'STOP: solo_start is not in run\Config.ini'; exit 1 }
+          $t = $t -replace 'solo_start=0', 'solo_start=1'
+          [System.IO.File]::WriteAllText($cfg, $t, (New-Object System.Text.ASCIIEncoding))
+          Note '--- Config.ini: solo_start=1 ---'
+          Get-Content $cfg | ForEach-Object { Note ('  |' + $_) }
+          & pwsh -NoProfile -File '.\harness\run-harness.ps1' -RunDir 'run' -Port ([int]$env:PORT) -AliveSeconds ([int]$env:ALIVE_SECONDS) -StepsFile 'harness/steps-match-solo.txt' -TranscriptPath 'harness/transcript-solo-open.txt'
+          exit 0
+
+      - name: Tunnel case with the host fallback open (host_fallback=1)
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; if ($sum) { $m | Out-File -FilePath $sum -Append -Encoding utf8 } }
+          # two players, each claiming an address the server does not see, and
+          # different ones. With host_fallback unset the start is refused (the
+          # run above shows that); with it set, the lowest ready index hosts.
+          $cfg = Join-Path 'run' 'Config.ini'
+          $t = [System.IO.File]::ReadAllText($cfg)
+          if ($t -notmatch 'host_fallback=0') { Note 'STOP: host_fallback is not in run\Config.ini'; exit 1 }
+          $t = $t -replace 'host_fallback=0', 'host_fallback=1'
+          [System.IO.File]::WriteAllText($cfg, $t, (New-Object System.Text.ASCIIEncoding))
+          Note '--- Config.ini: host_fallback=1 ---'
+          Get-Content $cfg | ForEach-Object { Note ('  |' + $_) }
+          & pwsh -NoProfile -File '.\harness\run-harness.ps1' -RunDir 'run' -Port ([int]$env:PORT) -AliveSeconds ([int]$env:ALIVE_SECONDS) -StepsFile 'harness/steps-nat-two.txt' -TranscriptPath 'harness/transcript-nat-open.txt'
+          exit 0
+
+      - name: Keep the logs and the transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness1-out
+          path: |
+            run/Config.ini
+            run/stdout.txt
+            run/stderr.txt
+            run/Event.txt
+            run/log
+            harness/transcript.txt
+            harness/transcript*.txt*
+          if-no-files-found: ignore
