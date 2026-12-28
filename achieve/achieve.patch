@@ -1,8 +1,8 @@
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index db85763..841ded3 100644
+index db85763..cb73538 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
-@@ -14,10 +14,13 @@
+@@ -14,14 +14,32 @@
  #include "../../../Player/IResult.h"
  
  #include "../../../../Dispatcher/ITime.h"
@@ -16,7 +16,26 @@ index db85763..841ded3 100644
  
  namespace GameServer {		namespace Player {			namespace State {
  namespace Login {
-@@ -38,6 +41,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ 
++//
++// Packet::Builder::Build reuses one static buffer and writes only the length
++// and the command. Everything else in the packet is whatever the last packet
++// left there - the quest replies were going out with the ranking text in the
++// fields the client reads as mission parameters. So a reply built here has its
++// body cleared first, and the four header bytes are the only thing kept.
++//
++template<class TYPE>
++static TYPE * buildCleared()
++{
++	TYPE * pPacket			= ::Packet::Builder::Build<TYPE>();
++	::memset( reinterpret_cast<char *>( pPacket ) + 4, 0, sizeof( TYPE ) - 4 );
++	return pPacket;
++}
++
+ Lobby::Lobby()
+ {
+ 	this->install();
+@@ -38,6 +56,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
  	namespace				R = ::Packet::Service::Room;
  	namespace				C = ::Packet::Service::Channel;
  	namespace				P = ::Packet::Service::Player;
@@ -24,7 +43,7 @@ index db85763..841ded3 100644
  	switch( i_pPacket->GetCommand() )
  	{
  	case C::CN_Away::s_nCode :
-@@ -76,6 +80,18 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -76,6 +95,18 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
  		this->onInfo( i_pMemento, i_pPacket );
  		break;
  
@@ -43,7 +62,7 @@ index db85763..841ded3 100644
  	default :
  		return TRUE;
  	}
-@@ -98,7 +114,64 @@ Lobby::OnClose( Memento * i_pMemento )
+@@ -98,7 +129,64 @@ Lobby::OnClose( Memento * i_pMemento )
  void
  Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  {
@@ -87,21 +106,21 @@ index db85763..841ded3 100644
 +
 +	if( nCode == Q::Achieve::E_CODE::REQ_ASSIGN )
 +	{
-+		A::SN_MissionAssigned * pNoti	= ::Packet::Builder::Build<A::SN_MissionAssigned>();
++		A::SN_MissionAssigned * pNoti	= buildCleared<A::SN_MissionAssigned>();
 +		pNoti->m_byResult	= byResult;
 +		pNoti->m_nQuestId	= nQuestId;
 +		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 +	}
 +	else if( nCode == Q::Achieve::E_CODE::REQ_COMPLETE )
 +	{
-+		A::SN_QuestCompleteResult * pNoti = ::Packet::Builder::Build<A::SN_QuestCompleteResult>();
++		A::SN_QuestCompleteResult * pNoti = buildCleared<A::SN_QuestCompleteResult>();
 +		pNoti->m_byResult	= byResult;
 +		pNoti->m_nQuestId	= nQuestId;
 +		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 +	}
 +	else
 +	{
-+		A::SN_QuestGiveUpResult * pNoti	= ::Packet::Builder::Build<A::SN_QuestGiveUpResult>();
++		A::SN_QuestGiveUpResult * pNoti	= buildCleared<A::SN_QuestGiveUpResult>();
 +		pNoti->m_byResult	= byResult;
 +		pNoti->m_nQuestId	= nQuestId;
 +		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
@@ -109,7 +128,7 @@ index db85763..841ded3 100644
  }
  
  inline void
-@@ -416,5 +489,219 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -416,5 +504,219 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
  
  }
  
@@ -135,7 +154,7 @@ index db85763..841ded3 100644
 +		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_ASSIGN );
 +		if( pQuery == NULL )
 +		{
-+			A::SN_MissionAssigned * pNoti = ::Packet::Builder::Build<A::SN_MissionAssigned>();
++			A::SN_MissionAssigned * pNoti = buildCleared<A::SN_MissionAssigned>();
 +			pNoti->m_byResult	= 1;
 +			pNoti->m_nQuestId	= pReq->m_nQuestId;
 +			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
@@ -166,7 +185,7 @@ index db85763..841ded3 100644
 +		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_GIVEUP );
 +		if( pQuery == NULL )
 +		{
-+			A::SN_QuestGiveUpResult * pNoti = ::Packet::Builder::Build<A::SN_QuestGiveUpResult>();
++			A::SN_QuestGiveUpResult * pNoti = buildCleared<A::SN_QuestGiveUpResult>();
 +			pNoti->m_byResult	= 1;
 +			pNoti->m_nQuestId	= pReq->m_nQuestId;
 +			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
@@ -197,7 +216,7 @@ index db85763..841ded3 100644
 +		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_COMPLETE );
 +		if( pQuery == NULL )
 +		{
-+			A::SN_QuestCompleteResult * pNoti = ::Packet::Builder::Build<A::SN_QuestCompleteResult>();
++			A::SN_QuestCompleteResult * pNoti = buildCleared<A::SN_QuestCompleteResult>();
 +			pNoti->m_byResult	= 1;
 +			pNoti->m_nQuestId	= pReq->m_nQuestId;
 +			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
