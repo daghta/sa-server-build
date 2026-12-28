@@ -78,6 +78,7 @@ on:
       - '.github/workflows/achieve1.yml'
       - 'harness/**'
       - 'achieve/**'
+      - 'v3/**'
       - 'sql/migrations/**'
       - 'sap/server-run-achieve1.ps1'
 
