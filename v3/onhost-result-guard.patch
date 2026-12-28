@@ -1,0 +1,23 @@
+diff --git a/GameServer/Player/State/Buff/PlayReadyProcess/OnHost.cpp b/GameServer/Player/State/Buff/PlayReadyProcess/OnHost.cpp
+index d8691ad..45b1041 100644
+--- a/GameServer/Player/State/Buff/PlayReadyProcess/OnHost.cpp
++++ b/GameServer/Player/State/Buff/PlayReadyProcess/OnHost.cpp
+@@ -40,7 +40,17 @@ OnHost::Execute( Memento * i_pMemento, PACKET * i_pPacket )
+ 		break;
+ 
+ 	default :
+-		DEBUG_BREAK;
++		//
++		// m_byResult is one byte the client chooses. The stock body broke here,
++		// which is one well-formed 409 away from a dead process; an answer we do
++		// not know is a failed host attempt, so it is treated as one and logged.
++		//
++		{
++			STRING strLog;
++			strLog.Printf( "Dev\tOnHost\tUnknownResult\t%d\r\n", pReq->m_byResult );
++			::Dispatcher::ICONSOLE()->Write( strLog );
++		}
++		OnHost::failProcess( i_pMemento );
+ 		break;
+ 	}
+ }
