@@ -191,6 +191,8 @@ jobs:
           $rc = $LASTEXITCODE
           foreach ($l in $o) { Note ('peer3: ' + [string]$l) }
           if ($rc -ne 0) { Note 'STOP: the third account registration failed'; exit 1 }
+          # the three-player room (host migration) logs in as 1004
+          "REVO_USER_NO3=1004" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           exit 0
 
       - name: Seed the account fields the 106 carries
