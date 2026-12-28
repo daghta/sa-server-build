@@ -283,7 +283,10 @@ jobs:
           # cannot see (a tunnel), in the start path and in the mid-match
           # host-change path
           $nat = 'harness/nat-host.patch'
-          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan, $match, $nat)) {
+          # v3.1: an unknown CN_Host result byte is a failed host attempt, not an
+          # INT 3 at OnHost.cpp:43. Last in the chain: it touches OnHost.cpp only.
+          $v31 = 'v3/onhost-result-guard.patch'
+          foreach ($patch in @($recv, $send, $gate, $recv2, $prov, $zero, $prop, $prop2, $shop, $inv, $room, $clan, $match, $nat, $v31)) {
             $enc = [System.Text.Encoding]::GetEncoding(28591)
             $t = $enc.GetString([System.IO.File]::ReadAllBytes($patch)) -replace "`r`n", "`n"
             $t = $t -replace "`n", "`r`n"
