@@ -1,0 +1,80 @@
+diff --git a/GameServer/Player/State/Buff/BuffRoomProcess/OnReady.cpp b/GameServer/Player/State/Buff/BuffRoomProcess/OnReady.cpp
+index 14928df..3177003 100644
+--- a/GameServer/Player/State/Buff/BuffRoomProcess/OnReady.cpp
++++ b/GameServer/Player/State/Buff/BuffRoomProcess/OnReady.cpp
+@@ -35,10 +35,18 @@ OnReady::Execute( Memento * i_pMemento, PACKET * i_pPacket )
+ 	NN_READY * pRelay		= static_cast<NN_READY *>( i_pPacket );
+ 	Assert( i_pPacket->GetCommand() == NN_READY::s_nCode );
+ 
+-	if( pRelay->m_nIndex != i_pMemento->GetPlayer()->GetIndex() )
++	// SAREVO's NN_Ready builder (0x1014FBF0) writes only the ready byte at +8
++	// and never writes the index at +4, so every ready arrives with index 0.
++	// A zero index means "the player on this connection": take it, and put
++	// the real index on the packet before it is relayed, so the other
++	// clients still see who is ready. A non-zero index that is not ours is
++	// a relay for somebody else and is dropped exactly as before.
++	if( pRelay->m_nIndex != 0 &&
++		pRelay->m_nIndex != static_cast< int >( i_pMemento->GetPlayer()->GetIndex() ) )
+ 	{
+ 		return;
+ 	}
++	pRelay->m_nIndex		= static_cast< int >( i_pMemento->GetPlayer()->GetIndex() );
+ 
+ 	if( i_pMemento->GetRoom()->GetOption().IsPlaying() == TRUE )
+ 	{
+diff --git a/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.cpp b/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.cpp
+index e8c43dd..92865aa 100644
+--- a/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.cpp
++++ b/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.cpp
+@@ -257,6 +257,13 @@ OnStart::isRunnable( Memento * i_pMemento, IRoom * i_pRoom )
+ 
+ 	if( nTotal == 1 )
+ 	{
++		// a release build has always refused a solo start here (404 ALONE).
++		// The switch is explicit: Config.ini solo_start=1 lets a one-player
++		// room run; with it unset the 2009 rule stands unchanged.
++		if( OnStart::isSoloStartAllowed() == TRUE )
++		{
++			return TRUE;
++		}
+ 		return FALSE;
+ 	}
+ 
+@@ -273,6 +280,25 @@ OnStart::isRunnable( Memento * i_pMemento, IRoom * i_pRoom )
+ 	return TRUE;
+ }
+ 
++inline CBOOL
++OnStart::isSoloStartAllowed()
++{
++	// read once: GetPrivateProfileString on every start packet would be a
++	// disk hit inside the room, and the value cannot change while we run
++	static int s_nSoloStart	= -1;
++	if( s_nSoloStart < 0 )
++	{
++		STRING & strValue	= ::Dispatcher::ICONSOLE()->Read( STRING( "solo_start" ) );
++		CHAR * pszValue		= strValue.GetCSTR();
++		s_nSoloStart		= 0;
++		if( pszValue != NULL && pszValue[ 0 ] != '\0' && pszValue[ 0 ] != '0' )
++		{
++			s_nSoloStart	= 1;
++		}
++	}
++	return ( s_nSoloStart != 0 ) ? TRUE : FALSE;
++}
++
+ inline void
+ OnStart::successProcess( Memento * i_pMemento, IRoom * i_pRoom )
+ {
+diff --git a/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.h b/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.h
+index fd4a3bb..e6e4814 100644
+--- a/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.h
++++ b/GameServer/Player/State/Buff/BuffRoomProcess/OnStart.h
+@@ -27,6 +27,7 @@ private:
+ 	static IPlayer *		findSuperPeer( IRoom * i_pRoom );
+ 	static IPlayer *		findNatSuperPeer( IRoom * i_pRoom );
+ 	static CBOOL			isRunnable( Memento * i_pMemento, IRoom * i_pRoom );
++	static CBOOL			isSoloStartAllowed();
+ 	static void				successProcess( Memento * i_pMemento, IRoom * i_pRoom );
+ 	static void				setTeamBalance( IRoom * i_pRoom );
+ 	static void				castFail( Memento * i_pMemento, CBYTE i_byResult );

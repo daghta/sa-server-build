@@ -20,6 +20,9 @@
     preauth <port> <text>  separate short connection: send <text> + LF, print the reply.
     sendlogin <ip> <userNo> [memo]
                            build the cmd-100 CQ_Login (35 bytes) and send it.
+    open3 / close3         own a third socket; send3, read3, readall3 target it.
+    bind2 <ip>             bind the second socket's local address before open2,
+                           so the server sees a different source address for it.
     open                   connect (the script opens the socket at the start).
     close                  close the socket.
 
@@ -228,7 +231,9 @@ Say '--- transcript ---'
 $client = $null
 $stream = $null
 $client2 = $null
+$client3 = $null
 $stream2 = $null
+$stream3 = $null
 $failed = $false
 $socketDead = $false
 
@@ -248,6 +253,7 @@ try {
     $line = $line -replace '\{PORT\}', [string]$Port
     $line = $line -replace '\{USER_NO\}', [string]$env:REVO_USER_NO
     $line = $line -replace '\{USER_NO2\}', [string]$env:REVO_USER_NO2
+    $line = $line -replace '\{USER_NO3\}', [string]$env:REVO_USER_NO3
     $parts = $line -split '\s+', 2
     $verb = $parts[0].ToLower()
     $rest = ''
@@ -260,9 +266,23 @@ try {
     # open2/close2 own the second socket; send2, sendpad2, sendlogin2,
     # read2 and readall2 run the same code against it.
     $second = $false
+    $third = $false
+    if ($verb -eq 'bind2') {
+      # bind the second socket's local address before it connects: a source
+      # address the server sees as different from the first socket's is how a
+      # client behind another NAT or tunnel looks to the server
+      $script:local2 = $rest.Trim()
+      Say ('second socket will bind ' + $script:local2)
+      continue
+    }
     if ($verb -eq 'open2') {
       if ($client2 -and $client2.Connected) { $client2.Close() }
-      $client2 = New-Object System.Net.Sockets.TcpClient
+      if ($script:local2) {
+        $ep2 = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse($script:local2), 0)
+        $client2 = New-Object System.Net.Sockets.TcpClient($ep2)
+      } else {
+        $client2 = New-Object System.Net.Sockets.TcpClient
+      }
       $client2.NoDelay = $true
       Connect-Server $client2
       $stream2 = $client2.GetStream()
@@ -276,8 +296,27 @@ try {
       $stream2 = $null
       continue
     }
+    if ($verb -eq 'open3') {
+      if ($client3 -and $client3.Connected) { $client3.Close() }
+      $client3 = New-Object System.Net.Sockets.TcpClient
+      $client3.NoDelay = $true
+      Connect-Server $client3
+      $stream3 = $client3.GetStream()
+      $stream3.ReadTimeout = $ReadTimeoutMs
+      Say 'third socket open'
+      continue
+    }
+    if ($verb -eq 'close3') {
+      if ($client3) { $client3.Close(); Say 'third socket closed' }
+      $client3 = $null
+      $stream3 = $null
+      continue
+    }
     if ($verb -match '^(send|sendpad|sendlogin|read|readall)2$') {
       $second = $true
+      $verb = $verb.Substring(0, $verb.Length - 1)
+    } elseif ($verb -match '^(send|sendpad|sendlogin|read|readall)3$') {
+      $third = $true
       $verb = $verb.Substring(0, $verb.Length - 1)
     }
     $s = $stream
@@ -285,13 +324,18 @@ try {
       if ($null -eq $stream2) { Say '  skipped: the second socket is not open (use open2)'; continue }
       $s = $stream2
     }
+    if ($third) {
+      if ($null -eq $stream3) { Say '  skipped: the third socket is not open (use open3)'; continue }
+      $s = $stream3
+    }
     # every line the second socket sends or receives is tagged, so the transcript
     # shows which connection a frame arrived on: out2 / in2 packet N
     $tag = ''
     if ($second) { $tag = '2' }
+    if ($third) { $tag = '3' }
 
     $needsSocket = @('send', 'sendpad', 'sendlogin', 'read', 'readall')
-    if (-not $second -and $socketDead -and ($needsSocket -contains $verb)) {
+    if (-not $second -and -not $third -and $socketDead -and ($needsSocket -contains $verb)) {
       Say '  skipped: the socket is closed (the next open reconnects)'
       continue
     }

@@ -1,0 +1,77 @@
+# harness/steps-host-migrate.txt
+#
+# His rule 4 with a room where the round can survive the host leaving: three
+# players, red = player 1 (host) and player 3, blue = player 2.
+#
+# A 1v1 cannot show this: when one side leaves, nobody is left on that team, the
+# round is finished and the survivor is sent back to the room - correctly. With
+# three players the red team still has player 3, so the round is not over and
+# the server has to move the host (OnChangeHost).
+#
+# Expected on sockets 2 and 3 after the host's socket closes:
+#   617 NN_ChangeCaptain   player 2 is the room's captain now
+#   501 SN_Leave           player 1 is gone
+#   312 SN_Pause           the round is paused
+#   408 SN_Host            player 2 is the new host
+# and then, after player 2 answers 409, 301 SN_Play on both sockets.
+#
+# The room is created with teammax 2 a side (option byte 0x13: mode 3 RESPAWN,
+# teammax 1 = VS2_2) so a third player can join.
+
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 36 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 13 00 00 00 00
+readall 1500
+
+open2
+sendlogin2 127.0.0.1 {USER_NO2}
+readall2 1500
+send2 05 00 ca 00 00
+readall2 1500
+sendpad2 23 17 00 5e 02 01 00
+readall2 1500
+
+open3
+sendlogin3 127.0.0.1 {USER_NO3}
+readall3 1500
+send3 05 00 ca 00 00
+readall3 1500
+sendpad3 23 17 00 5e 02 01 00
+readall3 1500
+
+# ---- both joiners ready ----
+send2 0c 00 90 01 00 00 00 00 01 00 00 00
+send3 0c 00 90 01 00 00 00 00 01 00 00 00
+sleep 400
+readall 1200
+readall2 1200
+readall3 1200
+
+# ---- the host starts and answers 409: the match is running ----
+send 04 00 93 01
+sleep 400
+readall 1500
+readall2 1500
+readall3 1500
+send 08 00 99 01 00 00 66 77
+sleep 400
+readall 1500
+readall2 1500
+readall3 1500
+
+# ---- the host leaves in the middle of the match ----
+close
+sleep 1000
+readall2 2500
+readall3 2500
+
+# ---- player 2 is the new host: answer 409, expect 301 on both ----
+send2 08 00 99 01 00 00 88 99
+sleep 500
+readall2 2500
+readall3 2500
+
+close2
+close3

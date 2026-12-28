@@ -1,0 +1,52 @@
+# harness/steps-host-change.txt
+#
+# His rule 4: if the host leaves while the match is running, the host moves to
+# another player and the game does not fall out.
+#
+# Two players start a match the normal way, then the host's socket closes.
+# The server should answer on the remaining socket with:
+#   501 SN_Leave        the host is gone
+#   312 SN_Pause        the round is paused (OnChangeHost, first loop)
+#   408 SN_Host         the new host is told to take over, with its port/address
+# and then, when that player answers 409, 301 SN_Play - the match continues.
+
+sendlogin 127.0.0.1 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00
+readall 1500
+
+open2
+sendlogin2 127.0.0.1 {USER_NO2}
+readall2 1500
+send2 05 00 ca 00 00
+readall2 1500
+sendpad2 23 17 00 5e 02 01 00
+readall2 1500
+
+# player 2 readies, the host starts, the host answers 409: the match is running
+send2 0c 00 90 01 00 00 00 00 01 00 00 00
+sleep 300
+readall 1200
+readall2 1200
+send 04 00 93 01
+sleep 400
+readall 1500
+readall2 1500
+send 08 00 99 01 00 00 66 77
+sleep 400
+readall 1500
+readall2 1500
+
+# ---- the host leaves in the middle of the match ----
+close
+sleep 800
+readall2 2500
+
+# ---- the remaining player is the new host: answer 409, expect 301 ----
+send2 08 00 99 01 00 00 88 99
+sleep 400
+readall2 2500
+
+close2

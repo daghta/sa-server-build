@@ -1,0 +1,47 @@
+# harness/steps-nat-two.txt
+#
+# Two players, each claiming an address the server does not see, and claiming
+# DIFFERENT ones. findNatSuperPeer counts players whose claimed address equals
+# the captain's claimed address, so neither branch of findSuperPeer matches
+# and today the start is refused with 404 NO_HOST.
+#
+# With host_fallback=1 the lowest ready index hosts; with it unset the refusal
+# stays. Nat is cleared on the fallback, so the room does not then eject the
+# second player for having a different claimed address.
+
+sendlogin 10.9.9.9 {USER_NO}
+readall 1500
+send 05 00 ca 00 00
+readall 1500
+send 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 72 6f 6f 6d 34 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00
+readall 1500
+
+# the second socket connects from a different loopback address, so the server
+# observes two different sources: that is two clients behind different NATs or
+# tunnels, which is the case the address comparison was written to refuse.
+bind2 127.0.0.2
+open2
+sendlogin2 10.9.9.10 {USER_NO2}
+readall2 1500
+send2 05 00 ca 00 00
+readall2 1500
+sendpad2 23 17 00 5e 02 01 00
+readall2 1500
+
+send2 0c 00 90 01 00 00 00 00 01 00 00 00
+sleep 300
+readall 1200
+readall2 1200
+
+send 04 00 93 01
+sleep 400
+readall 1500
+readall2 1500
+
+send 08 00 99 01 00 00 44 55
+sleep 400
+readall 1500
+readall2 1500
+
+close2
+close
