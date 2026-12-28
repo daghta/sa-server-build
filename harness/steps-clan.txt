@@ -117,6 +117,10 @@ sendlogin 127.0.0.1 1004
 readall 1500
 send 05 00 ca 00 00
 readall 1500
+# the member opens the clan window first: 802 loads its clan into the
+# registry, which is what the leave below is checked against
+send 04 00 22 03
+readall 2000
 # 547 leave clan, by name: 46 bytes, the name at +4
 send 2e 00 23 02 43 49 2d 43 4c 41 4e 58 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 readall 2000

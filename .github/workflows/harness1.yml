@@ -211,6 +211,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Note 'STOP: the field seed failed'; exit 1 }
           exit 0
 
+      - name: Register the second account for the clan member list
+        shell: pwsh
+        run: |
+          $sum = $env:GITHUB_STEP_SUMMARY
+          function Note($m) { Write-Host $m; $m | Out-File -FilePath $sum -Append -Encoding utf8 }
+          # a clan member list with one row cannot show whether the table parser
+          # renders every row or only the first, so the clan runs get a peer:
+          # registered the same way as the first account, given a balance, and
+          # deliberately left out of every clan. The run puts it in one over the
+          # wire.
+          $o = & sqlcmd -S $env:SQL_INSTANCE -E -d SA2009 -b -l 30 -h -1 -W -s ' | ' -i 'harness\register-peer.sql' 2>&1
+          foreach ($l in $o) { Note ('peer: ' + [string]$l) }
+          if ($LASTEXITCODE -ne 0) { Note 'STOP: the peer registration failed'; exit 1 }
+          exit 0
+
       - name: Build the server
         shell: pwsh
         run: |
