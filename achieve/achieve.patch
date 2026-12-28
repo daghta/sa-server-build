@@ -1,5 +1,5 @@
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index db85763..d7c8ab8 100644
+index db85763..0bb6b7d 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
 @@ -14,10 +14,13 @@
@@ -43,7 +43,7 @@ index db85763..d7c8ab8 100644
  	default :
  		return TRUE;
  	}
-@@ -98,7 +114,58 @@ Lobby::OnClose( Memento * i_pMemento )
+@@ -98,7 +114,64 @@ Lobby::OnClose( Memento * i_pMemento )
  void
  Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  {
@@ -52,6 +52,12 @@ index db85763..d7c8ab8 100644
 +	namespace				A = ::Packet::Service::Achieve;
 +
 +	int nCode				= i_pQuery->GetCode();
++	if( nCode == Q::Achieve::E_CODE::REQ_COUNTERS )
++	{
++		this->onAchieveCounters( i_pMemento, i_pQuery );
++		return;
++	}
++
 +	if( nCode != Q::Achieve::E_CODE::REQ_ASSIGN &&
 +		nCode != Q::Achieve::E_CODE::REQ_COMPLETE &&
 +		nCode != Q::Achieve::E_CODE::REQ_GIVEUP )
@@ -103,7 +109,7 @@ index db85763..d7c8ab8 100644
  }
  
  inline void
-@@ -416,5 +483,83 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -416,5 +489,165 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
  
  }
  
@@ -185,14 +191,96 @@ index db85763..d7c8ab8 100644
 +	}
 +}
 +
++//
++// The counters themselves. The request is issued from Logined::castChannel, but
++// the player is already in this state when the answer comes back, so the build
++// of 661-664 lives here.
++//
++void
++Lobby::onAchieveCounters( Memento * i_pMemento, IQUERY * i_pQuery )
++{
++	namespace				A = ::Packet::Service::Achieve;
++
++	int aSlot[ 21 ];
++	int i;
++	for( i = 0; i < 21; i++ )
++	{
++		aSlot[ i ]			= 0;
++	}
++
++	try
++	{
++		STRING strTable		= IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@o_result_str" ) );
++		const char * psz	= strTable.GetCSTR();
++
++		while( psz != NULL && *psz != '\0' )
++		{
++			int nSlot		= atoi( psz );
++			const char * pPipe	= strchr( psz, '|' );
++			if( pPipe == NULL )
++			{
++				break;
++			}
++
++			int nValue		= atoi( pPipe + 1 );
++			if( 0 <= nSlot && nSlot < 21 )
++			{
++				aSlot[ nSlot ]	= ( nValue < 0 ) ? 0 : nValue;
++			}
++
++			const char * pNext	= strchr( pPipe, '\r' );
++			if( pNext == NULL )
++			{
++				pNext		= strchr( pPipe, '\n' );
++			}
++			if( pNext == NULL )
++			{
++				break;
++			}
++			psz				= pNext + 1;
++		}
++	}
++	catch( ... )
++	{
++	}
++
++	A::SN_CounterClass * p1	= ::Packet::Builder::Build<A::SN_CounterClass>();
++	for( i = 0; i < 6; i++ )
++	{
++		p1->m_nValue[ i ]	= aSlot[ i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p1 );
++
++	A::SN_CounterMedal * p2	= ::Packet::Builder::Build<A::SN_CounterMedal>();
++	for( i = 0; i < 4; i++ )
++	{
++		p2->m_nValue[ i ]	= aSlot[ 6 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p2 );
++
++	A::SN_CounterMission * p3 = ::Packet::Builder::Build<A::SN_CounterMission>();
++	for( i = 0; i < 6; i++ )
++	{
++		p3->m_nValue[ i ]	= aSlot[ 10 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p3 );
++
++	A::SN_CounterTrophy * p4 = ::Packet::Builder::Build<A::SN_CounterTrophy>();
++	for( i = 0; i < 5; i++ )
++	{
++		p4->m_nValue[ i ]	= aSlot[ 16 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p4 );
++}
++
  } /* Login */
  } /* State */				} /* Player */				} /* GameServer */
 \ No newline at end of file
 diff --git a/GameServer/Player/State/Login/Lobby.h b/GameServer/Player/State/Login/Lobby.h
-index c199362..6d57cf4 100644
+index c199362..05a0192 100644
 --- a/GameServer/Player/State/Login/Lobby.h
 +++ b/GameServer/Player/State/Login/Lobby.h
-@@ -40,6 +40,11 @@ private:
+@@ -40,6 +40,15 @@ private:
  
  	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
  
@@ -200,6 +288,10 @@ index c199362..6d57cf4 100644
 +	void					onRequestMission( Memento * i_pMemento, PACKET * i_pPacket );
 +	void					onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket );
 +	void					onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket );
++
++	// the counter push is asked for from Logined, but the answer lands on
++	// whichever state the player is in by then, which is this one
++	void					onAchieveCounters( Memento * i_pMemento, IQUERY * i_pQuery );
 +
  };
  static inline				Lobby *
