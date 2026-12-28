@@ -556,10 +556,18 @@ index 3bc3e60..d171fca 100644
  static inline				Logined *
  LOGINED()					{ return Logined::GetInstance(); }
 diff --git a/GameServer/Player/State/Login/Ready.cpp b/GameServer/Player/State/Login/Ready.cpp
-index 0ffbed3..ac8d7bd 100644
+index 0ffbed3..e8a1bcd 100644
 --- a/GameServer/Player/State/Login/Ready.cpp
 +++ b/GameServer/Player/State/Login/Ready.cpp
-@@ -44,6 +44,12 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -10,6 +10,7 @@
+ #include "../../../IRoom.h"
+ #include "../../../ICaster.h"
+ #include "../../../IPlayer.h"
++#include "../../../Query.h"
+ #include "../../../../Share/Packet/Builder.h"
+ #include "../../../../Share/Packet/Service/Channel.h"
+ #include "../../../../Share/Packet/Service/Room.h"
+@@ -44,6 +45,12 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
  		break;
  
  	default:
@@ -571,6 +579,35 @@ index 0ffbed3..ac8d7bd 100644
 +		}
  		break;
  	}
+ 
+@@ -60,6 +67,28 @@ Ready::OnClose( Memento * i_pMemento )
+ void
+ Ready::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+ {
++	//
++	// An answer comes back to the state the player is in when it arrives, not
++	// the state that asked the question. The login asks for the record counters
++	// from Logined::castChannel and only then sets the state to READY, so the
++	// answer lands here - and this body was a bare DEBUG_BREAK. That break is
++	// live in this build (Macro.h undefines NDEBUG), so the answer killed the
++	// process with an INT 3 one packet after "State READY" (the server exits with
++	// 0x80000003) and the client saw the connection reset. The quest answers
++	// land here for the same reason, so the four of them go to the lobby.
++	//
++	namespace				Q = ::GameServer::Query;
++
++	int nCode				= i_pQuery->GetCode();
++	if( nCode == Q::Achieve::E_CODE::REQ_COUNTERS ||
++		nCode == Q::Achieve::E_CODE::REQ_ASSIGN ||
++		nCode == Q::Achieve::E_CODE::REQ_COMPLETE ||
++		nCode == Q::Achieve::E_CODE::REQ_GIVEUP )
++	{
++		LOBBY()->OnResponse( i_pMemento, i_pQuery );
++		return;
++	}
++
+ 	DEBUG_BREAK;
+ }
  
 diff --git a/GameServer/Query.h b/GameServer/Query.h
 index 052e3bb..a9564de 100644
