@@ -47,12 +47,14 @@ readall 3000
 send 08 00 d5 02 02 00 00 00
 readall 3000
 
-# 7. a login for an account that does not exist. The server answers with
-#    Login::SA_Login and then closes, so this step goes last. It is here to
-#    watch one specific thing: m_strText is 201 bytes the client draws in the
-#    error dialog, and the failure paths never write it. Before the builder
-#    clears the packet body those bytes are the previous packet's; after, they
-#    are zeros. The reply is the same shape either way, so the hex is the
-#    evidence.
+# 7. a login for an account that does not exist. It goes last because the
+#    server closes the socket. Two things to watch here:
+#    - the login reply (101) carries 201 bytes of m_strText that no handler
+#      writes. Until the packet body is cleared they are the previous packet's
+#      bytes, which on this wire is the ranking text; after, they are zeros.
+#    - an account that is not in the database gets no reply at all: the login
+#      query comes back with a code Logining::OnResponse does not switch on, so
+#      nothing is cast and the client waits. That is a separate hole, recorded
+#      here rather than fixed.
 sendlogin 127.0.0.1 9999
 readall 2500

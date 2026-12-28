@@ -1,0 +1,101 @@
+diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
+index cb73538..841ded3 100644
+--- a/GameServer/Player/State/Login/Lobby.cpp
++++ b/GameServer/Player/State/Login/Lobby.cpp
+@@ -25,21 +25,6 @@
+ namespace GameServer {		namespace Player {			namespace State {
+ namespace Login {
+ 
+-//
+-// Packet::Builder::Build reuses one static buffer and writes only the length
+-// and the command. Everything else in the packet is whatever the last packet
+-// left there - the quest replies were going out with the ranking text in the
+-// fields the client reads as mission parameters. So a reply built here has its
+-// body cleared first, and the four header bytes are the only thing kept.
+-//
+-template<class TYPE>
+-static TYPE * buildCleared()
+-{
+-	TYPE * pPacket			= ::Packet::Builder::Build<TYPE>();
+-	::memset( reinterpret_cast<char *>( pPacket ) + 4, 0, sizeof( TYPE ) - 4 );
+-	return pPacket;
+-}
+-
+ Lobby::Lobby()
+ {
+ 	this->install();
+@@ -168,21 +153,21 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+ 
+ 	if( nCode == Q::Achieve::E_CODE::REQ_ASSIGN )
+ 	{
+-		A::SN_MissionAssigned * pNoti	= buildCleared<A::SN_MissionAssigned>();
++		A::SN_MissionAssigned * pNoti	= ::Packet::Builder::Build<A::SN_MissionAssigned>();
+ 		pNoti->m_byResult	= byResult;
+ 		pNoti->m_nQuestId	= nQuestId;
+ 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+ 	}
+ 	else if( nCode == Q::Achieve::E_CODE::REQ_COMPLETE )
+ 	{
+-		A::SN_QuestCompleteResult * pNoti = buildCleared<A::SN_QuestCompleteResult>();
++		A::SN_QuestCompleteResult * pNoti = ::Packet::Builder::Build<A::SN_QuestCompleteResult>();
+ 		pNoti->m_byResult	= byResult;
+ 		pNoti->m_nQuestId	= nQuestId;
+ 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+ 	}
+ 	else
+ 	{
+-		A::SN_QuestGiveUpResult * pNoti	= buildCleared<A::SN_QuestGiveUpResult>();
++		A::SN_QuestGiveUpResult * pNoti	= ::Packet::Builder::Build<A::SN_QuestGiveUpResult>();
+ 		pNoti->m_byResult	= byResult;
+ 		pNoti->m_nQuestId	= nQuestId;
+ 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+@@ -526,7 +511,7 @@ Lobby::onRequestMission( Memento * i_pMemento, PACKET * i_pPacket )
+ 		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_ASSIGN );
+ 		if( pQuery == NULL )
+ 		{
+-			A::SN_MissionAssigned * pNoti = buildCleared<A::SN_MissionAssigned>();
++			A::SN_MissionAssigned * pNoti = ::Packet::Builder::Build<A::SN_MissionAssigned>();
+ 			pNoti->m_byResult	= 1;
+ 			pNoti->m_nQuestId	= pReq->m_nQuestId;
+ 			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+@@ -557,7 +542,7 @@ Lobby::onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket )
+ 		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_GIVEUP );
+ 		if( pQuery == NULL )
+ 		{
+-			A::SN_QuestGiveUpResult * pNoti = buildCleared<A::SN_QuestGiveUpResult>();
++			A::SN_QuestGiveUpResult * pNoti = ::Packet::Builder::Build<A::SN_QuestGiveUpResult>();
+ 			pNoti->m_byResult	= 1;
+ 			pNoti->m_nQuestId	= pReq->m_nQuestId;
+ 			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+@@ -588,7 +573,7 @@ Lobby::onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket )
+ 		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_COMPLETE );
+ 		if( pQuery == NULL )
+ 		{
+-			A::SN_QuestCompleteResult * pNoti = buildCleared<A::SN_QuestCompleteResult>();
++			A::SN_QuestCompleteResult * pNoti = ::Packet::Builder::Build<A::SN_QuestCompleteResult>();
+ 			pNoti->m_byResult	= 1;
+ 			pNoti->m_nQuestId	= pReq->m_nQuestId;
+ 			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+diff --git a/Share/Packet/Builder.h b/Share/Packet/Builder.h
+index c98204f..f89746f 100644
+--- a/Share/Packet/Builder.h
++++ b/Share/Packet/Builder.h
+@@ -20,6 +20,18 @@ public:
+ 		aSsErT( sizeof( TYPE ) < s_nMaxBuff );
+ #endif
+ 		TYPE * pPacket		= reinterpret_cast<TYPE *>( m_pBuffer );
++		//
++		// One static buffer serves every packet and the two lines below write
++		// only the length and the command, so every other byte used to be
++		// whatever the previous packet left there. That reached the client
++		// wherever a handler did not write a field it never used: the login
++		// failure text, the room option block on a failed join, the find
++		// reply channel index, the round result type. The body starts at zero
++		// now, so a field nobody writes goes out as a zero instead of another
++		// packet's bytes.
++		//
++		::memset( reinterpret_cast<char *>( pPacket ) + 4, 0, sizeof( TYPE ) - 4 );
++
+ 		pPacket->SetLength( sizeof( TYPE ) );
+ 		pPacket->SetCommand( TYPE::s_nCode );
+ 		

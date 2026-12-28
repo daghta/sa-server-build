@@ -21,7 +21,7 @@ try {
  & git add -A 2>&1 | Out-Null
  & git -c user.email=b@b -c user.name=b commit -q -m base 2>&1 | Out-Null
  Pop-Location
- foreach ($p in @('mgr\manager-auth-rev2.patch','mgr\Logining-ban.patch','fixheap\fix-heap.patch','revo\revo-reply-shapes.patch','revo\revo-login.patch','harness\patch-106-sarevo.patch','harness\patch-106-db-fields.patch','achieve\achieve.patch','v3\onhost-result-guard.patch','v3\dispatch-response-by-code.patch')) {
+ foreach ($p in @('mgr\manager-auth-rev2.patch','mgr\Logining-ban.patch','fixheap\fix-heap.patch','revo\revo-reply-shapes.patch','revo\revo-login.patch','harness\patch-106-sarevo.patch','harness\patch-106-db-fields.patch','achieve\achieve.patch','v3\onhost-result-guard.patch','v3\dispatch-response-by-code.patch','v3\clear-packet-body.patch')) {
  if (-not (Test-Path $p) -and (Test-Path ($p + '.b64'))) {
  $bb = [System.Convert]::FromBase64String((([System.IO.File]::ReadAllText($p + '.b64')) -replace '\s', ''))
  [System.IO.File]::WriteAllBytes($p, $bb)
