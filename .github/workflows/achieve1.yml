@@ -100,7 +100,7 @@ jobs:
       INSTALL_SQL: ${{ inputs.install_sql || 'yes' }}
       REVO_ENABLE: ${{ inputs.revo_enable || '0' }}
       BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-revo1.ps1' }}
-      TRACE: ${{ inputs.trace || 'yes' }}
+      TRACE: ${{ inputs.trace || 'no' }}
       SERVE_MINUTES: ${{ inputs.serve_minutes || '0' }}
       # the tunnel address is readable from the job summary only after the job ends;
       # set tunnel_topic to publish it live, leave it empty to publish nothing
