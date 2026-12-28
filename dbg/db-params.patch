@@ -1,0 +1,84 @@
+diff --git a/Jolyo/NJean/Session/SessionManager.cpp b/Jolyo/NJean/Session/SessionManager.cpp
+index e3d5524..a533a83 100644
+--- a/Jolyo/NJean/Session/SessionManager.cpp
++++ b/Jolyo/NJean/Session/SessionManager.cpp
+@@ -1376,6 +1376,49 @@ DWORD __stdcall CSessionManager::SendThreadStartingPoint(PVOID pvParam)
+ 
+ //从m_DbReqeustMessageQueue中取出消息包 -〉m_RecvMessageQueue
+ //执行存储过程
++// [dbg-params] one line per parameter in the collection the provider holds, in
++// the provider's own order, with the direction, type and value at that moment.
++// Written to the server's log so a zero the database returned can be told apart
++// from a zero the OLEDB layer left behind.
++static void
++DbgDumpParameters( const CHAR * i_pPhase, const _CommandPtr & pCmd, UINT uiMessage )
++{
++	CHAR			szLine[ 1024 ];
++	CHAR			szValue[ 256 ];
++	_variant_t		vIndex;
++	_bstr_t			bstrText	= pCmd->CommandText;
++	long			lCount		= pCmd->Parameters->Count;
++
++	::sprintf( szLine, "DBPARAM\t%d\t%s\tbegin\t%s\tcount=%ld\r\n", (INT)uiMessage, i_pPhase, static_cast<LPCSTR>( bstrText ), lCount );
++	::Dispatcher::ICONSOLE()->WriteUnsafe( szLine );
++
++	for( long i = 0; i < lCount; i++ )
++	{
++		vIndex				= (long)i;
++		_ParameterPtr pPrm	= pCmd->Parameters->GetItem( &vIndex );
++		_bstr_t bstrName	= pPrm->Name;
++		_variant_t vValue	= pPrm->Value;
++
++		switch( vValue.vt )
++		{
++		case VT_BSTR	: ::sprintf( szValue, "bstr(%s)", static_cast<LPCSTR>( _bstr_t( vValue ) ) );	break;
++		case VT_I1		: ::sprintf( szValue, "i1(%d)", (INT)vValue.cVal );						break;
++		case VT_I2		: ::sprintf( szValue, "i2(%d)", (INT)vValue.iVal );						break;
++		case VT_I4		: ::sprintf( szValue, "i4(%ld)", (long)vValue.lVal );					break;
++		case VT_I8		: ::sprintf( szValue, "i8(%I64d)", (__int64)vValue.llVal );				break;
++		case VT_DECIMAL	: ::sprintf( szValue, "dec(scale=%d,sign=%d,hi=%lu,lo=%I64u) intval=%ld", (INT)vValue.decVal.scale, (INT)vValue.decVal.sign, (unsigned long)vValue.decVal.Hi32, (unsigned __int64)vValue.decVal.Lo64, (long)vValue.intVal );	break;
++		case VT_NULL	: ::strcpy( szValue, "null" );											break;
++		case VT_EMPTY	: ::strcpy( szValue, "empty" );											break;
++		default			: ::sprintf( szValue, "vt%d", (INT)vValue.vt );							break;
++		}
++
++		::sprintf( szLine, "DBPARAM\t%d\t%s\t%ld\t%s\tdir=%ld\ttype=%d\tsize=%ld\tvt=%d\tvalue=%s\r\n",
++			(INT)uiMessage, i_pPhase, i, static_cast<LPCSTR>( bstrName ),
++			(long)pPrm->Attributes, (INT)pPrm->Type, (long)pPrm->Size, (INT)vValue.vt, szValue );
++		::Dispatcher::ICONSOLE()->WriteUnsafe( szLine );
++	}
++}
++
+ DWORD __stdcall CSessionManager::DbThreadStartingPoint(PVOID pvParam)
+ {
+ #ifndef CLIENT_MODULE
+@@ -1423,27 +1466,9 @@ DWORD __stdcall CSessionManager::DbThreadStartingPoint(PVOID pvParam)
+ 			}
+ 			pDB->GetCommand()->ActiveConnection = pDbConn;
+ 	
+-			//Test
+-			ParametersPtr param = pDB->GetCommand()->GetParameters();
+-			long lCn = pDB->GetCommand()->Parameters->Count;
+-			_bstr_t strname = pDB->GetCommand()->CommandText;
+-			TCHAR str[2048];
+-			sprintf(str,"%d:%s\n", pDB->GetMessage(),static_cast<TCHAR*>(strname));
+-			OutputDebugString(str);
+-			_variant_t vIndex;
+-
+-			for( int i = 0; i < lCn; i++)
+-			{
+-				vIndex = (short)i;
+-				_ParameterPtr  p = pDB->GetCommand()->Parameters->GetItem(&vIndex);
+-				sprintf(str,"Parameter name = '%s'",(LPCSTR)p->Name);
+-				OutputDebugString(str);
+-				_bstr_t strvalue = (_bstr_t)p->Value;
+-				sprintf(str,"value = '%s'\n",static_cast<TCHAR*>(strvalue) );
+-				OutputDebugString(str);
+-			}
+-			//
++			DbgDumpParameters( "pre", pDB->GetCommand(), pDB->GetMessage() );
+ 			pDB->GetCommand()->Execute( NULL, NULL, adExecuteNoRecords | adCmdStoredProc );
++			DbgDumpParameters( "post", pDB->GetCommand(), pDB->GetMessage() );
+ 			state = pDbConn->GetState();
+ 		}
+ 		catch (_com_error &e)
