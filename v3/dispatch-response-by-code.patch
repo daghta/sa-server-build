@@ -1,0 +1,34 @@
+diff --git a/GameServer/Player/Provider.cpp b/GameServer/Player/Provider.cpp
+index 29687d3..d054c14 100644
+--- a/GameServer/Player/Provider.cpp
++++ b/GameServer/Player/Provider.cpp
+@@ -135,6 +135,29 @@ Provider::OnSignal( CUINT i_uiMessage )
+ void
+ Provider::OnResponse( IQUERY * i_pQuery )
+ {
++	//
++	// An answer is delivered to the state the player is in when it arrives, not
++	// to the state that asked the question. For most queries those are the same
++	// state. For the ones that cross a state boundary - the record counters,
++	// asked for during the login and answered after it - the answer would reach
++	// a state whose handler does not know the code, and every such handler in
++	// this tree answers with a DEBUG_BREAK, which is live in Release because
++	// Macro.h undefines NDEBUG. So a code the lobby owns goes to the lobby
++	// whoever is asking, and every other code goes to the current state exactly
++	// as it did before.
++	//
++	namespace				Q = ::GameServer::Query;
++
++	int nCode				= i_pQuery->GetCode();
++	if( nCode == Q::Achieve::E_CODE::REQ_COUNTERS ||
++		nCode == Q::Achieve::E_CODE::REQ_ASSIGN ||
++		nCode == Q::Achieve::E_CODE::REQ_COMPLETE ||
++		nCode == Q::Achieve::E_CODE::REQ_GIVEUP )
++	{
++		::GameServer::Player::State::Login::Lobby::GetInstance()->OnResponse( m_pMemento, i_pQuery );
++		return;
++	}
++
+ 	m_pMemento->GetState()->OnResponse( m_pMemento, i_pQuery );
+ 
+ }
