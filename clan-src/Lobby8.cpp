@@ -1575,8 +1575,6 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
 
 }
 
-} /* Login */
-} /* State */				} /* Player */				} /* GameServer */
 //
 // ---- the client's clan replies --------------------------------------------
 //
@@ -1637,20 +1635,52 @@ Lobby::sendClanMembers( Memento * i_pMemento, const char * i_pRows )
 	static char				s_szPage[ 200 ];
 	static C::SN_ClanMembers s_stList;
 
-	int nStart				= 0;
-	int nNext				= 0;
-	int nTotal				= 0;
+	if( i_pRows == NULL )	return;
 
-	for( ;; )
+	const char * p			= i_pRows;
+
+	while( * p != 0 )
 	{
-		int nRows			= ::GameServer::Clan::PageRows( i_pRows, nStart, s_szPage, sizeof( s_szPage ), & nNext, & nTotal );
+		int nRows			= 0;
+		int nOut			= 0;
+
+		s_szPage[ 0 ]		= 0;
+
+		//
+		// Six rows a frame. A row is userNo (14) + nick (40) + rank (2) plus
+		// separators, so six of them stay inside the 200-byte page and the frame
+		// stays under the transport 256-byte split point. No row is dropped: the
+		// next frame carries the rest, in order. The page carries the rows and
+		// nothing else, because the client parses the text at +0xc as rows and
+		// would read a "#first|total" header as a member.
+		//
+		while( * p != 0 && nRows < 6 )
+		{
+			const char * pEnd	= p;
+			while( * pEnd != 0 && * pEnd != 13 && * pEnd != 10 ) pEnd++;
+
+			int nLen			= (int)( pEnd - p );
+
+			if( nLen > 0 && nOut + nLen + 2 < (int)sizeof( s_szPage ) )
+			{
+				memcpy( s_szPage + nOut, p, nLen );
+				nOut			+= nLen;
+				s_szPage[ nOut++ ] = 13;
+				nRows++;
+			}
+
+			p					= pEnd;
+			while( * p == 13 || * p == 10 ) p++;
+
+			if( nLen <= 0 )		break;
+		}
+
+		s_szPage[ nOut ]	= 0;
+		if( nRows <= 0 )	break;
 
 		s_stList.SetCommand( C::SN_ClanMembers::s_nCode );
 		s_stList.SetTable( s_szPage, nRows );
 		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stList );
-
-		if( nRows <= 0 || nNext >= nTotal ) break;
-		nStart				= nNext;
 	}
 }
 
@@ -1923,3 +1953,6 @@ Lobby::onClanChangeMark( Memento * i_pMemento, PACKET * i_pPacket )
 		this->sendClanResult( i_pMemento, 9 );
 	}
 }
+
+} /* Login */
+} /* State */				} /* Player */				} /* GameServer */
