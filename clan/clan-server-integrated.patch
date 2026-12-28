@@ -1255,10 +1255,10 @@ index 0000000..5020d29
 +} /* Clan */				} /* Service */				} /* Packet */
 +
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index 3ed6c41..51a15b8 100644
+index 3ed6c41..f662e68 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
-@@ -1,432 +1,1974 @@
+@@ -1,432 +1,1975 @@
 -#include "StdAfx.h"
 -
 -#include "./Lobby.h"
@@ -3406,6 +3406,7 @@ index 3ed6c41..51a15b8 100644
 +Lobby::sendClanSearch( Memento * i_pMemento, const char * i_pRows )
 +{
 +	namespace				C = ::Packet::Service::Clan;
++	using namespace			::GameServer::Clan;
 +
 +	static C::SN_ClanSearch	s_stFound;
 +

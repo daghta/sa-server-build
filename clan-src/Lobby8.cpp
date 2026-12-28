@@ -1696,6 +1696,7 @@ void
 Lobby::sendClanSearch( Memento * i_pMemento, const char * i_pRows )
 {
 	namespace				C = ::Packet::Service::Clan;
+	using namespace			::GameServer::Clan;
 
 	static C::SN_ClanSearch	s_stFound;
 
