@@ -62,7 +62,9 @@ private:
 	void					onClanSearchText( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanEmblemUpdate( Memento * i_pMemento );
 	void					onClanRename( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanInvite( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanInviteAccept( Memento * i_pMemento, PACKET * i_pPacket );
+	IPlayer *				findPlayerByUserNo( const char * i_szUserNo );
 	void					onClanMemberListSel( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanEmblemCreate( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanSetEffect( Memento * i_pMemento, PACKET * i_pPacket );

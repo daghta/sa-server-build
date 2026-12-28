@@ -95,6 +95,13 @@ readall 2000
 # 648 change clan mark: 20 bytes, four dwords 2,2,4,4
 send 14 00 88 02 02 00 00 00 02 00 00 00 04 00 00 00 04 00 00 00
 readall 2000
+# 526 invite, the master's frame: 108 bytes, master "ci_player" at +5, the
+# invitee at +0x2e and the clan at +0x57 (offsets measured from the client's
+# sender at 0x1014dc20). 50000 is offline, so this proves the handler and its
+# online check; the offer to a live invitee needs two connections at once, which
+# the steps file cannot hold.
+send 6c 00 0e 02 00 63 69 5f 70 6c 61 79 65 72 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 35 30 30 30 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 43 49 2d 43 4c 41 4e 58 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10
+readall 2000
 # 584 clan search, text CI-CLAN
 send 0c 00 48 02 43 49 2d 43 4c 41 4e 00
 readall 2000

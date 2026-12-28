@@ -194,6 +194,10 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	// The client's own clan commands, pass 2: the invite accept, the member
 	// list with its rank selector, the emblem, the clan effect and the mark.
 	//
+	case ::Packet::Service::Clan::CQ_Invite::s_nCode :
+		this->onClanInvite( i_pMemento, i_pPacket );
+		break;
+
 	case ::Packet::Service::Clan::CQ_InviteAccept::s_nCode :
 		this->onClanInviteAccept( i_pMemento, i_pPacket );
 		break;
@@ -1137,15 +1141,19 @@ Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 			//
 			if( nRtn == 0 )
 			{
-				C::SN_InviteAck * pAck	= ::Packet::Builder::Build< C::SN_InviteAck >();
-				pAck->m_byResult		= 0;
+				//
+				// The accept is answered with 520 result 0, not 545. 545 is the
+				// invitation itself: the client's handler at 0x1014dd90 reads the
+				// byte at +4 and, when it is 0, shows "X invited you to join clan"
+				// with a Yes that sends 546 - so sending 545 to the player who just
+				// accepted would pop the invitation dialog at them again.
+				//
 				CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
 				if( pClan != NULL )
 				{
-					pAck->SetName( pClan->szName );
 					AddMember( pClan, i_pMemento->GetUserNo().GetCSTR(), i_pMemento->GetStock().GetNick(), E_RANK::MEMBER );
 				}
-				ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+				this->sendClanResult( i_pMemento, 0 );
 				this->sendClanInfoNow( i_pMemento, E_RANK::MEMBER );
 			}
 			else if( nRtn == -4 )	this->sendClanResult( i_pMemento, 4 );
@@ -1752,6 +1760,111 @@ Lobby::sendClanSearch( Memento * i_pMemento, const char * i_pRows )
 // at MEMBER rank through the same procedure the approve path uses, and the ack
 // (545) carries the name back because the client shows it.
 //
+//
+// 526, the master's invitation. The frame is the client's own: 108 bytes, the
+// master at +5 (40 chars), the invitee at +0x2e (40) and the clan at +0x57 (21),
+// measured from the sender at 0x1014dc20 and the packing helper it calls at
+// 0x10162170, which writes exactly those three offsets; the spec it sends from
+// (+0x1d44) declares 0x6c = 108.
+//
+// Two answers go out. The master gets 520 with result 0 (520's result byte is at
+// +4 and the client reads a clan name at +5 for its success text). The invitee
+// gets 545 with result 0 and the inviter's name at +5, which is the pair the
+// client's invite handler reads (0x1014dd90: byte at +4, name at +5) before it
+// shows the offer and offers a Yes that sends 546.
+//
+void
+Lobby::onClanInvite( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				C = ::Packet::Service::Clan;
+	using namespace			::GameServer::Clan;
+
+	C::CQ_Invite * pReq		= static_cast< C::CQ_Invite * >( i_pPacket );
+
+	ClanTrace( "Clan\tinvite\t%s\tmaster=[%s] invitee=[%s] clan=[%s]",
+				i_pMemento->GetUserNo().GetCSTR(), pReq->m_strMaster, pReq->m_strInvitee, pReq->m_strClan );
+
+	//
+	// The clan has to be the sender's own, and the sender its master. That rule
+	// is the server's, not the client's: the client only draws the invite button
+	// for a master, but the frame can say anything.
+	//
+	CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
+	if( pClan == NULL || strcmp( pClan->szName, pReq->m_strClan ) != 0 )
+	{
+		this->sendClanResult( i_pMemento, 1 );
+		return;
+	}
+	if( strcmp( pClan->szLeader, i_pMemento->GetUserNo().GetCSTR() ) != 0 )
+	{
+		this->sendClanResult( i_pMemento, 5 );
+		return;
+	}
+	if( pReq->m_strInvitee[ 0 ] == '\0' ||
+		strcmp( pReq->m_strInvitee, i_pMemento->GetUserNo().GetCSTR() ) == 0 )
+	{
+		this->sendClanResult( i_pMemento, 9 );
+		return;
+	}
+
+	//
+	// The invitee has to be in the lobby right now and in no clan. The player walk
+	// is the 2009 server's own room interface (IRoom::GetFirstPlayer /
+	// GetNextPlayer, IRoom.h:78-79), not something read out of the client.
+	//
+	IPlayer * pTarget		= this->findPlayerByUserNo( pReq->m_strInvitee );
+	if( pTarget == NULL )
+	{
+		this->sendClanResult( i_pMemento, 6 );
+		return;
+	}
+	if( FindByUser( pReq->m_strInvitee ) != NULL )
+	{
+		this->sendClanResult( i_pMemento, 7 );
+		return;
+	}
+
+	C::SN_InviteAck * pOffer	= ::Packet::Builder::Build< C::SN_InviteAck >();
+	pOffer->m_byResult			= 0;
+	CopyStr( pOffer->m_strName, i_pMemento->GetStock().GetNick(), sizeof( pOffer->m_strName ) );
+
+	ClanTrace( "Clan\tinvite\t%s\toffer to %s\tfrom=[%s]\tsize=%d", i_pMemento->GetUserNo().GetCSTR(),
+				pReq->m_strInvitee, pOffer->m_strName, (int)pOffer->GetLength() );
+
+	ICASTER()->Cast( pTarget, pOffer );
+
+	this->sendClanResult( i_pMemento, 0 );
+}
+
+//
+// A lobby player by account number. The 2009 server keeps players in the
+// channel's lobby room, so this walks it; nothing here comes from the client.
+//
+IPlayer *
+Lobby::findPlayerByUserNo( const char * i_szUserNo )
+{
+	IChannel * pChannel		= ISERVER()->GetFirstChannel();
+	while( pChannel != NULL )
+	{
+		IRoom * pLobby		= pChannel->GetLobby();
+		if( pLobby != NULL )
+		{
+			IPlayer * pPlayer	= pLobby->GetFirstPlayer();
+			while( pPlayer != NULL )
+			{
+				Memento * pMemento	= reinterpret_cast< Memento * >( pPlayer->GetMemento() );
+				if( pMemento != NULL && strcmp( pMemento->GetUserNo().GetCSTR(), i_szUserNo ) == 0 )
+				{
+					return pPlayer;
+				}
+				pPlayer			= pLobby->GetNextPlayer();
+			}
+		}
+		pChannel			= ISERVER()->GetNextChannel();
+	}
+	return NULL;
+}
+
 void
 Lobby::onClanInviteAccept( Memento * i_pMemento, PACKET * i_pPacket )
 {
