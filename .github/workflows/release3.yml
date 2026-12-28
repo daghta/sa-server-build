@@ -74,6 +74,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          # srv has to be its own repository: git apply inside a subdirectory of
+          # the checkout resolves paths against the outer repo root and silently
+          # skips every hunk (rc 0, nothing applied). sap/server-run-revo1.ps1
+          # does the same git init for the same reason.
+          Push-Location 'srv'
+          if (-not (Test-Path '.git')) { & git init -q .; & git add -A }
+          Pop-Location
           # the same order harness1 applies: the build script's base set, then the
           # merged work. The per-packet trace patches are left out on purpose: they
           # only add console tracing and are not part of a shipped binary.
