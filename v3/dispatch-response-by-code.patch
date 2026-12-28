@@ -1,5 +1,5 @@
 diff --git a/GameServer/Player/Provider.cpp b/GameServer/Player/Provider.cpp
-index 29687d3..0fa2feb 100644
+index 29687d3..d054c14 100644
 --- a/GameServer/Player/Provider.cpp
 +++ b/GameServer/Player/Provider.cpp
 @@ -135,6 +135,29 @@ Provider::OnSignal( CUINT i_uiMessage )
@@ -25,7 +25,7 @@ index 29687d3..0fa2feb 100644
 +		nCode == Q::Achieve::E_CODE::REQ_COMPLETE ||
 +		nCode == Q::Achieve::E_CODE::REQ_GIVEUP )
 +	{
-+		LOBBY()->OnResponse( m_pMemento, i_pQuery );
++		::GameServer::Player::State::Login::Lobby::GetInstance()->OnResponse( m_pMemento, i_pQuery );
 +		return;
 +	}
 +
