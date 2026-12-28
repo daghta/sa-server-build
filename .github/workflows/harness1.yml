@@ -342,7 +342,7 @@ jobs:
           & pwsh @a
           exit $LASTEXITCODE
 
-      - name: Team switch: the full team and the foreign index answer 508
+      - name: Team switch answers 508 for a full team and a foreign index
         shell: pwsh
         run: |
           $sum = $env:GITHUB_STEP_SUMMARY
