@@ -780,7 +780,10 @@ jobs:
           echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
           cl /nologo /c /MT /EHsc cpsso_stub.cpp
           lib /nologo /OUT:srv\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
-          msbuild srv\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > srvbuild.log 2>&1
+          rem the solution builds the 2009 project set and does not pick up the
+          rem patched login-state files; harness1 builds the vcxproj directly and
+          rem that is the tree the packets were proven against
+          msbuild srv\GameServer\GameServer.vcxproj /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /m /v:minimal /nologo > srvbuild.log 2>&1
           set RC=%ERRORLEVEL%
           findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" srvbuild.log
           powershell -NoProfile -Command "Get-Content srvbuild.log -Tail 15"
@@ -825,6 +828,14 @@ jobs:
           }
           Write-Host ('SERVER_EXE_BYTES=' + $srv.Length)
           Write-Host ('SERVER_EXE_SHA256=' + (Get-FileHash $srv.FullName -Algorithm SHA256).Hash.ToLower())
+          # the exe has to carry the merged work, not the 2009 tree: these
+          # literals only exist once the shop, clan and match patches are in
+          $bytes = [System.IO.File]::ReadAllBytes($srv.FullName)
+          $txt = [System.Text.Encoding]::ASCII.GetString($bytes)
+          foreach ($needle in @('solo_start','host_fallback','Shop.ini','SP_GS_CLAN')) {
+            if ($txt -notmatch [regex]::Escape($needle)) { throw ('the built exe does not contain ' + $needle + ' - it is not the patched tree') }
+          }
+          Write-Host 'SERVER_EXE_CARRIES_THE_MERGED_WORK'
 
           $dll = Get-ChildItem src -Recurse -Filter CShell.dll | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $dll) { throw 'CShell.dll not found' }
