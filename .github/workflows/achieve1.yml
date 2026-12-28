@@ -98,7 +98,7 @@ jobs:
       STEPS_INLINE: ${{ inputs.steps_inline || '' }}
       ALIVE_SECONDS: ${{ inputs.alive_seconds || '20' }}
       INSTALL_SQL: ${{ inputs.install_sql || 'yes' }}
-      REVO_ENABLE: ${{ inputs.revo_enable || '0' }}
+      REVO_ENABLE: ${{ inputs.revo_enable || '1' }}
       BUILD_SCRIPT: ${{ inputs.build_script || 'sap/server-run-achieve1.ps1' }}
       TRACE: ${{ inputs.trace || 'no' }}
       SERVE_MINUTES: ${{ inputs.serve_minutes || '0' }}
@@ -409,3 +409,5 @@ jobs:
             harness/transcript.txt
             harness/transcript*.txt*
           if-no-files-found: ignore
+
+# revo_enable=1: the login path this client build uses.
