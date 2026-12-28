@@ -335,7 +335,7 @@ try {
     if ($third) { $tag = '3' }
 
     $needsSocket = @('send', 'sendpad', 'sendlogin', 'read', 'readall')
-    if (-not $second -and $socketDead -and ($needsSocket -contains $verb)) {
+    if (-not $second -and -not $third -and $socketDead -and ($needsSocket -contains $verb)) {
       Say '  skipped: the socket is closed (the next open reconnects)'
       continue
     }
