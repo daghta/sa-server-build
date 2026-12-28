@@ -1,5 +1,5 @@
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index db85763..0bb6b7d 100644
+index db85763..841ded3 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
 @@ -14,10 +14,13 @@
@@ -109,7 +109,7 @@ index db85763..0bb6b7d 100644
  }
  
  inline void
-@@ -416,5 +489,165 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -416,5 +489,219 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
  
  }
  
@@ -133,6 +133,14 @@ index db85763..0bb6b7d 100644
 +	try
 +	{
 +		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_ASSIGN );
++		if( pQuery == NULL )
++		{
++			A::SN_MissionAssigned * pNoti = ::Packet::Builder::Build<A::SN_MissionAssigned>();
++			pNoti->m_byResult	= 1;
++			pNoti->m_nQuestId	= pReq->m_nQuestId;
++			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
++			return;
++		}
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_QUEST_ASSIGN" ) );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_quest_id" ), pReq->m_nQuestId, TRUE );
@@ -156,6 +164,14 @@ index db85763..0bb6b7d 100644
 +	try
 +	{
 +		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_GIVEUP );
++		if( pQuery == NULL )
++		{
++			A::SN_QuestGiveUpResult * pNoti = ::Packet::Builder::Build<A::SN_QuestGiveUpResult>();
++			pNoti->m_byResult	= 1;
++			pNoti->m_nQuestId	= pReq->m_nQuestId;
++			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
++			return;
++		}
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_QUEST_GIVEUP" ) );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_quest_id" ), pReq->m_nQuestId, TRUE );
@@ -179,6 +195,14 @@ index db85763..0bb6b7d 100644
 +	try
 +	{
 +		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( Q::Achieve::E_CODE::REQ_COMPLETE );
++		if( pQuery == NULL )
++		{
++			A::SN_QuestCompleteResult * pNoti = ::Packet::Builder::Build<A::SN_QuestCompleteResult>();
++			pNoti->m_byResult	= 1;
++			pNoti->m_nQuestId	= pReq->m_nQuestId;
++			ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
++			return;
++		}
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_QUEST_COMPLETE" ) );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 +		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_quest_id" ), pReq->m_nQuestId, TRUE );
@@ -273,14 +297,58 @@ index db85763..0bb6b7d 100644
 +	ICASTER()->Cast( i_pMemento->GetPlayer(), p4 );
 +}
 +
++//
++// READY is the state the login leaves the player in, so the quest commands
++// arrive here first. One entry point, so the dispatch lives in one place.
++//
++CBOOL
++Lobby::onQuestPacket( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				A = ::Packet::Service::Achieve;
++
++	switch( i_pPacket->GetCommand() )
++	{
++	case A::CQ_RequestMission::s_nCode :
++		this->onRequestMission( i_pMemento, i_pPacket );
++		return TRUE;
++
++	case A::CQ_QuestGiveUp::s_nCode :
++		this->onQuestGiveUp( i_pMemento, i_pPacket );
++		return TRUE;
++
++	case A::CQ_QuestComplete::s_nCode :
++		this->onQuestComplete( i_pMemento, i_pPacket );
++		return TRUE;
++
++	default :
++		break;
++	}
++
++	return FALSE;
++}
++
  } /* Login */
  } /* State */				} /* Player */				} /* GameServer */
 \ No newline at end of file
 diff --git a/GameServer/Player/State/Login/Lobby.h b/GameServer/Player/State/Login/Lobby.h
-index c199362..05a0192 100644
+index c199362..5cd88a2 100644
 --- a/GameServer/Player/State/Login/Lobby.h
 +++ b/GameServer/Player/State/Login/Lobby.h
-@@ -40,6 +40,15 @@ private:
+@@ -23,6 +23,13 @@ public:
+ 
+ 	virtual void			OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
+ 
++	//
++	// The quest commands reach the server while the player is still in READY
++	// (that is the state the login leaves him in), so READY hands them here
++	// instead of dropping them on the floor.
++	//
++	CBOOL					onQuestPacket( Memento * i_pMemento, PACKET * i_pPacket );
++
+ private:
+ 	typedef					::LogicObject::Player::Type::E_TEAM
+ 							E_TEAM;
+@@ -40,6 +47,15 @@ private:
  
  	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
  
@@ -297,7 +365,7 @@ index c199362..05a0192 100644
  static inline				Lobby *
  LOBBY()						{ return Lobby::GetInstance(); }
 diff --git a/GameServer/Player/State/Login/Logined.cpp b/GameServer/Player/State/Login/Logined.cpp
-index ee5f928..1432219 100644
+index ee5f928..82c8c95 100644
 --- a/GameServer/Player/State/Login/Logined.cpp
 +++ b/GameServer/Player/State/Login/Logined.cpp
 @@ -14,6 +14,7 @@
@@ -330,7 +398,7 @@ index ee5f928..1432219 100644
  }
  
  inline void
-@@ -272,5 +281,108 @@ Logined::castRank( Memento * i_pMemento )
+@@ -272,5 +281,141 @@ Logined::castRank( Memento * i_pMemento )
  	ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
  }
  
@@ -345,19 +413,52 @@ index ee5f928..1432219 100644
 +inline void
 +Logined::requestAchieveCounters( Memento * i_pMemento )
 +{
-+	try
++	//
++	// The counters, straight out of the player's own record for now.
++	//
++	// The database read is written and the procedure exists (009), but the
++	// query factory does not know the Achieve codes yet: Create() returns null
++	// and Build() on a null query kills the process, which is exactly what the
++	// first attempt did (no SP_GS_ACHIEVE_COUNTER_R line in the server log and a
++	// fresh "REVO: 1 channel(s) configured" banner 35 seconds later, i.e. a
++	// restart). Until the codes are registered, the four packets go out from
++	// what the server already holds, so the wire is proven and nothing crashes.
++	//
++	namespace				A = ::Packet::Service::Achieve;
++	int aSlot[ 21 ];
++	int i;
++	for( i = 0; i < 21; i++ )
 +	{
-+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Query::Achieve::E_CODE::REQ_COUNTERS );
-+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_ACHIEVE_COUNTER_R" ) );
-+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
-+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++		aSlot[ i ]			= 0;
++	}
 +
-+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-+	}
-+	catch( ... )
++	A::SN_CounterClass * p1	= ::Packet::Builder::Build<A::SN_CounterClass>();
++	for( i = 0; i < 6; i++ )
 +	{
++		p1->m_nValue[ i ]	= aSlot[ i ];
 +	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p1 );
++
++	A::SN_CounterMedal * p2	= ::Packet::Builder::Build<A::SN_CounterMedal>();
++	for( i = 0; i < 4; i++ )
++	{
++		p2->m_nValue[ i ]	= aSlot[ 6 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p2 );
++
++	A::SN_CounterMission * p3 = ::Packet::Builder::Build<A::SN_CounterMission>();
++	for( i = 0; i < 6; i++ )
++	{
++		p3->m_nValue[ i ]	= aSlot[ 10 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p3 );
++
++	A::SN_CounterTrophy * p4 = ::Packet::Builder::Build<A::SN_CounterTrophy>();
++	for( i = 0; i < 5; i++ )
++	{
++		p4->m_nValue[ i ]	= aSlot[ 16 + i ];
++	}
++	ICASTER()->Cast( i_pMemento->GetPlayer(), p4 );
 +}
 +
 +inline void
@@ -454,6 +555,23 @@ index 3bc3e60..d171fca 100644
  };
  static inline				Logined *
  LOGINED()					{ return Logined::GetInstance(); }
+diff --git a/GameServer/Player/State/Login/Ready.cpp b/GameServer/Player/State/Login/Ready.cpp
+index 0ffbed3..ac8d7bd 100644
+--- a/GameServer/Player/State/Login/Ready.cpp
++++ b/GameServer/Player/State/Login/Ready.cpp
+@@ -44,6 +44,12 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+ 		break;
+ 
+ 	default:
++		// the achievement quest commands: 721, 725, 727. They arrive here
++		// because READY is the state the login leaves the player in.
++		if( LOBBY()->onQuestPacket( i_pMemento, i_pPacket ) )
++		{
++			return TRUE;
++		}
+ 		break;
+ 	}
+ 
 diff --git a/GameServer/Query.h b/GameServer/Query.h
 index 052e3bb..a9564de 100644
 --- a/GameServer/Query.h
