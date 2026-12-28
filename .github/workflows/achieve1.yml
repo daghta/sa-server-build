@@ -94,7 +94,7 @@ jobs:
     timeout-minutes: 60
     env:
       PORT: ${{ inputs.port || '12000' }}
-      STEPS_FILE: ${{ inputs.steps_file || 'harness/steps-chain.txt' }}
+      STEPS_FILE: ${{ inputs.steps_file || 'harness/steps-achievements.txt' }}
       STEPS_INLINE: ${{ inputs.steps_inline || '' }}
       ALIVE_SECONDS: ${{ inputs.alive_seconds || '20' }}
       INSTALL_SQL: ${{ inputs.install_sql || 'yes' }}
