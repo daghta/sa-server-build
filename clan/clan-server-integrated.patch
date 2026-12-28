@@ -418,10 +418,10 @@ index 0000000..9b3b1fc
 +} /* CClan */				} /* GameServer */
 diff --git a/GameServer/Player/State/Login/ClanPacket.h b/GameServer/Player/State/Login/ClanPacket.h
 new file mode 100644
-index 0000000..5020d29
+index 0000000..007dbdc
 --- /dev/null
 +++ b/GameServer/Player/State/Login/ClanPacket.h
-@@ -0,0 +1,832 @@
+@@ -0,0 +1,859 @@
 +#pragma once
 +
 +#include "../../../../Jolyo/NJean/Application/Packet.h"
@@ -991,6 +991,33 @@ index 0000000..5020d29
 +	int						m_nEmblemId;			// +0x140
 +};
 +
++//
++// 526, the master's invitation, 108 bytes. Measured from the client's sender at
++// 0x1014dc20: it takes three strings (master, invitee, clan) and packs them with
++// the helper at 0x10162170, which writes the first at dest+5 (40 chars), the
++// second at dest+0x2e (40) and the third at dest+0x57 (21), and the spec it
++// sends from (+0x1d44) declares 0x6c = 108 bytes. The byte at +4 is never set by
++// that sender, so it goes out 0.
++//
++struct CQ_Invite
++:	public					CPacket
++{
++	enum					{ s_nCode = 526 };
++
++	unsigned char			m_byPad0;
++	char					m_strMaster[ 41 ];		// +5
++	char					m_strInvitee[ 41 ];		// +0x2e
++	char					m_strClan[ 21 ];		// +0x57
++};
++
++//
++// 545 is the invitation itself, not only the ack: the client's handler at
++// 0x1014dd90 logs "[NETWORK] Received Clan Invite Ack - Result: %d" with the
++// byte at +4, and when that byte is 0 it copies the name at +5 and shows
++// "%s invited you to join clan '%s'.\nDo you want to accept?" with a Yes that
++// sends 546. So result 0 means "you are invited by the name at +5"; a non-zero
++// result is the failure text for an accept. The clan name in that dialog comes
++// from the client's own literal "Unknown" (0x102f3e38), never from the frame.
 +//
 +// 545, the answer to an invite accept: result at +4, the clan name at +5
 +// (block 0x10154eaf, "[NETWORK] Received Clan Invite Ack - Result: %d").
