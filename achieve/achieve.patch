@@ -556,18 +556,19 @@ index 3bc3e60..d171fca 100644
  static inline				Logined *
  LOGINED()					{ return Logined::GetInstance(); }
 diff --git a/GameServer/Player/State/Login/Ready.cpp b/GameServer/Player/State/Login/Ready.cpp
-index 0ffbed3..e8a1bcd 100644
+index 0ffbed3..77a75c3 100644
 --- a/GameServer/Player/State/Login/Ready.cpp
 +++ b/GameServer/Player/State/Login/Ready.cpp
-@@ -10,6 +10,7 @@
+@@ -10,6 +10,8 @@
  #include "../../../IRoom.h"
  #include "../../../ICaster.h"
  #include "../../../IPlayer.h"
 +#include "../../../Query.h"
++#include "../../../../Dispatcher/IQuery.h"
  #include "../../../../Share/Packet/Builder.h"
  #include "../../../../Share/Packet/Service/Channel.h"
  #include "../../../../Share/Packet/Service/Room.h"
-@@ -44,6 +45,12 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+@@ -44,6 +46,12 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
  		break;
  
  	default:
@@ -580,7 +581,7 @@ index 0ffbed3..e8a1bcd 100644
  		break;
  	}
  
-@@ -60,6 +67,28 @@ Ready::OnClose( Memento * i_pMemento )
+@@ -60,6 +68,28 @@ Ready::OnClose( Memento * i_pMemento )
  void
  Ready::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
  {
