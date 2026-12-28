@@ -223,7 +223,14 @@ struct SN_Chat
 		}
 		m_strText[ 41 - 1 ]	= '\0';
 
-		this->SetLength( sizeof( SN_Chat ) - ( 41 - 1 - i ) - ( 41 - 1 - j ) );
+		//
+		// The nick lives in a fixed 41-byte field, so the text always starts at
+		// header + 41 whatever the nick's length is. Only the text's own tail may
+		// be trimmed off the declared length: 4 + 41 + j + 1. Subtracting the
+		// nick's tail as well (the old code) declared 6 + i + j, which ends the
+		// frame inside the nick field unless the nick is exactly 40 characters.
+		//
+		this->SetLength( sizeof( SN_Chat ) - ( 41 - 1 - j ) );
 	}
 	const char *			GetNick() { return m_strNick; }
 	const char *			GetText() { return m_strText; }
@@ -286,6 +293,149 @@ struct CQ_Reject
 // Clan profile: the client asks for one member by user number and gets the
 // one-line profile the database builds for it.
 //
+//
+// ---- the SAREVO client's clan commands ------------------------------------
+//
+// The shipped client sends these outside 800-818. Each size is the frame the
+// client's own builder produces, measured from the binary. Where the builder
+// carries a log string the meaning is the string; where it does not, the
+// meaning is read from the size and the field layout and the comment says so.
+//
+// 4 byte frames are header only: there is no body to read.
+//
+struct CQ_Page
+:	public					CPacket
+{
+	// 539, 4 bytes. "Clan page": the client asks for the window's contents.
+	// No log string; the reading is from the size and from what the window
+	// draws, so this is an inference.
+	enum					{ s_nCode = 539 };
+};
+
+struct CQ_ExitA
+:	public					CPacket
+{
+	// 542, 4 bytes. "Exit clan". No log string. Treated as closing the window,
+	// not leaving the clan: leaving carries the clan name, as 547 does.
+	enum					{ s_nCode = 542 };
+};
+
+//
+// 547, 46 bytes: the clan name at +4, char[41], one byte of padding after it.
+// "Leave clan", by name.
+//
+struct CQ_LeaveByName
+:	public					CPacket
+{
+	enum					{ s_nCode = 547 };
+
+	void					SetName( const char * i_strName )
+	{
+		int i;
+		for( i = 0; i < 41; i++ )
+		{
+			m_strName[ i ]	= i_strName[ i ];
+			if( m_strName[ i ] == '\0' ) break;
+		}
+		m_strName[ 40 ]		= '\0';
+	}
+	char					m_strName[ 41 ];
+	unsigned char			m_byPad;
+};
+
+struct CQ_ExitB
+:	public					CPacket
+{
+	// 571, 4 bytes. The second "exit clan", same reading as 542.
+	enum					{ s_nCode = 571 };
+};
+
+//
+// 584, up to 26 bytes: the search text at +4, char[20]. Variable length, the
+// way CQ_Create is: the client trims the tail it does not use.
+//
+struct CQ_SearchText
+:	public					CPacket
+{
+	enum					{ s_nCode = 584 };
+
+	void					SetText( const char * i_strText )
+	{
+		int i;
+		for( i = 0; i < 20; i++ )
+		{
+			m_strText[ i ]	= i_strText[ i ];
+			if( m_strText[ i ] == '\0' ) break;
+		}
+		m_strText[ 19 ]		= '\0';
+		this->SetLength( sizeof( CQ_SearchText ) - ( 20 - 1 - i ) );
+	}
+	const char *			GetText() { return m_strText; }
+	char					m_strText[ 20 ];
+};
+
+//
+// 644, 46 bytes: the member to remove at +4, char[41], one byte of padding.
+// "Clan kick". The field is a name; it is matched against the member's user_no
+// and against the member's nick, because the client draws nicks.
+//
+struct CQ_Kick
+:	public					CPacket
+{
+	enum					{ s_nCode = 644 };
+
+	void					SetName( const char * i_strName )
+	{
+		int i;
+		for( i = 0; i < 41; i++ )
+		{
+			m_strName[ i ]	= i_strName[ i ];
+			if( m_strName[ i ] == '\0' ) break;
+		}
+		m_strName[ 40 ]		= '\0';
+	}
+	char					m_strName[ 41 ];
+	unsigned char			m_byPad;
+};
+
+struct CQ_MemberListB
+:	public					CPacket
+{
+	// 647, 4 bytes. A second member list request, header only.
+	enum					{ s_nCode = 647 };
+};
+
+struct CQ_EmblemUpdate
+:	public					CPacket
+{
+	// 659, 4 bytes. "Emblem update". No body, so it can only be a request to
+	// refresh what the window draws; answered with the clan info.
+	enum					{ s_nCode = 659 };
+};
+
+//
+// 672, up to 26 bytes: the new clan name at +4, char[20]. Variable length.
+//
+struct CQ_Rename
+:	public					CPacket
+{
+	enum					{ s_nCode = 672 };
+
+	void					SetName( const char * i_strName )
+	{
+		int i;
+		for( i = 0; i < 20; i++ )
+		{
+			m_strName[ i ]	= i_strName[ i ];
+			if( m_strName[ i ] == '\0' ) break;
+		}
+		m_strName[ 19 ]		= '\0';
+		this->SetLength( sizeof( CQ_Rename ) - ( 20 - 1 - i ) );
+	}
+	const char *			GetName() { return m_strName; }
+	char					m_strName[ 20 ];
+};
+
 struct CQ_ClanProfile
 :	public					CPacket
 {

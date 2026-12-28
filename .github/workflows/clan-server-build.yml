@@ -1,0 +1,139 @@
+name: clan-server-build
+
+#
+# The server half of clanrelease5 on its own: fetch the server source, drop the
+# current clan files in, add the clan query codes, build. No client source and
+# no release asset needed, so the clan server can be compiled while the client
+# source zip is missing from the releases.
+#
+# Read-only: contents: read, nothing is published.
+#
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      ASSET_TAG: source-v1
+      ASSET_NAME: server-src.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the server source asset
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:ASSET_TAG" -Headers $h
+          $a = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME }
+          if (-not $a) { throw "asset $env:ASSET_NAME missing from $env:ASSET_TAG" }
+          Invoke-WebRequest -Uri $a.url -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/octet-stream" } -OutFile $env:ASSET_NAME
+          Expand-Archive -Path $env:ASSET_NAME -DestinationPath srv -Force
+          Write-Host 'server source ready'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Apply the shop and clan to the server source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'srv\GameServer\Player\State\Login'
+          if (-not (Test-Path $dst)) { throw "missing $dst" }
+          $map = @{
+            'shop-src\ShopPacket.h'   = 'ShopPacket.h'
+            'shop-src\ShopList.h'     = 'ShopList.h'
+            'clan-src\Lobby8.cpp'     = 'Lobby.cpp'
+            'clan-src\Lobby6.h'       = 'Lobby.h'
+            'clan-src\ClanPacket5.h'  = 'ClanPacket.h'
+            'clan-src\ClanMgr3.h'     = 'ClanMgr.h'
+          }
+          foreach ($k in $map.Keys) {
+            if (-not (Test-Path $k)) { throw "missing $k" }
+            Copy-Item $k (Join-Path $dst $map[$k]) -Force
+          }
+          Write-Host 'SERVER_FILES_APPLIED'
+
+      - name: Add the clan query codes to the server Query.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'srv\GameServer\Query.h'
+          if (-not (Test-Path $f)) { throw 'server Query.h not found' }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_CREATE') {
+            $i = $t.LastIndexOf('} /* Query */')
+            if ($i -lt 0) { throw 'Query.h tail marker not found' }
+            $lines = @(
+              'struct Clan',
+              '{',
+              "`tstruct E_CODE {`t`t`tenum ENUM {",
+              "`t`tREQ_CREATE`t`t`t= 400,",
+              "`t`tREQ_INFO,",
+              "`t`tREQ_MEMBERS,",
+              "`t`tREQ_APPLY,",
+              "`t`tREQ_JOIN,",
+              "`t`tREQ_LEAVE,",
+              "`t`tREQ_NOTICE,",
+              "`t`tREQ_APPLY_LIST,",
+              "`t`tREQ_REJECT,",
+              "`t}; /* ENUM */`t`t`t}; /* E_CODE */",
+              '};',
+              ''
+            )
+            $block = (($lines -join "`r`n") + "`r`n")
+            $t = $t.Insert($i, $block)
+            [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          }
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_CREATE') { throw 'clan query codes not added' }
+          Write-Host 'SERVER_QUERY_CODES_OK'
+
+      - name: Add the clan profile query code to the server Query.h
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'srv\GameServer\Query.h'
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_PROFILE') {
+            $a = "`t`tREQ_REJECT,"
+            if (-not $t.Contains($a)) { throw 'clan query anchor missing' }
+            $t = $t.Replace($a, $a + "`r`n`t`tREQ_PROFILE,")
+          }
+          [System.IO.File]::WriteAllText($f, $t, (New-Object System.Text.UTF8Encoding($false)))
+          $t = [System.IO.File]::ReadAllText($f)
+          if ($t -notmatch 'REQ_PROFILE') { throw 'clan profile query code not added' }
+          Write-Host 'SERVER_QUERY_PROFILE_OK'
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the server
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:srv\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+          msbuild srv\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:minimal /nologo > srvbuild.log 2>&1
+          set RC=%ERRORLEVEL%
+          findstr /N /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" srvbuild.log
+          powershell -NoProfile -Command "Get-Content srvbuild.log -Tail 15"
+          if %RC% neq 0 (echo SERVER_BUILD_FAILED & exit /b 1)
+          echo SERVER_BUILD_OK
+
+      - name: Assert the server executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $srv = Get-ChildItem srv -Recurse -Filter GameServer.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $srv) { throw 'GameServer.exe not found' }
+          Write-Host ('SERVER_EXE=' + $srv.FullName + ' ' + $srv.Length)
+          Write-Host ('SERVER_BUILD_AT=' + $srv.LastWriteTime)

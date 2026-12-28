@@ -55,6 +55,16 @@ private:
 	void					onClanLeave( Memento * i_pMemento );
 	void					onClanNotice( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanProfile( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanPage( Memento * i_pMemento );
+	void					onClanExit( Memento * i_pMemento );
+	void					onClanLeaveByName( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanKick( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanSearchText( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanEmblemUpdate( Memento * i_pMemento );
+	void					onClanRename( Memento * i_pMemento, PACKET * i_pPacket );
+
+	template< class T >
+	void					sendClanPages( Memento * i_pMemento, const char * i_pRows );
 
 };
 static inline				Lobby *

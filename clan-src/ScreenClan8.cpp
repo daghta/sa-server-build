@@ -53,6 +53,131 @@ void ClanClientOnProfile( const char * i_pTable )
 	if( g_pScreenClan ) g_pScreenClan->SetProfile( i_pTable );
 }
 
+//
+// ---- clan table parsing ----------------------------------------------------
+// Shared by SetInfo, SetMembers, SetApplications and SetClanList, and compiled
+// on its own by the parse test. Nothing here may nest strtok: the row walk and
+// the field walk each keep their own cursor, so parsing a row can no longer
+// clear the outer loop's saved pointer and stop it after one row.
+//
+static int	ClanSplitRows( char * io_pWork, char * o_pRow[], int i_nMaxRows )
+{
+	int		nRows	= 0;
+	char *	p		= io_pWork;
+
+	if( io_pWork == NULL || o_pRow == NULL ) return 0;
+
+	while( *p != '\0' && nRows < i_nMaxRows )
+	{
+		while( *p == '\r' || *p == '\n' ) p++;
+		if( *p == '\0' ) break;
+
+		o_pRow[ nRows++ ]	= p;
+		while( *p != '\0' && *p != '\r' && *p != '\n' ) p++;
+		if( *p != '\0' )
+		{
+			* p	= '\0';
+			p++;
+		}
+	}
+
+	return nRows;
+}
+
+//
+// One field of a row: everything up to the next '|' or the row's terminator.
+// Returns NULL once the row is exhausted.
+//
+static char *	ClanNextField( char ** io_ppCursor )
+{
+	char *	p	= ( io_ppCursor != NULL ) ? * io_ppCursor : NULL;
+	if( p == NULL || *p == '\0' ) return NULL;
+
+	char *	pStart	= p;
+	while( *p != '\0' && *p != '|' ) p++;
+
+	if( *p == '|' )
+	{
+		* p			= '\0';
+		* io_ppCursor	= p + 1;
+	}
+	else
+	{
+		* io_ppCursor	= p;
+	}
+
+	return pStart;
+}
+
+//
+// The first line of a paged clan list frame is "#<firstRow>|<totalRows>".
+//
+static bool	ClanParseHeader( const char * i_pRow, int * o_pnStart, int * o_pnTotal )
+{
+	if( i_pRow == NULL || i_pRow[ 0 ] != '#' ) return false;
+
+	const char * pBar	= strchr( i_pRow, '|' );
+	if( pBar == NULL ) return false;
+
+	if( o_pnStart != NULL ) * o_pnStart = atoi( i_pRow + 1 );
+	if( o_pnTotal != NULL ) * o_pnTotal = atoi( pBar + 1 );
+	return true;
+}
+
+//
+// One row of a table, split into its fields.
+//
+#define CLAN_ROW_FIELDS		8	// the clan info row is seven fields
+#define CLAN_TABLE_MAX_ROWS	128	// rows one frame can hold, whatever the list
+
+struct CLAN_ROW
+{
+	char	szField[ CLAN_ROW_FIELDS ][ 64 ];
+	int		nField;
+};
+
+//
+// Parse a whole table into rows of fields. Returns the number of data rows; a
+// page header, when the frame carries one, is reported through o_pnStart and
+// o_pnTotal and is not counted as a row. This is the function the parse test
+// compiles and runs against multi-row tables.
+//
+static int	ClanParseTable( char * io_pWork, CLAN_ROW o_pRow[], int i_nMaxRows,
+						   int * o_pnStart, int * o_pnTotal )
+{
+	char *	pLine[ CLAN_TABLE_MAX_ROWS ];
+
+	if( o_pnStart != NULL ) * o_pnStart = 0;
+	if( o_pnTotal != NULL ) * o_pnTotal = 0;
+	if( io_pWork == NULL || o_pRow == NULL || i_nMaxRows <= 0 ) return 0;
+
+	int	nLines	= ClanSplitRows( io_pWork, pLine, CLAN_TABLE_MAX_ROWS );
+	int	nFirst	= 0;
+
+	if( nLines > 0 && ClanParseHeader( pLine[ 0 ], o_pnStart, o_pnTotal ) ) nFirst = 1;
+
+	int	nRows	= 0;
+	for( int r = nFirst; r < nLines && nRows < i_nMaxRows; r++ )
+	{
+		CLAN_ROW &	stRow	= o_pRow[ nRows ];
+		char *		pCursor	= pLine[ r ];
+
+		stRow.nField	= 0;
+		char * pField	= ClanNextField( &pCursor );
+		while( pField != NULL && stRow.nField < CLAN_ROW_FIELDS )
+		{
+			strncpy( stRow.szField[ stRow.nField ], pField, sizeof( stRow.szField[ 0 ] ) - 1 );
+			stRow.szField[ stRow.nField ][ sizeof( stRow.szField[ 0 ] ) - 1 ]	= '\0';
+			stRow.nField++;
+			pField	= ClanNextField( &pCursor );
+		}
+
+		if( stRow.nField > 0 ) nRows++;
+	}
+
+	return nRows;
+}
+
 static const char *	s_szRankName[ 5 ] =
 {
 	"Master", "Vice Master", "Officer", "Active Member", "Member"
@@ -73,7 +198,11 @@ CScreenClan::CScreenClan()
 	m_nMaxMember	= 0;
 	m_nMyRank		= 0;
 	m_nMemberCount	= 0;
+	m_nMemberTotal	= 0;
+	m_nMemberStart	= 0;
 	m_nApplyCount	= 0;
+	m_nApplyTotal	= 0;
+	m_nApplyStart	= 0;
 	m_nApplySel		= 0;
 	m_pBtnPrev		= LTNULL;
 	m_pBtnNext		= LTNULL;
@@ -89,7 +218,11 @@ CScreenClan::CScreenClan()
 	m_pBtnApply		= LTNULL;
 	m_pBtnListPrev	= LTNULL;
 	m_pBtnListNext	= LTNULL;
+	m_pBtnMemPrev	= LTNULL;
+	m_pBtnMemNext	= LTNULL;
 	m_nListCount	= 0;
+	m_nListTotal	= 0;
+	m_nListStart	= 0;
 	m_nListSel		= 0;
 	m_bEditing		= false;
 	m_bProfileOpen	= false;
@@ -109,10 +242,15 @@ CScreenClan::CScreenClan()
 	m_nPfMaxKill	= 0;
 	for( int q = 0; q < 3; q++ )	{ m_nPfCharA[ q ] = 0; m_nPfCharB[ q ] = 0; }
 	for( int q2 = 0; q2 < 6; q2++ )	m_nPfEquip[ q2 ] = 0;
-	for( int q3 = 0; q3 < CLAN_MAX_MEMBER_ROWS; q3++ )	m_szMemberUserNo[ q3 ][ 0 ] = '\0';
+	for( int q3 = 0; q3 < CLAN_MEMBER_CAPACITY; q3++ )
+	{
+		m_szMemberUserNo[ q3 ][ 0 ]	= '\0';
+		m_szMemberNick[ q3 ][ 0 ]	= '\0';
+		m_nMemberRank[ q3 ]			= 4;
+	}
 	for( int q4 = 0; q4 < CLAN_PROFILE_LINES; q4++ )	m_pProfile[ q4 ] = LTNULL;
 	for( int q5 = 0; q5 < 6; q5++ )	{ m_hSlotTex[ q5 ] = LTNULL; m_nSlotCode[ q5 ] = 0; }
-	for( int x = 0; x < CLAN_MAX_LIST_ROWS; x++ )
+	for( int x = 0; x < CLAN_LIST_CAPACITY; x++ )
 	{
 		m_pList[ x ]			= LTNULL;
 		m_szListName[ x ][ 0 ]	= '\0';
@@ -121,7 +259,11 @@ CScreenClan::CScreenClan()
 		m_nListMax[ x ]			= 0;
 	}
 	m_nChatCount	= 0;
-	for( int a = 0; a < CLAN_MAX_APPLY_ROWS; a++ ) m_szApplyUserNo[ a ][ 0 ] = '\0';
+	for( int a = 0; a < CLAN_APPLY_CAPACITY; a++ )
+	{
+		m_szApplyUserNo[ a ][ 0 ]	= '\0';
+		m_szApplyNick[ a ][ 0 ]		= '\0';
+	}
 	for( int y = 0; y < CLAN_MAX_CHAT_ROWS; y++ )	m_szChat[ y ][ 0 ]	= '\0';
 	for( int z = 0; z < CLAN_MAX_CHAT_ROWS; z++ )	m_pChat[ z ]		= LTNULL;
 
@@ -345,6 +487,31 @@ LTBOOL CScreenClan::Build()
 	}
 
 	//
+	// Member list paging. The roster can be longer than the twelve lines the
+	// window shows, so these two move the window one screen at a time; they
+	// only appear when the clan has more members than one screen holds.
+	//
+	struct { CLTGUIButton ** pp; uint32 nCmd; int nOff; } aMem[ 2 ] =
+	{
+		{ &m_pBtnMemPrev, CMD_CLAN_MEMBER_PREV, 190 },
+		{ &m_pBtnMemNext, CMD_CLAN_MEMBER_NEXT, 290 },
+	};
+
+	for( int mb = 0; mb < 2; mb++ )
+	{
+		* aMem[ mb ].pp	= debug_new( CLTGUIButton );
+		if( ( * aMem[ mb ].pp )->Create( aMem[ mb ].nCmd, 0, hNormal, hSelected, LTNULL, this ) )
+		{
+			LTRect	rc	= g_pLayoutMgr->GetRect( "ScreenMain", "BtnRectCRCancel" );
+			( * aMem[ mb ].pp )->SetRect( rc );
+			( * aMem[ mb ].pp )->SetScale( g_pInterfaceResMgr->GetXRatio() );
+			( * aMem[ mb ].pp )->SetBasePos( LTIntPt( nBtnX + aMem[ mb ].nOff,
+				m_ptPanel.y + 128 + ( CLAN_ROW_H * CLAN_MAX_MEMBER_ROWS ) + 2 ) );
+			AddControl( * aMem[ mb ].pp );
+		}
+	}
+
+	//
 	// Six weapon slots down the right side of the profile window. The icons come
 	// from the weapon table, the same art the kill notice uses.
 	//
@@ -432,7 +599,12 @@ void CScreenClan::Escape()
 }
 
 //
-// clanNo|name|leaderNick|notice|markIndex|maxMember|myRank
+// clanNo|name|leader|notice|markIndex|maxMember|myRank
+//
+// Seven fields in the server's order. The old code threw the second field away
+// and then read the rest one place early, so the name line showed the leader's
+// user number, the leader line showed the notice, and myRank fell off the end
+// and became 0: MASTER, which is why every member saw the master's buttons.
 //
 void CScreenClan::SetInfo( const char * i_pTable )
 {
@@ -447,88 +619,53 @@ void CScreenClan::SetInfo( const char * i_pTable )
 	strncpy( szWork, i_pTable, sizeof( szWork ) - 1 );
 	szWork[ sizeof( szWork ) - 1 ]	= '\0';
 
-	char *	pTok	= strtok( szWork, "|" );
-	if( pTok == NULL ) return;
+	char *	pRow[ 2 ];
+	if( ClanSplitRows( szWork, pRow, 2 ) < 1 ) return;
 
-	strtok( NULL, "|" );
-	char *	pName	= strtok( NULL, "|" );
-	char *	pLeader	= strtok( NULL, "|" );
-	char *	pNotice	= strtok( NULL, "|" );
-	strtok( NULL, "|" );
-	char *	pMax	= strtok( NULL, "|" );
-	char *	pRank	= strtok( NULL, "\r" );
+	char *	pCursor	= pRow[ 0 ];
+	char *	pClanNo	= ClanNextField( &pCursor );
+	char *	pName	= ClanNextField( &pCursor );
+	char *	pLeader	= ClanNextField( &pCursor );
+	char *	pNotice	= ClanNextField( &pCursor );
+	char *	pMark	= ClanNextField( &pCursor );
+	char *	pMax	= ClanNextField( &pCursor );
+	char *	pRank	= ClanNextField( &pCursor );
 
-	strncpy( m_szClanName, pName ? pName : "", sizeof( m_szClanName ) - 1 );
+	if( pName == NULL ) return;
+
+	(void)pClanNo;		// kept so the field order stays readable
+	(void)pMark;
+
+	strncpy( m_szClanName, pName, sizeof( m_szClanName ) - 1 );
 	m_szClanName[ sizeof( m_szClanName ) - 1 ]	= '\0';
 	strncpy( m_szLeader, pLeader ? pLeader : "", sizeof( m_szLeader ) - 1 );
 	m_szLeader[ sizeof( m_szLeader ) - 1 ]		= '\0';
 	strncpy( m_szNotice, pNotice ? pNotice : "", sizeof( m_szNotice ) - 1 );
 	m_szNotice[ sizeof( m_szNotice ) - 1 ]		= '\0';
+
 	m_nMaxMember	= pMax ? atoi( pMax ) : 0;
-	m_nMyRank		= pRank ? atoi( pRank ) : 0;
+	//
+	// A frame without the rank field must not turn into MASTER: 4 is MEMBER,
+	// the rank that gets no buttons of its own.
+	//
+	m_nMyRank		= pRank ? atoi( pRank ) : 4;
 	m_bHaveClan		= true;
 	UpdateButtons();
 }
 
 //
-// userNo|nick|rank  per row, rows separated by CR
+// userNo|nick|rank per row. The roster arrives as one or more frames, each
+// starting with "#<firstRow>|<totalRows>", so the window keeps every row the
+// server sent and can show any screen of them.
 //
 void CScreenClan::SetMembers( const char * i_pTable )
 {
-	m_nMemberCount	= 0;
-	if( i_pTable == NULL ) return;
-
-	char	szWork[ 4096 ];
-	strncpy( szWork, i_pTable, sizeof( szWork ) - 1 );
-	szWork[ sizeof( szWork ) - 1 ]	= '\0';
-
-	char *	pRow	= strtok( szWork, "\r\n" );
-	while( pRow != NULL && m_nMemberCount < CLAN_MAX_MEMBER_ROWS )
+	if( i_pTable == NULL || i_pTable[ 0 ] == '\0' )
 	{
-		char *	pUserNo	= strtok( pRow, "|" );
-		char *	pNick	= strtok( NULL, "|" );
-		char *	pRank	= strtok( NULL, "|" );
-
-		if( pNick != NULL )
-		{
-			char	szLine[ 96 ];
-			int		nRank	= pRank ? atoi( pRank ) : 4;
-
-			strncpy( m_szMemberUserNo[ m_nMemberCount ], pUserNo ? pUserNo : "", 19 );
-			m_szMemberUserNo[ m_nMemberCount ][ 19 ]	= '\0';
-			if( nRank < 0 || nRank > 4 ) nRank = 4;
-
-			_snprintf( szLine, sizeof( szLine ) - 1, "%-20s  %s", pNick, s_szRankName[ nRank ] );
-			szLine[ sizeof( szLine ) - 1 ]	= '\0';
-			if( m_pMember[ m_nMemberCount ] ) m_pMember[ m_nMemberCount ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
-
-			m_nMemberCount++;
-		}
-
-		pRow	= strtok( NULL, "\r\n" );
-	}
-
-	for( int i = m_nMemberCount; i < CLAN_MAX_MEMBER_ROWS; i++ )
-	{
-		if( m_pMember[ i ] ) m_pMember[ i ]->DrawD3DText( "", 0 );
-	}
-}
-
-//
-// userNo|nick  per row
-//
-void CScreenClan::SetApplications( const char * i_pTable )
-{
-	m_nApplyCount	= 0;
-	m_nApplySel		= 0;
-
-	if( i_pTable == NULL )
-	{
-		for( int k = 0; k < CLAN_MAX_APPLY_ROWS; k++ )
-		{
-			if( m_pApply[ k ] ) m_pApply[ k ]->DrawD3DText( "", 0 );
-			m_szApplyUserNo[ k ][ 0 ]	= '\0';
-		}
+		m_nMemberCount	= 0;
+		m_nMemberTotal	= 0;
+		m_nMemberStart	= 0;
+		UpdateButtons();
 		return;
 	}
 
@@ -536,32 +673,85 @@ void CScreenClan::SetApplications( const char * i_pTable )
 	strncpy( szWork, i_pTable, sizeof( szWork ) - 1 );
 	szWork[ sizeof( szWork ) - 1 ]	= '\0';
 
-	char *	pRow	= strtok( szWork, "\r\n" );
-	while( pRow != NULL && m_nApplyCount < CLAN_MAX_APPLY_ROWS )
+	static CLAN_ROW	s_stRow[ CLAN_MEMBER_CAPACITY ];
+
+	int	nStart	= 0;
+	int	nTotal	= 0;
+	int	nRows	= ClanParseTable( szWork, s_stRow, CLAN_MEMBER_CAPACITY, & nStart, & nTotal );
+
+	//
+	// A frame that starts at row 0 begins a new list; the ones after it add to
+	// the rows already here.
+	//
+	if( nStart <= 0 )
 	{
-		char *	pUserNo	= strtok( pRow, "|" );
-		char *	pNick	= strtok( NULL, "|" );
+		m_nMemberCount	= 0;
+		m_nMemberStart	= 0;
+	}
+	m_nMemberTotal	= nTotal;
 
-		if( pUserNo != NULL )
-		{
-			strncpy( m_szApplyUserNo[ m_nApplyCount ], pUserNo, 19 );
-			m_szApplyUserNo[ m_nApplyCount ][ 19 ]	= '\0';
+	for( int r = 0; r < nRows; r++ )
+	{
+		int nIndex	= nStart + r;
+		if( nIndex < 0 || nIndex >= CLAN_MEMBER_CAPACITY ) continue;
+		if( s_stRow[ r ].nField < 2 ) continue;
 
-			char	szLine[ 96 ];
-			_snprintf( szLine, sizeof( szLine ) - 1, "%s", pNick ? pNick : pUserNo );
-			szLine[ sizeof( szLine ) - 1 ]	= '\0';
-			if( m_pApply[ m_nApplyCount ] ) m_pApply[ m_nApplyCount ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+		int nRank	= ( s_stRow[ r ].nField > 2 ) ? atoi( s_stRow[ r ].szField[ 2 ] ) : 4;
+		if( nRank < 0 || nRank > 4 ) nRank = 4;
 
-			m_nApplyCount++;
-		}
+		strncpy( m_szMemberUserNo[ nIndex ], s_stRow[ r ].szField[ 0 ], 19 );
+		m_szMemberUserNo[ nIndex ][ 19 ]	= '\0';
+		strncpy( m_szMemberNick[ nIndex ], s_stRow[ r ].szField[ 1 ], CLAN_NICK_LEN - 1 );
+		m_szMemberNick[ nIndex ][ CLAN_NICK_LEN - 1 ]	= '\0';
+		m_nMemberRank[ nIndex ]	= nRank;
 
-		pRow	= strtok( NULL, "\r\n" );
+		if( nIndex + 1 > m_nMemberCount )		m_nMemberCount	= nIndex + 1;
+		if( m_nMemberTotal < m_nMemberCount )	m_nMemberTotal	= m_nMemberCount;
 	}
 
-	for( int k = m_nApplyCount; k < CLAN_MAX_APPLY_ROWS; k++ )
+	UpdateButtons();
+}
+
+//
+// userNo|nick per row, paged the same way the member list is.
+//
+void CScreenClan::SetApplications( const char * i_pTable )
+{
+	m_nApplyCount	= 0;
+	m_nApplyTotal	= 0;
+	m_nApplyStart	= 0;
+	m_nApplySel		= 0;
+
+	if( i_pTable == NULL || i_pTable[ 0 ] == '\0' ) return;
+
+	char	szWork[ 4096 ];
+	strncpy( szWork, i_pTable, sizeof( szWork ) - 1 );
+	szWork[ sizeof( szWork ) - 1 ]	= '\0';
+
+	static CLAN_ROW	s_stRow[ CLAN_APPLY_CAPACITY ];
+
+	int	nStart	= 0;
+	int	nTotal	= 0;
+	int	nRows	= ClanParseTable( szWork, s_stRow, CLAN_APPLY_CAPACITY, & nStart, & nTotal );
+
+	if( nStart <= 0 ) m_nApplyCount = 0;
+	m_nApplyTotal	= nTotal;
+
+	for( int r = 0; r < nRows; r++ )
 	{
-		if( m_pApply[ k ] ) m_pApply[ k ]->DrawD3DText( "", 0 );
-		m_szApplyUserNo[ k ][ 0 ]	= '\0';
+		int nIndex	= nStart + r;
+		if( nIndex < 0 || nIndex >= CLAN_APPLY_CAPACITY ) continue;
+		if( s_stRow[ r ].nField < 1 ) continue;
+
+		strncpy( m_szApplyUserNo[ nIndex ], s_stRow[ r ].szField[ 0 ], 19 );
+		m_szApplyUserNo[ nIndex ][ 19 ]	= '\0';
+		strncpy( m_szApplyNick[ nIndex ],
+				 ( s_stRow[ r ].nField > 1 ) ? s_stRow[ r ].szField[ 1 ] : s_stRow[ r ].szField[ 0 ],
+				 CLAN_NICK_LEN - 1 );
+		m_szApplyNick[ nIndex ][ CLAN_NICK_LEN - 1 ]	= '\0';
+
+		if( nIndex + 1 > m_nApplyCount )		m_nApplyCount	= nIndex + 1;
+		if( m_nApplyTotal < m_nApplyCount )		m_nApplyTotal	= m_nApplyCount;
 	}
 }
 
@@ -675,7 +865,21 @@ LTBOOL CScreenClan::Render( HSURFACE hDestSurf )
 		_snprintf( szLine, sizeof( szLine ) - 1, "Leader : %s", m_szLeader );
 		m_pInfo[ 1 ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
 
-		_snprintf( szLine, sizeof( szLine ) - 1, "Members : %d / %d", m_nMemberCount, m_nMaxMember );
+		//
+		// The count is the server's total, not the number of rows this frame
+		// happened to carry, and it says which rows are on screen whenever the
+		// roster is longer than the window.
+		//
+		if( m_nMemberTotal > CLAN_MAX_MEMBER_ROWS )
+		{
+			int nLast	= m_nMemberStart + CLAN_MAX_MEMBER_ROWS;
+			if( nLast > m_nMemberTotal ) nLast = m_nMemberTotal;
+			_snprintf( szLine, sizeof( szLine ) - 1, "Members : %d-%d / %d", m_nMemberStart + 1, nLast, m_nMemberTotal );
+		}
+		else
+		{
+			_snprintf( szLine, sizeof( szLine ) - 1, "Members : %d / %d", m_nMemberTotal, m_nMaxMember );
+		}
 		m_pInfo[ 2 ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
 
 		int nRank	= ( m_nMyRank >= 0 && m_nMyRank <= 4 ) ? m_nMyRank : 4;
@@ -684,21 +888,70 @@ LTBOOL CScreenClan::Render( HSURFACE hDestSurf )
 
 		_snprintf( szLine, sizeof( szLine ) - 1, "Notice : %s", m_szNotice );
 		m_pInfo[ 4 ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+
+		//
+		// The member rows are a window over the whole roster.
+		//
+		for( int m = 0; m < CLAN_MAX_MEMBER_ROWS; m++ )
+		{
+			if( m_pMember[ m ] == NULL ) continue;
+
+			int nIndex	= m_nMemberStart + m;
+			if( nIndex >= m_nMemberCount )
+			{
+				m_pMember[ m ]->DrawD3DText( "", 0 );
+				continue;
+			}
+
+			int nRowRank	= m_nMemberRank[ nIndex ];
+			if( nRowRank < 0 || nRowRank > 4 ) nRowRank = 4;
+
+			_snprintf( szLine, sizeof( szLine ) - 1, "%-20s  %s", m_szMemberNick[ nIndex ], s_szRankName[ nRowRank ] );
+			szLine[ sizeof( szLine ) - 1 ]	= '\0';
+			m_pMember[ m ]->DrawD3DText( szLine, strlen( szLine ), DT_LEFT, D3D_TEXT_NORMAL, false );
+		}
 	}
 	else
 	{
 		m_pInfo[ 0 ]->DrawD3DText( "You are not in a clan.", 23, DT_LEFT, D3D_TEXT_NORMAL, false );
 		for( int i = 1; i < CLAN_INFO_LINES; i++ ) m_pInfo[ i ]->DrawD3DText( "", 0 );
+		for( int m2 = 0; m2 < CLAN_MAX_MEMBER_ROWS; m2++ ) if( m_pMember[ m2 ] ) m_pMember[ m2 ]->DrawD3DText( "", 0 );
 	}
 
 	//
-	// Applications: the selected one is marked with a leading '>'.
+	// Applications: row 0 of the column is the header, the selected row is
+	// marked with a leading '>'.
 	//
 	if( m_pApply[ 0 ] )
 	{
 		char szHead[ 64 ];
-		_snprintf( szHead, sizeof( szHead ) - 1, "Applications (%d)", m_nApplyCount );
+		if( m_nApplyTotal > CLAN_MAX_APPLY_ROWS - 1 )
+		{
+			int nLast	= m_nApplyStart + CLAN_MAX_APPLY_ROWS - 1;
+			if( nLast > m_nApplyTotal ) nLast = m_nApplyTotal;
+			_snprintf( szHead, sizeof( szHead ) - 1, "Applications %d-%d/%d", m_nApplyStart + 1, nLast, m_nApplyTotal );
+		}
+		else
+		{
+			_snprintf( szHead, sizeof( szHead ) - 1, "Applications (%d)", m_nApplyTotal );
+		}
 		m_pApply[ 0 ]->DrawD3DText( szHead, strlen( szHead ), DT_LEFT, D3D_TEXT_SHADOW, false );
+
+		for( int a = 1; a < CLAN_MAX_APPLY_ROWS; a++ )
+		{
+			int nIndex	= m_nApplyStart + a - 1;
+			if( nIndex >= m_nApplyCount )
+			{
+				m_pApply[ a ]->DrawD3DText( "", 0 );
+				continue;
+			}
+
+			char szRow[ 96 ];
+			_snprintf( szRow, sizeof( szRow ) - 1, "%s%s",
+					   ( nIndex == m_nApplySel ) ? "> " : "  ", m_szApplyNick[ nIndex ] );
+			szRow[ sizeof( szRow ) - 1 ]	= '\0';
+			m_pApply[ a ]->DrawD3DText( szRow, strlen( szRow ), DT_LEFT, D3D_TEXT_NORMAL, false );
+		}
 	}
 
 	if( m_pChat[ 0 ] && m_bHaveClan )
@@ -725,7 +978,8 @@ LTBOOL CScreenClan::Render( HSURFACE hDestSurf )
 		{
 			for( int v = 0; v < CLAN_MAX_LIST_ROWS; v++ )
 			{
-				if( v >= m_nListCount )
+				int nIndex	= m_nListStart + v;
+				if( nIndex >= m_nListCount )
 				{
 					m_pList[ v ]->DrawD3DText( "", 0 );
 					continue;
@@ -733,8 +987,9 @@ LTBOOL CScreenClan::Render( HSURFACE hDestSurf )
 
 				char szRow[ 96 ];
 				_snprintf( szRow, sizeof( szRow ) - 1, "%s%s (%d/%d)",
-						   ( v == m_nListSel ) ? "> " : "  ",
-						   m_szListName[ v ], m_nListMembers[ v ], m_nListMax[ v ] );
+						   ( nIndex == m_nListSel ) ? "> " : "  ",
+						   m_szListName[ nIndex ], m_nListMembers[ nIndex ], m_nListMax[ nIndex ] );
+				szRow[ sizeof( szRow ) - 1 ]	= '\0';
 				m_pList[ v ]->DrawD3DText( szRow, strlen( szRow ), DT_LEFT, D3D_TEXT_NORMAL, false );
 			}
 		}
@@ -764,20 +1019,22 @@ uint32 CScreenClan::OnCommand( uint32 dwCommand, uint32 dwParam1, uint32 dwParam
 
 	case CMD_CLAN_APP_PREV :
 		{
-			if( m_nApplyCount > 0 )
+			if( m_nApplyTotal > 0 )
 			{
 				m_nApplySel--;
-				if( m_nApplySel < 0 ) m_nApplySel = m_nApplyCount - 1;
+				if( m_nApplySel < 0 ) m_nApplySel = m_nApplyTotal - 1;
+				m_nApplyStart	= ( m_nApplySel / ( CLAN_MAX_APPLY_ROWS - 1 ) ) * ( CLAN_MAX_APPLY_ROWS - 1 );
 			}
 		}
 		break;
 
 	case CMD_CLAN_APP_NEXT :
 		{
-			if( m_nApplyCount > 0 )
+			if( m_nApplyTotal > 0 )
 			{
 				m_nApplySel++;
-				if( m_nApplySel >= m_nApplyCount ) m_nApplySel = 0;
+				if( m_nApplySel >= m_nApplyTotal ) m_nApplySel = 0;
+				m_nApplyStart	= ( m_nApplySel / ( CLAN_MAX_APPLY_ROWS - 1 ) ) * ( CLAN_MAX_APPLY_ROWS - 1 );
 			}
 		}
 		break;
@@ -900,21 +1157,40 @@ uint32 CScreenClan::OnCommand( uint32 dwCommand, uint32 dwParam1, uint32 dwParam
 
 	case CMD_CLAN_LIST_PREV :
 		{
-			if( m_nListCount > 0 )
+			if( m_nListTotal > 0 )
 			{
 				m_nListSel--;
-				if( m_nListSel < 0 ) m_nListSel = m_nListCount - 1;
+				if( m_nListSel < 0 ) m_nListSel = m_nListTotal - 1;
+				m_nListStart	= ( m_nListSel / CLAN_MAX_LIST_ROWS ) * CLAN_MAX_LIST_ROWS;
 			}
 		}
 		break;
 
 	case CMD_CLAN_LIST_NEXT :
 		{
-			if( m_nListCount > 0 )
+			if( m_nListTotal > 0 )
 			{
 				m_nListSel++;
-				if( m_nListSel >= m_nListCount ) m_nListSel = 0;
+				if( m_nListSel >= m_nListTotal ) m_nListSel = 0;
+				m_nListStart	= ( m_nListSel / CLAN_MAX_LIST_ROWS ) * CLAN_MAX_LIST_ROWS;
 			}
+		}
+		break;
+
+	case CMD_CLAN_MEMBER_PREV :
+		{
+			m_nMemberStart	-= CLAN_MAX_MEMBER_ROWS;
+			if( m_nMemberStart < 0 ) m_nMemberStart = 0;
+		}
+		break;
+
+	case CMD_CLAN_MEMBER_NEXT :
+		{
+			int nLastPage	= ( ( m_nMemberCount - 1 ) / CLAN_MAX_MEMBER_ROWS ) * CLAN_MAX_MEMBER_ROWS;
+			if( nLastPage < 0 ) nLastPage = 0;
+
+			m_nMemberStart	+= CLAN_MAX_MEMBER_ROWS;
+			if( m_nMemberStart > nLastPage ) m_nMemberStart = nLastPage;
 		}
 		break;
 
@@ -981,46 +1257,44 @@ void CScreenClan::AddChatLine( const char * i_pNick, const char * i_pText )
 }
 
 //
-// clanNo|name|memberCount|maxMember  per row, rows separated by CR
+// clanNo|name|memberCount|maxMember per row, paged the same way.
 //
 void CScreenClan::SetClanList( const char * i_pTable )
 {
 	m_nListCount	= 0;
+	m_nListTotal	= 0;
+	m_nListStart	= 0;
 	m_nListSel		= 0;
-
-	for( int v = 0; v < CLAN_MAX_LIST_ROWS; v++ )
-	{
-		m_szListName[ v ][ 0 ]	= '\0';
-		m_nListNo[ v ]			= 0;
-		m_nListMembers[ v ]		= 0;
-		m_nListMax[ v ]			= 0;
-	}
 
 	if( i_pTable == NULL || i_pTable[ 0 ] == '\0' ) return;
 
-	char	szWork[ 2048 ];
+	char	szWork[ 4096 ];
 	strncpy( szWork, i_pTable, sizeof( szWork ) - 1 );
 	szWork[ sizeof( szWork ) - 1 ]	= '\0';
 
-	char *	pRow	= strtok( szWork, "\r\n" );
-	while( pRow != NULL && m_nListCount < CLAN_MAX_LIST_ROWS )
+	static CLAN_ROW	s_stRow[ CLAN_LIST_CAPACITY ];
+
+	int	nStart	= 0;
+	int	nTotal	= 0;
+	int	nRows	= ClanParseTable( szWork, s_stRow, CLAN_LIST_CAPACITY, & nStart, & nTotal );
+
+	if( nStart <= 0 ) m_nListCount = 0;
+	m_nListTotal	= nTotal;
+
+	for( int r = 0; r < nRows; r++ )
 	{
-		char *	pNo		= strtok( pRow, "|" );
-		char *	pName	= strtok( NULL, "|" );
-		char *	pCount	= strtok( NULL, "|" );
-		char *	pMax	= strtok( NULL, "\r\n" );
+		int nIndex	= nStart + r;
+		if( nIndex < 0 || nIndex >= CLAN_LIST_CAPACITY ) continue;
+		if( s_stRow[ r ].nField < 2 ) continue;
 
-		if( pNo != NULL && pName != NULL )
-		{
-			m_nListNo[ m_nListCount ]		= atoi( pNo );
-			strncpy( m_szListName[ m_nListCount ], pName, CLAN_LIST_NAME_LEN - 1 );
-			m_szListName[ m_nListCount ][ CLAN_LIST_NAME_LEN - 1 ]	= '\0';
-			m_nListMembers[ m_nListCount ]	= pCount ? atoi( pCount ) : 0;
-			m_nListMax[ m_nListCount ]		= pMax ? atoi( pMax ) : 0;
-			m_nListCount++;
-		}
+		m_nListNo[ nIndex ]		= atoi( s_stRow[ r ].szField[ 0 ] );
+		strncpy( m_szListName[ nIndex ], s_stRow[ r ].szField[ 1 ], CLAN_LIST_NAME_LEN - 1 );
+		m_szListName[ nIndex ][ CLAN_LIST_NAME_LEN - 1 ]	= '\0';
+		m_nListMembers[ nIndex ]	= ( s_stRow[ r ].nField > 2 ) ? atoi( s_stRow[ r ].szField[ 2 ] ) : 0;
+		m_nListMax[ nIndex ]		= ( s_stRow[ r ].nField > 3 ) ? atoi( s_stRow[ r ].szField[ 3 ] ) : 0;
 
-		pRow	= strtok( NULL, "\r\n" );
+		if( nIndex + 1 > m_nListCount )		m_nListCount	= nIndex + 1;
+		if( m_nListTotal < m_nListCount )	m_nListTotal	= m_nListCount;
 	}
 }
 
@@ -1035,6 +1309,10 @@ void CScreenClan::UpdateButtons()
 
 	if( m_pBtnPrev )		m_pBtnPrev->Show( bInClan );
 	if( m_pBtnNext )		m_pBtnNext->Show( bInClan );
+
+	bool	bMoreMembers	= ( bInClan && m_nMemberTotal > CLAN_MAX_MEMBER_ROWS );
+	if( m_pBtnMemPrev )		m_pBtnMemPrev->Show( bMoreMembers );
+	if( m_pBtnMemNext )		m_pBtnMemNext->Show( bMoreMembers );
 	if( m_pBtnApprove )		m_pBtnApprove->Show( bInClan );
 	if( m_pBtnReject )		m_pBtnReject->Show( bInClan );
 	if( m_pBtnChat )		m_pBtnChat->Show( bInClan );
@@ -1134,10 +1412,17 @@ LTBOOL CScreenClan::OnLButtonDown( int x, int y )
 
 		if( x >= nLeft && x <= nLeft + 170 && y >= nTop )
 		{
+			//
+			// The click is a row on screen, the roster index is that row plus
+			// the window's first row.
+			//
 			int nRow	= ( y - nTop ) / CLAN_ROW_H;
-			if( nRow >= 0 && nRow < m_nMemberCount && m_szMemberUserNo[ nRow ][ 0 ] != '\0' )
+			int nIndex	= m_nMemberStart + nRow;
+
+			if( nRow >= 0 && nRow < CLAN_MAX_MEMBER_ROWS && nIndex < m_nMemberCount &&
+				m_szMemberUserNo[ nIndex ][ 0 ] != '\0' )
 			{
-				g_Network.CS_ClanProfile( m_szMemberUserNo[ nRow ] );
+				g_Network.CS_ClanProfile( m_szMemberUserNo[ nIndex ] );
 				return LTTRUE;
 			}
 		}
