@@ -1,0 +1,259 @@
+diff --git a/GameServer/NoneResponser/OnServerStart.cpp b/GameServer/NoneResponser/OnServerStart.cpp
+index 09a085d..f39ad17 100644
+--- a/GameServer/NoneResponser/OnServerStart.cpp
++++ b/GameServer/NoneResponser/OnServerStart.cpp
+@@ -90,6 +90,34 @@ OnServerStart::OnResponse( IQUERY * i_pQuery )
+ 		return;
+ 	}
+ 
++	//////////////////////////////////////////////////////////
++	//
++	// The startup sweep, before anything can log in: clear MB_USR.login_flag
++	// for every account. A server that was killed with a player connected never
++	// ran that player's logout, so the flag stayed set and SP_GS_MB_LOGIN now
++	// answers 1 for them - the player is locked out of their own account until
++	// someone clears it by hand. At process start no session can be live, so the
++	// flag is stale by definition and clearing it is safe.
++	//
++	try
++	{
++		INT nSweep				= -99;
++		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( SERVER::E_CODE::REQ_LOGIN_CLEAR );
++
++		pQuery->GetLog().Printf( "\r\n" );
++
++		Dispatcher::ICONSOLE()->Output( pQuery->GetLog() );
++
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_GM_LOGIN_CLEAR_U" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nSweep, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery );
++	}
++	catch( ... )
++	{
++		::Dispatcher::ICONSOLE()->Output( STRING( "Dev\tlogin sweep could not be issued\r\n" ) );
++	}
++
+ 	//////////////////////////////////////////////////////////
+ 
+ 	try
+diff --git a/GameServer/NoneResponser/Provider.cpp b/GameServer/NoneResponser/Provider.cpp
+index a210bdd..47ed199 100644
+--- a/GameServer/NoneResponser/Provider.cpp
++++ b/GameServer/NoneResponser/Provider.cpp
+@@ -41,6 +41,39 @@ Provider::OnResponse( IQUERY * i_pQuery )
+ 		OnServerConnections::OnResponse( i_pQuery );
+ 		return;
+ 
++	case Query::Server::E_CODE::REQ_LOGIN_CLEAR :
++		{
++			//
++			// The startup sweep. It clears MB_USR.login_flag for every account,
++			// because a session cannot be live in a process that has just
++			// started, and a server that died with a player connected leaves
++			// that flag set: SP_GS_MB_LOGIN then answers 1 for that account and
++			// the player cannot get back in until someone clears it by hand.
++			//
++			INT nRtn		= -99;
++			try
++			{
++				nRtn		= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_sp_rtn" ) );
++			}
++			catch( ... )
++			{
++				nRtn		= -99;
++			}
++			if( i_pQuery->GetResult() == IQUERY::E_RESULT::FAIL )
++			{
++				nRtn		= -99;
++			}
++
++			STRING strDbLog;
++			strDbLog.Printf( "DB\t%s\t%s\t%d\t%s",
++								::Dispatcher::ITIME()->GetTime().GetCSTR(),
++								"SP_GS_GM_LOGIN_CLEAR_U",
++								nRtn,
++								i_pQuery->GetLog().GetCSTR() );
++			::Dispatcher::ICONSOLE()->Write( strDbLog );
++		}
++		return;
++
+ 	case Query::Server::E_CODE::REQ_RANK :
+ 		OnRank::OnResponse( i_pQuery );
+ 		return;
+diff --git a/GameServer/Query.h b/GameServer/Query.h
+index 5d56859..775796d 100644
+--- a/GameServer/Query.h
++++ b/GameServer/Query.h
+@@ -1,85 +1,86 @@
+-#pragma once
+-
+-#include "../System.h"
+-
+-namespace GameServer {		namespace Query {
+-
+-struct Session
+-{
+-	struct E_CODE {			enum ENUM {
+-		REQ_LOGIN			= 100,
+-		REQ_LOGIN_NETMARBLE,
+-		REQ_NICK,
+-		REQ_CHARACTER,
+-		NOT_LOGOUT,
+-
+-	}; /* ENUM */			}; /* E_CODE */
+-};
+-
+-struct Result
+-{
+-	struct E_CODE {			enum ENUM {
+-		REQ_READ			= 200,
+-		REQ_RECORD,
+-		REQ_GAME,
+-
+-	}; /* ENUM */			}; /* E_CODE */
+-};
+-
+-struct Server
+-{
+-	struct E_CODE {			enum ENUM {
+-		REQ_START			= 300,
+-		REQ_LEVEL,
+-		NOT_CONNECTIONS,
+-
+-		REQ_RANK,
+-	}; /* ENUM */			}; /* E_CODE */
+-
+-	static CULONG			s_nLevelLength
+-							= 2000;
+-};
+-
+-//
+-// The item service (700-738). These numbers only have to be unique among the
+-// server's own query codes: the dispatcher hands the response back to the
+-// player's current state, which routes it by code.
+-//
+-struct Shop
+-{
+-	struct E_CODE {			enum ENUM {
+-		REQ_STATE			= 400,
+-		REQ_BUY,
+-		REQ_DISCARD,
+-		REQ_EQUIP,
+-		REQ_UNEQUIP,
+-		REQ_EQUIPPED,
+-	};	/* ENUM */			};	/* E_CODE */
+-};
+-
+-struct Clan
+-{
+-	struct E_CODE {			enum ENUM {
+-		// 500, not 400: Query::Shop already owns 400-405, and a shared code
+-		// made OnShop::OnResponse answer a clan query with a shop packet.
+-		REQ_CREATE			= 500,
+-		REQ_INFO,
+-		REQ_MEMBERS,
+-		REQ_APPLY,
+-		REQ_JOIN,
+-		REQ_LEAVE,
+-		REQ_NOTICE,
+-		REQ_APPLY_LIST,
+-		REQ_REJECT,
+-		REQ_PROFILE,
+-		REQ_KICK,
+-		REQ_RENAME,
+-		// the client's own clan commands, pass 2
+-		REQ_ACCEPT,
+-		REQ_EMBLEM,
+-		REQ_MARK,
+-		REQ_EFFECT,
+-	}; /* ENUM */			}; /* E_CODE */
+-};
+-
++#pragma once
++
++#include "../System.h"
++
++namespace GameServer {		namespace Query {
++
++struct Session
++{
++	struct E_CODE {			enum ENUM {
++		REQ_LOGIN			= 100,
++		REQ_LOGIN_NETMARBLE,
++		REQ_NICK,
++		REQ_CHARACTER,
++		NOT_LOGOUT,
++
++	}; /* ENUM */			}; /* E_CODE */
++};
++
++struct Result
++{
++	struct E_CODE {			enum ENUM {
++		REQ_READ			= 200,
++		REQ_RECORD,
++		REQ_GAME,
++
++	}; /* ENUM */			}; /* E_CODE */
++};
++
++struct Server
++{
++	struct E_CODE {			enum ENUM {
++		REQ_START			= 300,
++		REQ_LEVEL,
++		NOT_CONNECTIONS,
++
++		REQ_RANK,
++		REQ_LOGIN_CLEAR,
++	}; /* ENUM */			}; /* E_CODE */
++
++	static CULONG			s_nLevelLength
++							= 2000;
++};
++
++//
++// The item service (700-738). These numbers only have to be unique among the
++// server's own query codes: the dispatcher hands the response back to the
++// player's current state, which routes it by code.
++//
++struct Shop
++{
++	struct E_CODE {			enum ENUM {
++		REQ_STATE			= 400,
++		REQ_BUY,
++		REQ_DISCARD,
++		REQ_EQUIP,
++		REQ_UNEQUIP,
++		REQ_EQUIPPED,
++	};	/* ENUM */			};	/* E_CODE */
++};
++
++struct Clan
++{
++	struct E_CODE {			enum ENUM {
++		// 500, not 400: Query::Shop already owns 400-405, and a shared code
++		// made OnShop::OnResponse answer a clan query with a shop packet.
++		REQ_CREATE			= 500,
++		REQ_INFO,
++		REQ_MEMBERS,
++		REQ_APPLY,
++		REQ_JOIN,
++		REQ_LEAVE,
++		REQ_NOTICE,
++		REQ_APPLY_LIST,
++		REQ_REJECT,
++		REQ_PROFILE,
++		REQ_KICK,
++		REQ_RENAME,
++		// the client's own clan commands, pass 2
++		REQ_ACCEPT,
++		REQ_EMBLEM,
++		REQ_MARK,
++		REQ_EFFECT,
++	}; /* ENUM */			}; /* E_CODE */
++};
++
+ } /* Query */				} /* GameServer */
+\ No newline at end of file
