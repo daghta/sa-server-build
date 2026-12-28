@@ -303,7 +303,7 @@ Lobby::sendClanResult( Memento * i_pMemento, unsigned char i_byResult )
 	// name out of the frame for its success text. 800 lands in the block that
 	// prints "Unknown Packet Command".
 	//
-	CClan * pSender			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
+	::GameServer::Clan::CClan * pSender	= ::GameServer::Clan::FindByUser( i_pMemento->GetUserNo().GetCSTR() );
 	if( pSender != NULL )	pAck->SetName( pSender->szName );
 
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );

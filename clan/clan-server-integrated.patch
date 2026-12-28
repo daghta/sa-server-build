@@ -1255,7 +1255,7 @@ index 0000000..5020d29
 +} /* Clan */				} /* Service */				} /* Packet */
 +
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index 3ed6c41..163f341 100644
+index 3ed6c41..afba01a 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
 @@ -1,432 +1,1941 @@
@@ -2006,7 +2006,7 @@ index 3ed6c41..163f341 100644
 +	// name out of the frame for its success text. 800 lands in the block that
 +	// prints "Unknown Packet Command".
 +	//
-+	CClan * pSender			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++	::GameServer::Clan::CClan * pSender	= ::GameServer::Clan::FindByUser( i_pMemento->GetUserNo().GetCSTR() );
 +	if( pSender != NULL )	pAck->SetName( pSender->szName );
 +
 +	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
