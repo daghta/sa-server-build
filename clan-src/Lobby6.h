@@ -62,6 +62,14 @@ private:
 	void					onClanSearchText( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanEmblemUpdate( Memento * i_pMemento );
 	void					onClanRename( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanInviteAccept( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanMemberListSel( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanEmblemCreate( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanSetEffect( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanChangeMark( Memento * i_pMemento, PACKET * i_pPacket );
+	void					sendClanInfoNow( Memento * i_pMemento, int i_nMyRank );
+	void					sendClanMembers( Memento * i_pMemento, const char * i_pRows );
+	void					sendClanSearch( Memento * i_pMemento, const char * i_pRows );
 
 	template< class T >
 	void					sendClanPages( Memento * i_pMemento, const char * i_pRows );

@@ -30,6 +30,22 @@ CREATE TABLE [dbo].[CLAN](
 ) ON [PRIMARY]
 GO
 
+--
+-- The four numbers the client carries for a clan mark (two background ids, two
+-- emblem ids) and the clan effect. Additive and guarded, so this migration can
+-- run again on a database that already has them, and nothing here changes the
+-- columns the earlier work relies on.
+--
+IF COL_LENGTH('dbo.CLAN', 'mark_back_id') IS NULL
+	ALTER TABLE [dbo].[CLAN] ADD [mark_back_id] [int] NOT NULL CONSTRAINT [DF_CLAN_markback] DEFAULT (0)
+GO
+IF COL_LENGTH('dbo.CLAN', 'emblem_id') IS NULL
+	ALTER TABLE [dbo].[CLAN] ADD [emblem_id] [int] NOT NULL CONSTRAINT [DF_CLAN_emblem] DEFAULT (0)
+GO
+IF COL_LENGTH('dbo.CLAN', 'effect_id') IS NULL
+	ALTER TABLE [dbo].[CLAN] ADD [effect_id] [int] NOT NULL CONSTRAINT [DF_CLAN_effect] DEFAULT (0)
+GO
+
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UQ_CLAN_name')
 CREATE UNIQUE NONCLUSTERED INDEX [UQ_CLAN_name] ON [dbo].[CLAN]([clan_name] ASC) ON [PRIMARY]
 GO
@@ -165,7 +181,9 @@ BEGIN
 
 	SELECT @o_result_str = @o_result_str + CAST(C.clan_no AS varchar(10)) + '|' + C.clan_name + '|' +
 	       C.leader_no + '|' + ISNULL(C.clan_notice, N'') + '|' + CAST(C.mark_index AS varchar(10)) + '|' +
-	       CAST(C.max_member AS varchar(10)) + '|' + CAST(M.clan_rank AS varchar(10)) + CHAR(13)
+	       CAST(C.max_member AS varchar(10)) + '|' + CAST(M.clan_rank AS varchar(10)) + '|' +
+	       CAST(ISNULL(C.mark_back_id, 0) AS varchar(10)) + '|' + CAST(ISNULL(C.emblem_id, 0) AS varchar(10)) + '|' +
+	       CAST(ISNULL(C.effect_id, 0) AS varchar(10)) + CHAR(13)
 	FROM CLAN C INNER JOIN CLAN_MEMBER M ON M.clan_no = C.clan_no
 	WHERE M.user_no = @i_user_no
 
@@ -288,6 +306,47 @@ BEGIN
 		SET @o_sp_rtn = -1
 		RETURN
 	END
+END
+GO
+
+IF OBJECT_ID('dbo.SP_GS_CLAN_MARK_U', 'P') IS NOT NULL DROP PROCEDURE [dbo].[SP_GS_CLAN_MARK_U]
+GO
+CREATE PROCEDURE [dbo].[SP_GS_CLAN_MARK_U]
+	@i_clan_no   int,
+	@i_mark      int,
+	@i_back_id   int,
+	@i_emblem_id int,
+	@o_result_str varchar(8000) OUTPUT,
+	@o_sp_rtn    int OUTPUT
+AS
+BEGIN
+	SET NOCOUNT ON
+	SET @o_sp_rtn = 0
+	SET @o_result_str = ''
+
+	UPDATE CLAN SET mark_index = @i_mark, mark_back_id = @i_back_id, emblem_id = @i_emblem_id
+	WHERE clan_no = @i_clan_no
+
+	IF @@ROWCOUNT <> 1 SET @o_sp_rtn = -1
+END
+GO
+
+IF OBJECT_ID('dbo.SP_GS_CLAN_EFFECT_U', 'P') IS NOT NULL DROP PROCEDURE [dbo].[SP_GS_CLAN_EFFECT_U]
+GO
+CREATE PROCEDURE [dbo].[SP_GS_CLAN_EFFECT_U]
+	@i_clan_no   int,
+	@i_effect    int,
+	@o_result_str varchar(8000) OUTPUT,
+	@o_sp_rtn    int OUTPUT
+AS
+BEGIN
+	SET NOCOUNT ON
+	SET @o_sp_rtn = 0
+	SET @o_result_str = ''
+
+	UPDATE CLAN SET effect_id = @i_effect WHERE clan_no = @i_clan_no
+
+	IF @@ROWCOUNT <> 1 SET @o_sp_rtn = -1
 END
 GO
 

@@ -1,9 +1,9 @@
 diff --git a/GameServer/Player/State/Login/ClanMgr.h b/GameServer/Player/State/Login/ClanMgr.h
 new file mode 100644
-index 0000000..661529c
+index 0000000..9b3b1fc
 --- /dev/null
 +++ b/GameServer/Player/State/Login/ClanMgr.h
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,412 @@
 +#pragma once
 +
 +#include <string.h>
@@ -79,6 +79,15 @@ index 0000000..661529c
 +	char					szLeader[ s_nUserNoLen ];
 +	char					szNotice[ s_nNoticeLen ];
 +	int						nMarkIndex;
++	//
++	// The client carries the clan mark as four numbers - two background ids
++	// and two emblem ids - and reads the same four back out of its clan info.
++	// nMarkIndex keeps the pair the database has always stored (back * 100 +
++	// emblem); the other two, and the clan effect, are the client's own fields.
++	//
++	int						nMarkBackId;
++	int						nEmblemId;
++	int						nEffectId;
 +	int						nMaxMember;
 +	int						nCount;
 +	Member					stMembers[ s_nMaxMembers ];
@@ -409,10 +418,10 @@ index 0000000..661529c
 +} /* CClan */				} /* GameServer */
 diff --git a/GameServer/Player/State/Login/ClanPacket.h b/GameServer/Player/State/Login/ClanPacket.h
 new file mode 100644
-index 0000000..fa9ce5b
+index 0000000..5020d29
 --- /dev/null
 +++ b/GameServer/Player/State/Login/ClanPacket.h
-@@ -0,0 +1,478 @@
+@@ -0,0 +1,832 @@
 +#pragma once
 +
 +#include "../../../../Jolyo/NJean/Application/Packet.h"
@@ -889,37 +898,832 @@ index 0000000..fa9ce5b
 +	char					m_strTable[ 2048 ];
 +};
 +
++//
++// ---- the client's own clan wire -------------------------------------------
++//
++// The shipped client does not know 800-818. Its clan namespace is 5xx: it sends
++// the requests in the low 5xx range and reads its answers from the codes below.
++// Every offset here was measured from the client's receive handlers, not guessed:
++// the handler that reads the field is named beside it. A code the client does not
++// dispatch lands in the block that prints "[ERROR] Unknown Packet Command", which
++// is what every 8xx clan reply does today.
++//
++// The offsets are from the start of the frame, so +4 is the first byte after the
++// two-word header, and the compiler's own alignment supplies the padding the
++// client skips (a byte at +4 is followed by a dword at +8).
++//
++
++//
++// 520, the generic clan answer. Byte result at +4; the client reads a clan name
++// at +0x44 for the success text "Congratulations! Clan '%s' has been created
++// successfully!" (block 0x10157aa3).
++//
++struct SN_ClanResult
++:	public					CPacket
++{
++	enum					{ s_nCode = 520 };
++
++	unsigned char			m_byResult;
++	unsigned char			m_byPad[ 0x44 - 5 ];
++	char					m_strName[ 41 ];
++	unsigned char			m_byPad2;
++
++	void					SetName( const char * i_strName )
++	{
++		int i;
++		for( i = 0; i < 41; i++ )
++		{
++			m_strName[ i ]	= i_strName[ i ];
++			if( m_strName[ i ] == '\0' ) break;
++		}
++		m_strName[ 40 ]		= '\0';
++	}
++};
++
++//
++// 538, a clan chat line: the text at +4, which the client formats with "[%s]     "
++// (block 0x101556a8). The window keeps chat and notices on this one line.
++//
++struct SN_ClanChat
++:	public					CPacket
++{
++	enum					{ s_nCode = 538 };
++
++	void					SetText( const char * pText )
++	{
++		int i;
++		for( i = 0; i < 200; i++ )
++		{
++			m_strText[ i ]	= pText[ i ];
++			if( m_strText[ i ] == '\0' ) break;
++		}
++		m_strText[ 200 - 1 ] = '\0';
++		this->SetLength( sizeof( SN_ClanChat ) - ( 200 - 1 - i ) );
++	}
++	char					m_strText[ 200 ];
++};
++
++//
++// 540, the clan window's contents. The client reads, in this order (block
++// 0x1015575a): the clan name at +4 (41), the owner at +0x2d (41), the notice at
++// +0x56 (200), then Members +0x120, Win +0x124, Lose +0x128, OwnerGrade +0x12c,
++// EmblemBack +0x130, Emblem +0x138, EmblemBackId +0x13c, EmblemId +0x140.
++// It is 324 bytes, so the transport splits it into 200-byte assemble frames,
++// which is the normal path for a packet this size on this client.
++//
++struct SN_ClanInfo
++:	public					CPacket
++{
++	enum					{ s_nCode = 540 };
++
++	char					m_strName[ 41 ];		// +4
++	char					m_strOwner[ 41 ];		// +0x2d
++	char					m_strNotice[ 200 ];		// +0x56
++	unsigned char			m_byPad[ 2 ];			// +0x11e
++	int						m_nMembers;				// +0x120
++	int						m_nWin;					// +0x124
++	int						m_nLose;				// +0x128
++	int						m_nOwnerGrade;			// +0x12c
++	int						m_nEmblemBack;			// +0x130
++	int						m_nReserved;			// +0x134, read by nothing the client logs
++	int						m_nEmblem;				// +0x138
++	int						m_nEmblemBackId;		// +0x13c
++	int						m_nEmblemId;			// +0x140
++};
++
++//
++// 545, the answer to an invite accept: result at +4, the clan name at +5
++// (block 0x10154eaf, "[NETWORK] Received Clan Invite Ack - Result: %d").
++//
++struct SN_InviteAck
++:	public					CPacket
++{
++	enum					{ s_nCode = 545 };
++
++	unsigned char			m_byResult;
++	char					m_strName[ 41 ];
++	unsigned char			m_byPad;
++
++	void					SetName( const char * i_strName )
++	{
++		int i;
++		for( i = 0; i < 41; i++ )
++		{
++			m_strName[ i ]	= i_strName[ i ];
++			if( m_strName[ i ] == '\0' ) break;
++		}
++		m_strName[ 40 ]		= '\0';
++	}
++};
++
++//
++// 552, a member joined: the text at +4, which the client shows as
++// "%s has joined the clan" (block 0x10155154).
++//
++struct SN_ClanJoin
++:	public					CPacket
++{
++	enum					{ s_nCode = 552 };
++
++	void					SetText( const char * pText )
++	{
++		int i;
++		for( i = 0; i < 64; i++ )
++		{
++			m_strText[ i ]	= pText[ i ];
++			if( m_strText[ i ] == '\0' ) break;
++		}
++		m_strText[ 64 - 1 ] = '\0';
++		this->SetLength( sizeof( SN_ClanJoin ) - ( 64 - 1 - i ) );
++	}
++	char					m_strText[ 64 ];
++};
++
++//
++// 554, the answer to an emblem create: result at +4, background id at +8, logo
++// id at +0xc (block 0x1015621f, "Recv EmblemCreate - Result(%d) BG(%d) Logo(%d)").
++//
++struct SN_EmblemCreate
++:	public					CPacket
++{
++	enum					{ s_nCode = 554 };
++
++	unsigned char			m_byResult;
++	unsigned char			m_byPad[ 3 ];
++	int						m_nBack;
++	int						m_nLogo;
++};
++
++//
++// 583, the member list. Byte at +4 (the client switches on it over 0..3), the row
++// count at +8, and the rows themselves at +0xc (block 0x10156022, which hands the
++// text to 0x100af320 and then reads the count it leaves behind).
++//
++struct SN_ClanMembers
++:	public					CPacket
++{
++	enum					{ s_nCode = 583 };
++
++	unsigned char			m_byResult;
++	unsigned char			m_byPad[ 3 ];
++	int						m_nCount;
++	char					m_strTable[ 400 ];
++
++	void					SetTable( const char * pTable, int i_nCount )
++	{
++		int i;
++		for( i = 0; i < 400 - 1; i++ )
++		{
++			m_strTable[ i ]	= pTable[ i ];
++			if( m_strTable[ i ] == '\0' ) break;
++		}
++		m_strTable[ 400 - 1 ] = '\0';
++		m_nCount			= i_nCount;
++		this->SetLength( sizeof( SN_ClanMembers ) - ( 400 - 1 - i ) );
++	}
++};
++
++//
++// 585, the search answer: result at +4, then one clan record (block 0x10155211,
++// "Recv SC_SearchClan result=%d"). The window's search is a popup that shows one
++// clan - it carries BGSEARCH.dtx and a "Clan not found." line - so the server
++// answers one record and not a list.
++//
++struct SN_ClanSearch
++:	public					CPacket
++{
++	enum					{ s_nCode = 585 };
++
++	unsigned char			m_byResult;
++	unsigned char			m_byPad[ 3 ];
++	int						m_nClanNo;				// +8
++	int						m_nLeaderGrade;			// +0xc
++	int						m_nMembers;				// +0x10
++	int						m_nWin;					// +0x14
++	int						m_nLose;				// +0x18
++	int						m_nEmblemBack;			// +0x1c
++	int						m_nEmblem;				// +0x20
++	int						m_nEmblemBackId;		// +0x24
++	int						m_nEmblemId;			// +0x28
++	char					m_strName[ 21 ];		// +0x2c
++	char					m_strNotice[ 64 ];		// +0x41
++};
++
++//
++// 595, the answer to a clan effect: result at +4, the effect id at +8
++// (block 0x10154734, "Clan Effect #%d has been applied to your account!").
++//
++struct SN_ClanEffect
++:	public					CPacket
++{
++	enum					{ s_nCode = 595 };
++
++	unsigned char			m_byResult;
++	unsigned char			m_byPad[ 3 ];
++	int						m_nEffect;
++};
++
++//
++// 649, the answer to a clan mark change: result at +4, then the two background
++// ids at +8 and +0xc and the two emblem ids at +0x10 and +0x14 (handler
++// 0x10159890, "Recv ChangeClanMark - Result(%d) Back(%d/%d) Emblem(%d/%d)").
++//
++struct SN_ClanMark
++:	public					CPacket
++{
++	enum					{ s_nCode = 649 };
++
++	unsigned char			m_byResult;
++	unsigned char			m_byPad[ 3 ];
++	int						m_nBack1;
++	int						m_nBack2;
++	int						m_nEmblem1;
++	int						m_nEmblem2;
++};
++
++//
++// 673, the answer to a rename: result at +4, the new name at +5 (block
++// 0x101564ff, "Recv ChangeClanName - Result(%d) Clan(%s)").
++//
++struct SN_ClanName
++:	public					CPacket
++{
++	enum					{ s_nCode = 673 };
++
++	unsigned char			m_byResult;
++	char					m_strName[ 41 ];
++	unsigned char			m_byPad;
++
++	void					SetName( const char * i_strName )
++	{
++		int i;
++		for( i = 0; i < 41; i++ )
++		{
++			m_strName[ i ]	= i_strName[ i ];
++			if( m_strName[ i ] == '\0' ) break;
++		}
++		m_strName[ 40 ]		= '\0';
++	}
++};
++
++//
++// 674, the rename broadcast: "ClanNameChanged %s -> %s", the old name at +4 and
++// the new one at +0x2d (block 0x1015664a).
++//
++struct SN_ClanNameChanged
++:	public					CPacket
++{
++	enum					{ s_nCode = 674 };
++
++	char					m_strOld[ 41 ];
++	char					m_strNew[ 41 ];
++};
++
++//
++// ---- the five pass-2 requests, at the sizes the client builds ---------------
++//
++
++//
++// 546, 88 bytes: a byte at +4 and the clan name at +5 (builder 0x1014dcf0,
++// "Sending Clan Invite Accept for clan: %s").
++//
++struct CQ_InviteAccept
++:	public					CPacket
++{
++	enum					{ s_nCode = 546 };
++
++	unsigned char			m_byType;
++	char					m_strName[ 41 ];
++	unsigned char			m_byPad[ 88 - 4 - 1 - 41 ];
++};
++
++//
++// 582, 52 bytes: a dword at +4, the selector byte at +8 (the builder maps its
++// tab argument 0/1/2 to 1/3/2) and the name at +9 (builder 0x1014e040,
++// "Requesting clan member list").
++//
++struct CQ_MemberListSel
++:	public					CPacket
++{
++	enum					{ s_nCode = 582 };
++
++	int						m_nClanNo;
++	unsigned char			m_bySelector;
++	char					m_strName[ 41 ];
++	unsigned char			m_byPad[ 52 - 4 - 4 - 1 - 41 ];
++};
++
++//
++// 553, 12 bytes: background id at +4, logo id at +8, both 1..9 (the builder
++// rejects anything else with "Invalid background ID: %d (must be 1-9)").
++//
++struct CQ_EmblemCreate
++:	public					CPacket
++{
++	enum					{ s_nCode = 553 };
++
++	int						m_nBack;
++	int						m_nLogo;
++};
++
++//
++// 594, 8 bytes: the effect id at +4 ("Send SetClanEffect: %d").
++//
++struct CQ_SetClanEffect
++:	public					CPacket
++{
++	enum					{ s_nCode = 594 };
++
++	int						m_nEffect;
++};
++
++//
++// 648, 20 bytes: four dwords, the two background ids then the two emblem ids
++// ("CS_ChangeClanMark - Back:%d/%d Emblem:%d/%d").
++//
++struct CQ_ChangeMark
++:	public					CPacket
++{
++	enum					{ s_nCode = 648 };
++
++	int						m_nBack1;
++	int						m_nBack2;
++	int						m_nEmblem1;
++	int						m_nEmblem2;
++};
++
 +} /* Clan */				} /* Service */				} /* Packet */
 +
 diff --git a/GameServer/Player/State/Login/Lobby.cpp b/GameServer/Player/State/Login/Lobby.cpp
-index 3ed6c41..629e9ea 100644
+index 3ed6c41..163f341 100644
 --- a/GameServer/Player/State/Login/Lobby.cpp
 +++ b/GameServer/Player/State/Login/Lobby.cpp
-@@ -9,18 +9,76 @@
- #include "../CommonProcess/OnShop.h"
- #include "../../../IChannel.h"
- #include "../../../IServer.h"
+@@ -1,432 +1,1941 @@
+-#include "StdAfx.h"
+-
+-#include "./Lobby.h"
+-#include "./Ready.h"
+-#include "../Buff/BuffRoom.h"
+-#include "../Fin.h"
+-#include "../CommonProcess/OnWhisper.h"
+-#include "../CommonProcess/OnFind.h"
+-#include "../CommonProcess/OnShop.h"
+-#include "../../../IChannel.h"
+-#include "../../../IServer.h"
+-#include "../../../IRoom.h"
+-#include "../../../ICaster.h"
+-#include "../../../ILog.h"
+-#include "../../../Player/IResult.h"
+-
+-#include "../../../../Dispatcher/ITime.h"
+-#include "../../../../Share/Packet/Builder.h"
+-#include "../../../../Share/Packet/Service/Player.h"
+-#include "../../../../Share/Packet/Service/Room.h"
+-#include "../../../../Share/Packet/Service/Channel.h"
+-
+-namespace GameServer {		namespace Player {			namespace State {
+-namespace Login {
+-
+-Lobby::Lobby()
+-{
+-	this->install();
+-}
+-
+-Lobby::~Lobby()
+-{
+-	this->uninstall();
+-}
+-
+-CBOOL
+-Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
+-{
+-	namespace				R = ::Packet::Service::Room;
+-	namespace				C = ::Packet::Service::Channel;
+-	namespace				P = ::Packet::Service::Player;
+-	if( CommonProcess::OnShop::Handles( i_pPacket->GetCommand() ) == TRUE )
+-	{
+-		CommonProcess::OnShop::Execute( i_pMemento, i_pPacket );
+-		return TRUE;
+-	}
+-
+-	switch( i_pPacket->GetCommand() )
+-	{
+-	case C::CN_Away::s_nCode :
+-		this->onAwayChannel( i_pMemento );
+-		break;
+-
+-	case C::CQ_QuickJoin::s_nCode :
+-		this->onQuickChannel( i_pMemento, i_pPacket );
+-		break;
+-
+-	case R::CQ_Join::s_nCode :
+-		this->onJoinRoom( i_pMemento, i_pPacket );
+-		break;
+-
+-	case R::CQ_QuickJoin::s_nCode :
+-		this->onQuickJoinRoom( i_pMemento, i_pPacket );
+-		break;
+-
+-	case R::CQ_Create::s_nCode :
+-		this->onCreateRoom( i_pMemento, i_pPacket );
+-		break;
+-
+-	case P::CQ_Find::s_nCode :
+-		CommonProcess::OnFind::Execute( i_pMemento, i_pPacket );
+-		break;
+-
+-	case R::NN_Chat::s_nCode :
+-		this->onChat( i_pMemento, i_pPacket );
+-		break;
+-
+-	case P::NN_Whisper::s_nCode :
+-		CommonProcess::OnWhisper::Execute( i_pMemento, i_pPacket );
+-		break;
+-
+-	case P::CN_Info::s_nCode :
+-		this->onInfo( i_pMemento, i_pPacket );
+-		break;
+-
+-	default :
+-		return TRUE;
+-	}
+-
+-	return TRUE;
+-}
+-
+-void
+-Lobby::OnClose( Memento * i_pMemento )
+-{
+-	IChannel * pChannel		= i_pMemento->GetChannel();
+-	pChannel->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
+-	i_pMemento->SetRoom( NULL );
+-	i_pMemento->SetChannel( NULL );
+-
+-	i_pMemento->GetPlayer()->LogoutProcess();
+-	i_pMemento->SetState( FIN() );
+-}
+-
+-void
+-Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
+-{
+-	if( CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery ) == TRUE )
+-	{
+-		return;
+-	}
+-
+-	DEBUG_BREAK;
+-}
+-
+-inline void
+-Lobby::onAwayChannel( Memento * i_pMemento )
+-{
+-	namespace				C = ::Packet::Service::Channel;
+-
+-	IChannel * pChannel		= i_pMemento->GetChannel();
+-	pChannel->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
+-	i_pMemento->SetRoom( NULL );
+-	i_pMemento->SetChannel( NULL );
+-	i_pMemento->SetState( READY() );
+-
+-	C::SN_Info * pInfo		= ::Packet::Builder::Build<C::SN_Info>();
+-	pInfo->m_byChannelCount	= ISERVER()->GetChannelCount();
+-	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
+-
+-	pChannel				= ISERVER()->GetFirstChannel();
+-	while( pChannel != NULL )
+-	{
+-		C::SN_Enter * pNoti		= ::Packet::Builder::Build<C::SN_Enter>();
+-		pNoti->m_byIndex		= pChannel->GetIndex();
+-		pNoti->m_nMaxUser		= pChannel->GetMaxUser();
+-		pNoti->m_nCurrentUser	= pChannel->GetCurrentUser();
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+-		
+-		pChannel				= ISERVER()->GetNextChannel();
+-	}
+-}
+-
+-inline void
+-Lobby::onJoinRoom( Memento * i_pMemento, PACKET * i_pPacket )
+-{
+-	namespace				R = ::Packet::Service::Room;
+-	namespace				P = ::Packet::Service::Player;
+-	R::CQ_Join * pReq		= static_cast<R::CQ_Join *>( i_pPacket );
+-	R::SA_Join * pAck		= ::Packet::Builder::Build<R::SA_Join>();
+-
+-	IRoom * pRoom			= i_pMemento->GetChannel()->Search( pReq->m_nRoomIndex );
+-
+-	if( pRoom == NULL )
+-	{
+-		pAck->m_byResult	= R::SA_Join::E_RESULT::NOT_EXIST;
+-		pAck->m_nRoomIndex	= pReq->m_nRoomIndex;
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		return;
+-	}
+-
+-	switch( pRoom->IsJoinable( pReq->m_strPass ) )
+-	{
+-	case IRoom::E_JOIN::SUCCESS :
+-		break;
+-
+-	case IRoom::E_JOIN::FULL :
+-		pAck->m_byResult	= R::SA_Join::E_RESULT::FULL;
+-		pAck->m_nRoomIndex	= pReq->m_nRoomIndex;
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		return;
+-
+-	case IRoom::E_JOIN::WRONG_PASS :
+-		pAck->m_byResult	= R::SA_Join::E_RESULT::WRONG_PASS;
+-		pAck->m_nRoomIndex	= pReq->m_nRoomIndex;
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		return;
+-
+-	case IRoom::E_JOIN::PLAYING :
+-		pAck->m_byResult	= R::SA_Join::E_RESULT::PLAYING;
+-		pAck->m_nRoomIndex	= pReq->m_nRoomIndex;
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		return;
+-
+-	default :
+-		DEBUG_BREAK;
+-		break;
+-	}
+-
+-	i_pMemento->SetTeam( this->choiceTeam( pRoom ) );
+-
+-	pAck->m_byResult		= R::SA_Join::E_RESULT::SUCCESS;
+-	pAck->m_nRoomIndex		= pRoom->GetIndex();
+-	pAck->m_byPlayerCount	= pRoom->GetPlayerCount();
+-	pAck->m_byTeam			= i_pMemento->GetTeam();
+-	pAck->m_stOption		= pRoom->GetOption();
+-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-
+-	i_pMemento->SetReady( FALSE );
+-	pRoom->AddPlayer( i_pMemento->GetPlayer() );	
+-	pRoom->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
+-	i_pMemento->SetRoom( pRoom );
+-
+-	i_pMemento->SetState( Buff::BUFFROOM() );
+-}
+-
+-inline void
+-Lobby::onQuickJoinRoom( Memento * i_pMemento, PACKET * i_pPacket )
+-{
+-	namespace				R = ::Packet::Service::Room;
+-	namespace				P = ::Packet::Service::Player;
+-	R::CQ_QuickJoin * pReq	= static_cast<R::CQ_QuickJoin *>( i_pPacket );
+-	R::SA_QuickJoin * pAck	= ::Packet::Builder::Build<R::SA_QuickJoin>();
+-
+-	IRoom * pRoom			= this->findFreeRoom( i_pMemento );
+-
+-	if( pRoom == NULL )
+-	{
+-		pAck->m_byResult	= R::SA_QuickJoin::E_RESULT::FULL;
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		return;
+-	}
+-
+-	i_pMemento->SetTeam( this->choiceTeam( pRoom ) );
+-
+-	pAck->m_byResult		= R::SA_QuickJoin::E_RESULT::SUCCESS;
+-	pAck->m_nRoomIndex		= pRoom->GetIndex();
+-	pAck->m_byPlayerCount	= pRoom->GetPlayerCount();
+-	pAck->m_byTeam			= i_pMemento->GetTeam();
+-	pAck->m_stOption		= pRoom->GetOption();
+-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-
+-	i_pMemento->SetReady( FALSE );
+-	pRoom->AddPlayer( i_pMemento->GetPlayer() );	
+-	pRoom->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
+-	i_pMemento->SetRoom( pRoom );
+-
+-	i_pMemento->SetState( Buff::BUFFROOM() );
+-}
+-
+-inline void
+-Lobby::onCreateRoom( Memento * i_pMemento, PACKET * i_pPacket )
+-{
+-	namespace				R = ::Packet::Service::Room;
+-	namespace				P = ::Packet::Service::Player;
+-	R::CQ_Create * pReq		= static_cast<R::CQ_Create *>( i_pPacket );
+-
+-	typedef					::LogicObject::Room::Option::E_MODE
+-							E_MODE;
+-
+-	switch( pReq->m_stOption.GetMode() )
+-	{
+-	case E_MODE::RESPAWN :
+-	case E_MODE::BOMB :
+-		break;
+-
+-	default :
+-		{
+-			R::SA_Create * pAck	= ::Packet::Builder::Build<R::SA_Create>();
+-			pAck->m_byResult	= R::SA_Create::E_RESULT::FAIL;
+-			ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		}
+-		return;
+-	}
+-
+-	i_pMemento->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
+-
+-	IRoom * pRoom			= IRoom::IFACTORY()->Create( i_pMemento->GetChannel(), i_pMemento->GetPlayer(), pReq->m_strName, pReq->m_strPass, pReq->m_stOption );
+-	if( pRoom == NULL )
+-	{
+-		R::SA_Create * pAck	= ::Packet::Builder::Build<R::SA_Create>();
+-		pAck->m_byResult	= R::SA_Create::E_RESULT::FAIL;
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		return;
+-	}
+-	i_pMemento->SetRoom( pRoom );
+-
+-	i_pMemento->GetChannel()->AddRoom( pRoom );
+-
+-//	i_pMemento->SetTeam( this->choiceTeam( pRoom ) );
+-	i_pMemento->SetTeam( IPlayer::E_TEAM::RED );
+-	i_pMemento->SetReady( FALSE );
+-
+-	R::SA_Create * pAck		= ::Packet::Builder::Build<R::SA_Create>();
+-	pAck->m_byResult		= R::SA_Create::E_RESULT::SUCCESS;
+-	pAck->m_nIndex			= pRoom->GetIndex();
+-	pAck->m_byTeam			= i_pMemento->GetTeam();
+-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-
+-	i_pMemento->SetState( Buff::BUFFROOM() );
+-}
+-
+-inline Lobby::E_TEAM::ENUM
+-Lobby::choiceTeam( IRoom * i_pRoom )
+-{
+-	INT nRed				= 0;
+-	INT nBlue				= 0;
+-	IPlayer * pPlayer		= i_pRoom->GetFirstPlayer();
+-	while( pPlayer != NULL )
+-	{
+-		if( pPlayer->GetMemento()->GetTeam() == E_TEAM::RED )
+-		{
+-			nRed ++;
+-		}
+-		else
+-		{
+-			nBlue ++;
+-		}
+-		pPlayer				= i_pRoom->GetNextPlayer();
+-	}
+-	if( nRed <= nBlue )
+-	{
+-		return E_TEAM::RED;
+-	}
+-	else
+-	{
+-		return E_TEAM::BLUE;
+-	}
+-}
+-
+-inline IRoom *
+-Lobby::findFreeRoom( Memento * i_pMemento )
+-{
+-	IChannel * pChannel		= i_pMemento->GetChannel();
+-	IRoom * pRoom			= pChannel->GetFirstRoom();
+-	while( pRoom != NULL )
+-	{
+-		if( pRoom->GetOption().CanRunnableInBattle() == FALSE )
+-		{
+-			pRoom			= pChannel->GetNextRoom();
+-			continue;
+-		}
+-		if( pRoom->IsJoinable( IRoom::CPASS( "" ) ) == IRoom::E_JOIN::SUCCESS )
+-		{
+-			return pRoom;
+-		}
+-
+-		pRoom				= pChannel->GetNextRoom();
+-	}
+-
+-	pRoom			= pChannel->GetFirstRoom();
+-	while( pRoom != NULL )
+-	{
+-		if( pRoom->IsJoinable( IRoom::CPASS( "" ) ) == IRoom::E_JOIN::SUCCESS )
+-		{
+-			return pRoom;
+-		}
+-
+-		pRoom				= pChannel->GetNextRoom();
+-	}
+-	return NULL;
+-}
+-
+-inline void
+-Lobby::onChat( Memento * i_pMemento, PACKET * i_pPacket )
+-{
+-	typedef					::Packet::Service::Room::NN_Chat
+-							NN_CHAT;
+-	NN_CHAT * pRelay		= static_cast<NN_CHAT *>( i_pPacket );
+-
+-	ICASTER()->Cast( i_pMemento->GetRoom(), i_pMemento->GetPlayer(), pRelay );
+-
+-	STRING					strLog;
+-	strLog.Printf( "%s\tLOBBY CHAT\t%s\t%s\r\n",
+-							::Dispatcher::ITIME()->GetTime().GetCSTR(),
+-							i_pMemento->GetStock().GetNick(),
+-							pRelay->GetMessage() );
+-	ILog::IFACADE()->Chatting( strLog );
+-
+-}
+-
+-inline void
+-Lobby::onInfo( Memento * i_pMemento, PACKET * i_pPacket )
+-{
+-	namespace				P = ::Packet::Service::Player;
+-	Assert( i_pPacket->GetCommand() == P::CN_Info::s_nCode );
+-
+-	P::CN_Info * pReq		= static_cast<P::CN_Info *>( i_pPacket );
+-	IPlayer * pPlayer		= i_pMemento->GetRoom()->FindPlayer( pReq->m_nIndex );
+-	if( pPlayer == NULL )
+-	{
+-		return;
+-	}
+-
+-	typedef					::LogicObject::Player::Type::E_TEAM
+-							E_TEAM;
+-
+-	P::SN_Info * pAck		= ::Packet::Builder::Build<P::SN_Info>();
+-	pAck->m_nIndex			= pPlayer->GetIndex();
+-	pAck->m_stRed			= pPlayer->GetMemento()->GetCharacters()[ E_TEAM::RED ];
+-	pAck->m_stBlue			= pPlayer->GetMemento()->GetCharacters()[ E_TEAM::BLUE ];
+-	pAck->m_stResult		= * pPlayer->GetResult()->GetTotalResult();
+-
+-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-}
+-
+-inline void
+-Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
+-{
+-	namespace				C = ::Packet::Service::Channel;
+-	C::CQ_QuickJoin * pReq	= static_cast<C::CQ_QuickJoin *>( i_pPacket );
+-	C::SA_QuickJoin * pAck	= ::Packet::Builder::Build<C::SA_QuickJoin>();
+-
+-	IChannel * pChannel		= ISERVER()->Search( pReq->m_byChannelIndex );
+-	if( pChannel == NULL )
+-	{
+-		pAck->m_byResult	= C::SA_QuickJoin::E_RESULT::FAIL_WRONG_CHANNEL;
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		return;
+-	}
+-
+-	if( pChannel->GetMaxUser() == pChannel->GetCurrentUser() )
+-	{
+-		pAck->m_byResult	= C::SA_QuickJoin::E_RESULT::FAIL_CHANNEL_FULL;
+-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-		return;
+-	}
+-
+-	pAck->m_byResult		= C::SA_QuickJoin::E_RESULT::SUCCESS;
+-	pAck->m_nRoomCount		= pChannel->GetRoomCount();
+-	pAck->m_nUserCount		= pChannel->GetLobby()->GetPlayerCount();
+-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+-
+-	i_pMemento->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
+-	pChannel->GetLobby()->AddPlayer( i_pMemento->GetPlayer() );
+-	i_pMemento->SetRoom( pChannel->GetLobby() );
+-	i_pMemento->SetChannel( pChannel );
+-
+-}
+-
+-} /* Login */
+-} /* State */				} /* Player */				} /* GameServer */
+\ No newline at end of file
++#include "StdAfx.h"
++
++#include "./Lobby.h"
++#include "./Ready.h"
++#include "../Buff/BuffRoom.h"
++#include "../Fin.h"
++#include "../CommonProcess/OnWhisper.h"
++#include "../CommonProcess/OnFind.h"
++#include "../CommonProcess/OnShop.h"
++#include "../../../IChannel.h"
++#include "../../../IServer.h"
 +#include "../../../IPlayer.h"
- #include "../../../IRoom.h"
- #include "../../../ICaster.h"
- #include "../../../ILog.h"
- #include "../../../Player/IResult.h"
- 
++#include "../../../IRoom.h"
++#include "../../../ICaster.h"
++#include "../../../ILog.h"
++#include "../../../Player/IResult.h"
++
 +#include "../../../../Dispatcher/IConsole.h"
 +#include <stdarg.h>
- #include "../../../../Dispatcher/ITime.h"
- #include "../../../../Share/Packet/Builder.h"
- #include "../../../../Share/Packet/Service/Player.h"
- #include "../../../../Share/Packet/Service/Room.h"
- #include "../../../../Share/Packet/Service/Channel.h"
++#include "../../../../Dispatcher/ITime.h"
++#include "../../../../Share/Packet/Builder.h"
++#include "../../../../Share/Packet/Service/Player.h"
++#include "../../../../Share/Packet/Service/Room.h"
++#include "../../../../Share/Packet/Service/Channel.h"
 +#include "./ShopPacket.h"
 +#include "./ShopList.h"
 +#include "./ClanPacket.h"
 +#include "./ClanMgr.h"
 +#include "../../../../Dispatcher/IQuery.h"
 +#include "../../../Query.h"
- 
- namespace GameServer {		namespace Player {			namespace State {
++
++namespace GameServer {		namespace Player {			namespace State {
 +namespace {
 +
 +//
@@ -969,22 +1773,70 @@ index 3ed6c41..629e9ea 100644
 +
 +} /* anonymous */
 +
- namespace Login {
- 
- Lobby::Lobby()
-@@ -39,6 +97,8 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
- 	namespace				R = ::Packet::Service::Room;
- 	namespace				C = ::Packet::Service::Channel;
- 	namespace				P = ::Packet::Service::Player;
++namespace Login {
++
++Lobby::Lobby()
++{
++	this->install();
++}
++
++Lobby::~Lobby()
++{
++	this->uninstall();
++}
++
++CBOOL
++Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				R = ::Packet::Service::Room;
++	namespace				C = ::Packet::Service::Channel;
++	namespace				P = ::Packet::Service::Player;
 +	// the shop and inventory commands (700-738) are answered here: without
 +	// this dispatch the lobby drops them and the client waits for nothing
- 	if( CommonProcess::OnShop::Handles( i_pPacket->GetCommand() ) == TRUE )
- 	{
- 		CommonProcess::OnShop::Execute( i_pMemento, i_pPacket );
-@@ -83,6 +143,94 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
- 		this->onInfo( i_pMemento, i_pPacket );
- 		break;
- 
++	if( CommonProcess::OnShop::Handles( i_pPacket->GetCommand() ) == TRUE )
++	{
++		CommonProcess::OnShop::Execute( i_pMemento, i_pPacket );
++		return TRUE;
++	}
++
++	switch( i_pPacket->GetCommand() )
++	{
++	case C::CN_Away::s_nCode :
++		this->onAwayChannel( i_pMemento );
++		break;
++
++	case C::CQ_QuickJoin::s_nCode :
++		this->onQuickChannel( i_pMemento, i_pPacket );
++		break;
++
++	case R::CQ_Join::s_nCode :
++		this->onJoinRoom( i_pMemento, i_pPacket );
++		break;
++
++	case R::CQ_QuickJoin::s_nCode :
++		this->onQuickJoinRoom( i_pMemento, i_pPacket );
++		break;
++
++	case R::CQ_Create::s_nCode :
++		this->onCreateRoom( i_pMemento, i_pPacket );
++		break;
++
++	case P::CQ_Find::s_nCode :
++		CommonProcess::OnFind::Execute( i_pMemento, i_pPacket );
++		break;
++
++	case R::NN_Chat::s_nCode :
++		this->onChat( i_pMemento, i_pPacket );
++		break;
++
++	case P::NN_Whisper::s_nCode :
++		CommonProcess::OnWhisper::Execute( i_pMemento, i_pPacket );
++		break;
++
++	case P::CN_Info::s_nCode :
++		this->onInfo( i_pMemento, i_pPacket );
++		break;
++
 +	case ::Packet::Service::Item::CN_EnterShop::s_nCode :
 +		this->onEnterShop( i_pMemento );
 +		break;
@@ -1041,6 +1893,30 @@ index 3ed6c41..629e9ea 100644
 +		this->onClanRename( i_pMemento, i_pPacket );
 +		break;
 +
++	//
++	// The client's own clan commands, pass 2: the invite accept, the member
++	// list with its rank selector, the emblem, the clan effect and the mark.
++	//
++	case ::Packet::Service::Clan::CQ_InviteAccept::s_nCode :
++		this->onClanInviteAccept( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_MemberListSel::s_nCode :
++		this->onClanMemberListSel( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_EmblemCreate::s_nCode :
++		this->onClanEmblemCreate( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_SetClanEffect::s_nCode :
++		this->onClanSetEffect( i_pMemento, i_pPacket );
++		break;
++
++	case ::Packet::Service::Clan::CQ_ChangeMark::s_nCode :
++		this->onClanChangeMark( i_pMemento, i_pPacket );
++		break;
++
 +	case ::Packet::Service::Clan::CQ_Create::s_nCode :
 +		this->onClanCreate( i_pMemento, i_pPacket );
 +		break;
@@ -1073,31 +1949,24 @@ index 3ed6c41..629e9ea 100644
 +		this->onClanNotice( i_pMemento, i_pPacket );
 +		break;
 +
- 	default :
- 		return TRUE;
- 	}
-@@ -90,27 +238,939 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
- 	return TRUE;
- }
- 
++	default :
++		return TRUE;
++	}
++
++	return TRUE;
++}
++
 +//
 +// Shop list. The client asks for it when the player presses the shop button in
 +// the lobby; the answer is the table the client's ParseItemList eats.
 +// The catalogue lives in Shop.ini next to the executable, so prices and
 +// durations are data, not code.
 +//
- void
--Lobby::OnClose( Memento * i_pMemento )
++void
 +Lobby::onEnterShop( Memento * i_pMemento )
- {
--	IChannel * pChannel		= i_pMemento->GetChannel();
--	pChannel->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
--	i_pMemento->SetRoom( NULL );
--	i_pMemento->SetChannel( NULL );
++{
 +	namespace				I = ::Packet::Service::Item;
- 
--	i_pMemento->GetPlayer()->LogoutProcess();
--	i_pMemento->SetState( FIN() );
++
 +	static char				s_szShopTable[ 4096 ];
 +	static I::SN_Shop		s_stShop;
 +
@@ -1129,12 +1998,20 @@ index 3ed6c41..629e9ea 100644
 +{
 +	namespace				C = ::Packet::Service::Clan;
 +
-+	C::SN_Result * pAck		= ::Packet::Builder::Build< C::SN_Result >();
++	C::SN_ClanResult * pAck	= ::Packet::Builder::Build< C::SN_ClanResult >();
 +	pAck->m_byResult		= i_byResult;
 +
++	//
++	// 520, not 800: this is the code the client dispatches, and it reads a clan
++	// name out of the frame for its success text. 800 lands in the block that
++	// prints "Unknown Packet Command".
++	//
++	CClan * pSender			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++	if( pSender != NULL )	pAck->SetName( pSender->szName );
++
 +	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
- }
- 
++}
++
 +//
 +// A clan list travels as one or more frames, each carrying at most
 +// s_nTableBudget bytes of table, because a frame over 300 bytes gets no 0x1010
@@ -1241,8 +2118,16 @@ index 3ed6c41..629e9ea 100644
 +			continue;
 +		}
 +
-+		C::SN_Chat * pNoti	= ::Packet::Builder::Build< C::SN_Chat >();
-+		pNoti->Set( i_pMemento->GetStock().GetNick(), pReq->GetText() );
++		//
++		// 538 is the line the client formats as "[%s]     ". The audience is
++		// unchanged: the members the registry holds, which is who has been seen
++		// on this process since it started, not every member in the database.
++		//
++		C::SN_ClanChat * pNoti	= ::Packet::Builder::Build< C::SN_ClanChat >();
++		char szLine[ 200 ];
++		_snprintf( szLine, sizeof( szLine ) - 1, "[%s] %s", i_pMemento->GetStock().GetNick(), pReq->GetText() );
++		szLine[ sizeof( szLine ) - 1 ] = '\0';
++		pNoti->SetText( szLine );
 +		ICASTER()->Cast( pTarget, pNoti );
 +	}
 +}
@@ -1513,7 +2398,7 @@ index 3ed6c41..629e9ea 100644
 +		p						= pEnd ? pEnd + 1 : p + nLen;
 +	}
 +
-+	this->sendClanPages< C::SN_ClanList >( i_pMemento, s_szTable );
++	this->sendClanSearch( i_pMemento, s_szTable );
 +}
 +
 +void
@@ -1598,7 +2483,7 @@ index 3ed6c41..629e9ea 100644
 +	static char				s_szTable[ 4096 ];
 +	BuildClanList( s_szTable, sizeof( s_szTable ) );
 +
-+	this->sendClanPages< C::SN_ClanList >( i_pMemento, s_szTable );
++	this->sendClanSearch( i_pMemento, s_szTable );
 +}
 +
 +void
@@ -1770,17 +2655,16 @@ index 3ed6c41..629e9ea 100644
 +// Responses. The query layer hands them back on the player's current state, so
 +// every clan answer lands here while the player is in the lobby.
 +//
- void
- Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
- {
++void
++Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
++{
 +	// a shop query's answer goes back through the shop's own responder; the
 +	// clan reader below would otherwise take it and answer with a clan packet
- 	if( CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery ) == TRUE )
- 	{
- 		return;
- 	}
- 
--	DEBUG_BREAK;
++	if( CommonProcess::OnShop::OnResponse( i_pMemento, i_pQuery ) == TRUE )
++	{
++		return;
++	}
++
 +	namespace				Q = ::GameServer::Query;
 +	namespace				C = ::Packet::Service::Clan;
 +	using namespace			::GameServer::Clan;
@@ -1846,8 +2730,8 @@ index 3ed6c41..629e9ea 100644
 +			char szWork[ 1024 ];
 +			CopyStr( szWork, pRows, sizeof( szWork ) );
 +
-+			char * pField[ 7 ] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
-+			if( ClanSplit( szWork, pField, 7 ) < 7 ) { this->sendClanResult( i_pMemento, 9 ); return; }
++			char * pField[ 10 ] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
++			if( ClanSplit( szWork, pField, 10 ) < 7 ) { this->sendClanResult( i_pMemento, 9 ); return; }
 +			int nClanNo		= atoi( pField[ 0 ] );
 +			char * pName	= pField[ 1 ];
 +			char * pLeader	= pField[ 2 ];
@@ -1866,18 +2750,20 @@ index 3ed6c41..629e9ea 100644
 +			}
 +			if( pNotice )	CopyStr( pClan->szNotice, pNotice, s_nNoticeLen );
 +			if( pMark )		pClan->nMarkIndex = atoi( pMark );
++			//
++			// The three fields the client draws from, when the procedure returns
++			// them: a database without the columns simply ends the row at 7.
++			//
++			if( pField[ 7 ] )	pClan->nMarkBackId = atoi( pField[ 7 ] );
++			if( pField[ 8 ] )	pClan->nEmblemId = atoi( pField[ 8 ] );
++			if( pField[ 9 ] )	pClan->nEffectId = atoi( pField[ 9 ] );
 +
 +			if( FindMember( pClan, i_pMemento->GetUserNo().GetCSTR() ) == NULL )
 +			{
 +				AddMember( pClan, i_pMemento->GetUserNo().GetCSTR(), i_pMemento->GetUserNo().GetCSTR(), atoi( pRank ) );
 +			}
 +
-+			static char			s_szInfo[ 512 ];
-+			static C::SN_Info	s_stInfo;
-+			BuildInfo( pClan, atoi( pRank ), s_szInfo, sizeof( s_szInfo ) );
-+			s_stInfo.SetCommand( C::SN_Info::s_nCode );
-+			s_stInfo.SetTable( s_szInfo );
-+			ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stInfo );
++			this->sendClanInfoNow( i_pMemento, atoi( pRank ) );
 +
 +			//
 +			// The clan row is one member. Chat and the rank checks walk the
@@ -1904,7 +2790,7 @@ index 3ed6c41..629e9ea 100644
 +			CClan * pClan	= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
 +			if( pClan != NULL ) FillMembers( pClan, pRows );
 +
-+			this->sendClanPages< C::SN_MemberList >( i_pMemento, pRows );
++			this->sendClanMembers( i_pMemento, pRows );
 +		}
 +		break;
 +
@@ -1942,6 +2828,67 @@ index 3ed6c41..629e9ea 100644
 +				this->onClanMemberList( i_pMemento );
 +			}
 +			else						this->sendClanResult( i_pMemento, 9 );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_ACCEPT :
++		{
++			//
++			// The invitee accepted. 545 is the ack the client logs; the info
++			// refresh after it is what puts the new member on its own screen.
++			//
++			if( nRtn == 0 )
++			{
++				C::SN_InviteAck * pAck	= ::Packet::Builder::Build< C::SN_InviteAck >();
++				pAck->m_byResult		= 0;
++				CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++				if( pClan != NULL )
++				{
++					pAck->SetName( pClan->szName );
++					AddMember( pClan, i_pMemento->GetUserNo().GetCSTR(), i_pMemento->GetStock().GetNick(), E_RANK::MEMBER );
++				}
++				ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++				this->sendClanInfoNow( i_pMemento, E_RANK::MEMBER );
++			}
++			else if( nRtn == -4 )	this->sendClanResult( i_pMemento, 4 );
++			else if( nRtn == -2 )	this->sendClanResult( i_pMemento, 3 );
++			else					this->sendClanResult( i_pMemento, 9 );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_EMBLEM :
++		{
++			CClan * pClan				= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++			C::SN_EmblemCreate * pAck	= ::Packet::Builder::Build< C::SN_EmblemCreate >();
++			pAck->m_byResult			= ( nRtn == 0 ) ? 0 : 9;
++			pAck->m_nBack				= ( pClan != NULL ) ? pClan->nMarkBackId : 0;
++			pAck->m_nLogo				= ( pClan != NULL ) ? pClan->nEmblemId : 0;
++			ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++			if( nRtn == 0 )				this->sendClanInfoNow( i_pMemento, GetRank( i_pMemento->GetUserNo().GetCSTR() ) );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_MARK :
++		{
++			CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++			C::SN_ClanMark * pAck	= ::Packet::Builder::Build< C::SN_ClanMark >();
++			pAck->m_byResult		= ( nRtn == 0 ) ? 0 : 9;
++			pAck->m_nBack1			= ( pClan != NULL ) ? pClan->nMarkBackId : 0;
++			pAck->m_nBack2			= ( pClan != NULL ) ? pClan->nMarkBackId : 0;
++			pAck->m_nEmblem1		= ( pClan != NULL ) ? pClan->nEmblemId : 0;
++			pAck->m_nEmblem2		= ( pClan != NULL ) ? pClan->nEmblemId : 0;
++			ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++			if( nRtn == 0 )			this->sendClanInfoNow( i_pMemento, GetRank( i_pMemento->GetUserNo().GetCSTR() ) );
++		}
++		break;
++
++	case Q::Clan::E_CODE::REQ_EFFECT :
++		{
++			CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++			C::SN_ClanEffect * pAck	= ::Packet::Builder::Build< C::SN_ClanEffect >();
++			pAck->m_byResult		= ( nRtn == 0 ) ? 0 : 9;
++			pAck->m_nEffect			= ( pClan != NULL ) ? pClan->nEffectId : 0;
++			ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 +		}
 +		break;
 +
@@ -2021,17 +2968,765 @@ index 3ed6c41..629e9ea 100644
 +
 +	i_pMemento->GetPlayer()->LogoutProcess();
 +	i_pMemento->SetState( FIN() );
- }
- 
- inline void
++}
++
++inline void
++Lobby::onAwayChannel( Memento * i_pMemento )
++{
++	namespace				C = ::Packet::Service::Channel;
++
++	IChannel * pChannel		= i_pMemento->GetChannel();
++	pChannel->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
++	i_pMemento->SetRoom( NULL );
++	i_pMemento->SetChannel( NULL );
++	i_pMemento->SetState( READY() );
++
++	C::SN_Info * pInfo		= ::Packet::Builder::Build<C::SN_Info>();
++	pInfo->m_byChannelCount	= ISERVER()->GetChannelCount();
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
++
++	pChannel				= ISERVER()->GetFirstChannel();
++	while( pChannel != NULL )
++	{
++		C::SN_Enter * pNoti		= ::Packet::Builder::Build<C::SN_Enter>();
++		pNoti->m_byIndex		= pChannel->GetIndex();
++		pNoti->m_nMaxUser		= pChannel->GetMaxUser();
++		pNoti->m_nCurrentUser	= pChannel->GetCurrentUser();
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
++		
++		pChannel				= ISERVER()->GetNextChannel();
++	}
++}
++
++inline void
++Lobby::onJoinRoom( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				R = ::Packet::Service::Room;
++	namespace				P = ::Packet::Service::Player;
++	R::CQ_Join * pReq		= static_cast<R::CQ_Join *>( i_pPacket );
++	R::SA_Join * pAck		= ::Packet::Builder::Build<R::SA_Join>();
++
++	IRoom * pRoom			= i_pMemento->GetChannel()->Search( pReq->m_nRoomIndex );
++
++	if( pRoom == NULL )
++	{
++		pAck->m_byResult	= R::SA_Join::E_RESULT::NOT_EXIST;
++		pAck->m_nRoomIndex	= pReq->m_nRoomIndex;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		return;
++	}
++
++	switch( pRoom->IsJoinable( pReq->m_strPass ) )
++	{
++	case IRoom::E_JOIN::SUCCESS :
++		break;
++
++	case IRoom::E_JOIN::FULL :
++		pAck->m_byResult	= R::SA_Join::E_RESULT::FULL;
++		pAck->m_nRoomIndex	= pReq->m_nRoomIndex;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		return;
++
++	case IRoom::E_JOIN::WRONG_PASS :
++		pAck->m_byResult	= R::SA_Join::E_RESULT::WRONG_PASS;
++		pAck->m_nRoomIndex	= pReq->m_nRoomIndex;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		return;
++
++	case IRoom::E_JOIN::PLAYING :
++		pAck->m_byResult	= R::SA_Join::E_RESULT::PLAYING;
++		pAck->m_nRoomIndex	= pReq->m_nRoomIndex;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		return;
++
++	default :
++		DEBUG_BREAK;
++		break;
++	}
++
++	i_pMemento->SetTeam( this->choiceTeam( pRoom ) );
++
++	pAck->m_byResult		= R::SA_Join::E_RESULT::SUCCESS;
++	pAck->m_nRoomIndex		= pRoom->GetIndex();
++	pAck->m_byPlayerCount	= pRoom->GetPlayerCount();
++	pAck->m_byTeam			= i_pMemento->GetTeam();
++	pAck->m_stOption		= pRoom->GetOption();
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++
++	i_pMemento->SetReady( FALSE );
++	pRoom->AddPlayer( i_pMemento->GetPlayer() );	
++	pRoom->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
++	i_pMemento->SetRoom( pRoom );
++
++	i_pMemento->SetState( Buff::BUFFROOM() );
++}
++
++inline void
++Lobby::onQuickJoinRoom( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				R = ::Packet::Service::Room;
++	namespace				P = ::Packet::Service::Player;
++	R::CQ_QuickJoin * pReq	= static_cast<R::CQ_QuickJoin *>( i_pPacket );
++	R::SA_QuickJoin * pAck	= ::Packet::Builder::Build<R::SA_QuickJoin>();
++
++	IRoom * pRoom			= this->findFreeRoom( i_pMemento );
++
++	if( pRoom == NULL )
++	{
++		pAck->m_byResult	= R::SA_QuickJoin::E_RESULT::FULL;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		return;
++	}
++
++	i_pMemento->SetTeam( this->choiceTeam( pRoom ) );
++
++	pAck->m_byResult		= R::SA_QuickJoin::E_RESULT::SUCCESS;
++	pAck->m_nRoomIndex		= pRoom->GetIndex();
++	pAck->m_byPlayerCount	= pRoom->GetPlayerCount();
++	pAck->m_byTeam			= i_pMemento->GetTeam();
++	pAck->m_stOption		= pRoom->GetOption();
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++
++	i_pMemento->SetReady( FALSE );
++	pRoom->AddPlayer( i_pMemento->GetPlayer() );	
++	pRoom->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
++	i_pMemento->SetRoom( pRoom );
++
++	i_pMemento->SetState( Buff::BUFFROOM() );
++}
++
++inline void
++Lobby::onCreateRoom( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				R = ::Packet::Service::Room;
++	namespace				P = ::Packet::Service::Player;
++	R::CQ_Create * pReq		= static_cast<R::CQ_Create *>( i_pPacket );
++
++	typedef					::LogicObject::Room::Option::E_MODE
++							E_MODE;
++
++	switch( pReq->m_stOption.GetMode() )
++	{
++	case E_MODE::RESPAWN :
++	case E_MODE::BOMB :
++		break;
++
++	default :
++		{
++			R::SA_Create * pAck	= ::Packet::Builder::Build<R::SA_Create>();
++			pAck->m_byResult	= R::SA_Create::E_RESULT::FAIL;
++			ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		}
++		return;
++	}
++
++	i_pMemento->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
++
++	IRoom * pRoom			= IRoom::IFACTORY()->Create( i_pMemento->GetChannel(), i_pMemento->GetPlayer(), pReq->m_strName, pReq->m_strPass, pReq->m_stOption );
++	if( pRoom == NULL )
++	{
++		R::SA_Create * pAck	= ::Packet::Builder::Build<R::SA_Create>();
++		pAck->m_byResult	= R::SA_Create::E_RESULT::FAIL;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		return;
++	}
++	i_pMemento->SetRoom( pRoom );
++
++	i_pMemento->GetChannel()->AddRoom( pRoom );
++
++//	i_pMemento->SetTeam( this->choiceTeam( pRoom ) );
++	i_pMemento->SetTeam( IPlayer::E_TEAM::RED );
++	i_pMemento->SetReady( FALSE );
++
++	R::SA_Create * pAck		= ::Packet::Builder::Build<R::SA_Create>();
++	pAck->m_byResult		= R::SA_Create::E_RESULT::SUCCESS;
++	pAck->m_nIndex			= pRoom->GetIndex();
++	pAck->m_byTeam			= i_pMemento->GetTeam();
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++
++	i_pMemento->SetState( Buff::BUFFROOM() );
++}
++
++inline Lobby::E_TEAM::ENUM
++Lobby::choiceTeam( IRoom * i_pRoom )
++{
++	INT nRed				= 0;
++	INT nBlue				= 0;
++	IPlayer * pPlayer		= i_pRoom->GetFirstPlayer();
++	while( pPlayer != NULL )
++	{
++		if( pPlayer->GetMemento()->GetTeam() == E_TEAM::RED )
++		{
++			nRed ++;
++		}
++		else
++		{
++			nBlue ++;
++		}
++		pPlayer				= i_pRoom->GetNextPlayer();
++	}
++	if( nRed <= nBlue )
++	{
++		return E_TEAM::RED;
++	}
++	else
++	{
++		return E_TEAM::BLUE;
++	}
++}
++
++inline IRoom *
++Lobby::findFreeRoom( Memento * i_pMemento )
++{
++	IChannel * pChannel		= i_pMemento->GetChannel();
++	IRoom * pRoom			= pChannel->GetFirstRoom();
++	while( pRoom != NULL )
++	{
++		if( pRoom->GetOption().CanRunnableInBattle() == FALSE )
++		{
++			pRoom			= pChannel->GetNextRoom();
++			continue;
++		}
++		if( pRoom->IsJoinable( IRoom::CPASS( "" ) ) == IRoom::E_JOIN::SUCCESS )
++		{
++			return pRoom;
++		}
++
++		pRoom				= pChannel->GetNextRoom();
++	}
++
++	pRoom			= pChannel->GetFirstRoom();
++	while( pRoom != NULL )
++	{
++		if( pRoom->IsJoinable( IRoom::CPASS( "" ) ) == IRoom::E_JOIN::SUCCESS )
++		{
++			return pRoom;
++		}
++
++		pRoom				= pChannel->GetNextRoom();
++	}
++	return NULL;
++}
++
++inline void
++Lobby::onChat( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	typedef					::Packet::Service::Room::NN_Chat
++							NN_CHAT;
++	NN_CHAT * pRelay		= static_cast<NN_CHAT *>( i_pPacket );
++
++	ICASTER()->Cast( i_pMemento->GetRoom(), i_pMemento->GetPlayer(), pRelay );
++
++	STRING					strLog;
++	strLog.Printf( "%s\tLOBBY CHAT\t%s\t%s\r\n",
++							::Dispatcher::ITIME()->GetTime().GetCSTR(),
++							i_pMemento->GetStock().GetNick(),
++							pRelay->GetMessage() );
++	ILog::IFACADE()->Chatting( strLog );
++
++}
++
++inline void
++Lobby::onInfo( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				P = ::Packet::Service::Player;
++	Assert( i_pPacket->GetCommand() == P::CN_Info::s_nCode );
++
++	P::CN_Info * pReq		= static_cast<P::CN_Info *>( i_pPacket );
++	IPlayer * pPlayer		= i_pMemento->GetRoom()->FindPlayer( pReq->m_nIndex );
++	if( pPlayer == NULL )
++	{
++		return;
++	}
++
++	typedef					::LogicObject::Player::Type::E_TEAM
++							E_TEAM;
++
++	P::SN_Info * pAck		= ::Packet::Builder::Build<P::SN_Info>();
++	pAck->m_nIndex			= pPlayer->GetIndex();
++	pAck->m_stRed			= pPlayer->GetMemento()->GetCharacters()[ E_TEAM::RED ];
++	pAck->m_stBlue			= pPlayer->GetMemento()->GetCharacters()[ E_TEAM::BLUE ];
++	pAck->m_stResult		= * pPlayer->GetResult()->GetTotalResult();
++
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++}
++
++inline void
++Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Channel;
++	C::CQ_QuickJoin * pReq	= static_cast<C::CQ_QuickJoin *>( i_pPacket );
++	C::SA_QuickJoin * pAck	= ::Packet::Builder::Build<C::SA_QuickJoin>();
++
++	IChannel * pChannel		= ISERVER()->Search( pReq->m_byChannelIndex );
++	if( pChannel == NULL )
++	{
++		pAck->m_byResult	= C::SA_QuickJoin::E_RESULT::FAIL_WRONG_CHANNEL;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		return;
++	}
++
++	if( pChannel->GetMaxUser() == pChannel->GetCurrentUser() )
++	{
++		pAck->m_byResult	= C::SA_QuickJoin::E_RESULT::FAIL_CHANNEL_FULL;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++		return;
++	}
++
++	pAck->m_byResult		= C::SA_QuickJoin::E_RESULT::SUCCESS;
++	pAck->m_nRoomCount		= pChannel->GetRoomCount();
++	pAck->m_nUserCount		= pChannel->GetLobby()->GetPlayerCount();
++	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
++
++	i_pMemento->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
++	pChannel->GetLobby()->AddPlayer( i_pMemento->GetPlayer() );
++	i_pMemento->SetRoom( pChannel->GetLobby() );
++	i_pMemento->SetChannel( pChannel );
++
++}
++
++} /* Login */
++} /* State */				} /* Player */				} /* GameServer */
++//
++// ---- the client's clan replies --------------------------------------------
++//
++// Every function below answers in the shape the shipped client reads, which is
++// not the shape 800-818 used to answer in: this client's clan namespace is 5xx
++// and an 8xx reply lands in its "Unknown Packet Command" block.
++//
++// Frame sizes here are deliberate:
++//   540 is 324 bytes. The transport splits anything over BasePacketSize (256)
++//       into CPacketAssemble frames of 200 payload bytes (CSessionGate::SendData,
++//       SessionGate.cpp:529), so each frame on the wire declares 208, well under
++//       the 300-byte ceiling. The fields sit at fixed offsets the client reads,
++//       so this packet cannot be shrunk: fragmentation is the answer, and the
++//       516-byte SN_Info it replaces has always travelled the same way.
++//   583 is paged at six rows a frame so one frame carries a whole page and needs
++//       no reassembly, and nothing is truncated: the rows go out in order.
++//   585 carries one clan record, because the client's search is a popup that
++//       shows one clan (it carries BGSEARCH.dtx and a "Clan not found." line).
++//
++void
++Lobby::sendClanInfoNow( Memento * i_pMemento, int i_nMyRank )
++{
++	namespace				C = ::Packet::Service::Clan;
++	using namespace			::GameServer::Clan;
++
++	CClan * pClan			= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++	if( pClan == NULL )		{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++	static C::SN_ClanInfo	s_stInfo;
++	memset( & s_stInfo, 0, sizeof( s_stInfo ) );
++
++	CopyStr( s_stInfo.m_strName, pClan->szName, sizeof( s_stInfo.m_strName ) );
++	CopyStr( s_stInfo.m_strOwner, pClan->szLeader, sizeof( s_stInfo.m_strOwner ) );
++	CopyStr( s_stInfo.m_strNotice, pClan->szNotice, sizeof( s_stInfo.m_strNotice ) );
++
++	s_stInfo.m_nMembers		= pClan->nCount;
++	s_stInfo.m_nOwnerGrade	= i_nMyRank;
++	s_stInfo.m_nEmblemBack	= pClan->nMarkIndex / 100;
++	s_stInfo.m_nEmblem		= pClan->nMarkIndex % 100;
++	s_stInfo.m_nEmblemBackId	= pClan->nMarkBackId;
++	s_stInfo.m_nEmblemId	= pClan->nEmblemId;
++	s_stInfo.SetCommand( C::SN_ClanInfo::s_nCode );
++
++	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stInfo );
++}
++
++//
++// The member list. Rows are the database's roster as the query returned it; the
++// page size keeps one frame inside the transport's 256-byte split point, so a
++// member list never depends on reassembly. A clan at the 50-member cap is nine
++// frames, in order, with no row dropped.
++//
++void
++Lobby::sendClanMembers( Memento * i_pMemento, const char * i_pRows )
++{
++	namespace				C = ::Packet::Service::Clan;
++
++	static char				s_szPage[ 200 ];
++	static C::SN_ClanMembers s_stList;
++
++	int nStart				= 0;
++	int nNext				= 0;
++	int nTotal				= 0;
++
++	for( ;; )
++	{
++		int nRows			= ::GameServer::Clan::PageRows( i_pRows, nStart, s_szPage, sizeof( s_szPage ), & nNext, & nTotal );
++
++		s_stList.SetCommand( C::SN_ClanMembers::s_nCode );
++		s_stList.SetTable( s_szPage, nRows );
++		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stList );
++
++		if( nRows <= 0 || nNext >= nTotal ) break;
++		nStart				= nNext;
++	}
++}
++
++//
++// The search answer. One record, the first row the registry holds that matches,
++// because the client's search dialog draws one clan and calls one setter. The
++// rows come from the in-memory registry rather than the database: the database
++// has no list procedure, so a clan nobody has opened since the process started
++// is not in the answer either. That is the behaviour the earlier search had and
++// it is kept on purpose here, not by accident.
++//
++void
++Lobby::sendClanSearch( Memento * i_pMemento, const char * i_pRows )
++{
++	namespace				C = ::Packet::Service::Clan;
++
++	static C::SN_ClanSearch	s_stFound;
++
++	if( i_pRows == NULL || i_pRows[ 0 ] == '\0' )
++	{
++		s_stFound.SetCommand( C::SN_ClanSearch::s_nCode );
++		s_stFound.m_byResult	= 1;
++		ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stFound );
++		return;
++	}
++
++	char szWork[ 512 ];
++	CopyStr( szWork, i_pRows, sizeof( szWork ) );
++
++	// clanNo|name|count|max, one row per line, as BuildClanList writes it
++	char * pEnd				= strchr( szWork, '\r' );
++	if( pEnd != NULL )		* pEnd = '\0';
++
++	char * pField[ 4 ]		= { NULL, NULL, NULL, NULL };
++	if( ClanSplit( szWork, pField, 4 ) < 2 )	return;
++
++	memset( & s_stFound, 0, sizeof( s_stFound ) );
++	s_stFound.SetCommand( C::SN_ClanSearch::s_nCode );
++	s_stFound.m_byResult	= 0;
++	s_stFound.m_nClanNo		= atoi( pField[ 0 ] );
++	CopyStr( s_stFound.m_strName, pField[ 1 ], sizeof( s_stFound.m_strName ) );
++	s_stFound.m_nMembers	= pField[ 2 ] ? atoi( pField[ 2 ] ) : 0;
++
++	ICASTER()->Cast( i_pMemento->GetPlayer(), & s_stFound );
++}
++
++//
++// 546: the invitee accepted. The client sends the clan name; the member is added
++// at MEMBER rank through the same procedure the approve path uses, and the ack
++// (545) carries the name back because the client shows it.
++//
++void
++Lobby::onClanInviteAccept( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_InviteAccept * pReq	= static_cast< C::CQ_InviteAccept * >( i_pPacket );
++	CClan * pClan				= FindByName( pReq->m_strName );
++
++	ClanTrace( "Clan\tinviteAccept\t%s\tname=[%s]", i_pMemento->GetUserNo().GetCSTR(), pReq->m_strName );
++
++	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
++	if( FindByUser( i_pMemento->GetUserNo().GetCSTR() ) != NULL )	{ this->sendClanResult( i_pMemento, 3 ); return; }
++
++	try
++	{
++		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_ACCEPT );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_MEMBER_I" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_rank" ), (int)E_RANK::MEMBER, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++//
++// 582: the member list with the client's rank selector. The selector is a byte
++// the builder maps from its tab (tab 0 -> 1, tab 1 -> 3, tab 2 -> 2), and the
++// name beside it narrows the rows by substring. What the three tabs mean is not
++// written anywhere in the binary, so the reading here is an inference: 1 is the
++// whole roster, 2 is the officers and above (rank <= OFFICER), 3 is the ranks
++// below that. The rows themselves come from the registry, which the plain
++// member list keeps loaded from the database.
++//
++void
++Lobby::onClanMemberListSel( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_MemberListSel * pReq	= static_cast< C::CQ_MemberListSel * >( i_pPacket );
++	CClan * pClan				= FindByUser( i_pMemento->GetUserNo().GetCSTR() );
++
++	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
++
++	static char				s_szRows[ 4096 ];
++	int nOut				= 0;
++
++	s_szRows[ 0 ]			= '\0';
++
++	for( int i = 0; i < pClan->nCount; i++ )
++	{
++		Member * pMember	= & pClan->stMembers[ i ];
++		bool bTake			= true;
++
++		if( pReq->m_bySelector == 2 )		bTake = ( pMember->nRank <= E_RANK::OFFICER );
++		else if( pReq->m_bySelector == 3 )	bTake = ( pMember->nRank >= E_RANK::ACTIVE_MEMBER );
++
++		if( pReq->m_strName[ 0 ] != '\0' &&
++			strstr( pMember->szNick, pReq->m_strName ) == NULL &&
++			strstr( pMember->szUserNo, pReq->m_strName ) == NULL )
++		{
++			bTake			= false;
++		}
++
++		if( bTake == false )	continue;
++
++		nOut				+= _snprintf( s_szRows + nOut, sizeof( s_szRows ) - nOut - 1, "%s|%s|%d\r",
++											pMember->szUserNo, pMember->szNick, pMember->nRank );
++		if( nOut >= (int)sizeof( s_szRows ) - 64 ) break;
++	}
++
++	s_szRows[ sizeof( s_szRows ) - 1 ] = '\0';
++
++	ClanTrace( "Clan\tmemberListSel\t%s\tsel=%d name=[%s] rows=%d",
++				i_pMemento->GetUserNo().GetCSTR(), (int)pReq->m_bySelector, pReq->m_strName, pClan->nCount );
++
++	this->sendClanMembers( i_pMemento, s_szRows );
++}
++
++//
++// 553: the clan emblem. Background and logo are both 1..9, which is the range the
++// client itself refuses to send outside. The pair is stored as back * 100 + logo
++// in the column the clan table already has, and the reply (554) echoes both.
++//
++void
++Lobby::onClanEmblemCreate( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_EmblemCreate * pReq	= static_cast< C::CQ_EmblemCreate * >( i_pPacket );
++	const char * pUserNo		= i_pMemento->GetUserNo().GetCSTR();
++	CClan * pClan				= FindByUser( pUserNo );
++
++	ClanTrace( "Clan\temblemCreate\t%s\tback=%d logo=%d", pUserNo, pReq->m_nBack, pReq->m_nLogo );
++
++	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
++	if( GetRank( pUserNo ) != E_RANK::MASTER )	{ this->sendClanResult( i_pMemento, 5 ); return; }
++	if( pReq->m_nBack < 1 || pReq->m_nBack > 9 || pReq->m_nLogo < 1 || pReq->m_nLogo > 9 )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++		return;
++	}
++
++	pClan->nMarkIndex		= pReq->m_nBack * 100 + pReq->m_nLogo;
++	pClan->nMarkBackId		= pReq->m_nBack;
++	pClan->nEmblemId		= pReq->m_nLogo;
++
++	try
++	{
++		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_EMBLEM );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_MARK_U" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_mark" ), pClan->nMarkIndex, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_back_id" ), pReq->m_nBack, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_emblem_id" ), pReq->m_nLogo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++//
++// 594: the clan effect. Stored on the clan row and echoed in 595, which is the
++// frame the client logs as "Clan Effect #%d has been applied".
++//
++void
++Lobby::onClanSetEffect( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_SetClanEffect * pReq	= static_cast< C::CQ_SetClanEffect * >( i_pPacket );
++	const char * pUserNo		= i_pMemento->GetUserNo().GetCSTR();
++	CClan * pClan				= FindByUser( pUserNo );
++
++	ClanTrace( "Clan\tsetEffect\t%s\teffect=%d", pUserNo, pReq->m_nEffect );
++
++	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
++	if( GetRank( pUserNo ) != E_RANK::MASTER )	{ this->sendClanResult( i_pMemento, 5 ); return; }
++	if( pReq->m_nEffect < 0 )	{ this->sendClanResult( i_pMemento, 9 ); return; }
++
++	pClan->nEffectId		= pReq->m_nEffect;
++
++	try
++	{
++		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_EFFECT );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_EFFECT_U" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_effect" ), pReq->m_nEffect, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
++
++//
++// 648: the clan mark. Four numbers - two backgrounds and two emblems - and the
++// database keeps the pair (background, emblem) in the mark column plus the two
++// ids the client draws from, so all four survive a restart. 649 echoes them.
++//
++void
++Lobby::onClanChangeMark( Memento * i_pMemento, PACKET * i_pPacket )
++{
++	namespace				C = ::Packet::Service::Clan;
++	namespace				Q = ::GameServer::Query;
++	using namespace			::GameServer::Clan;
++
++	C::CQ_ChangeMark * pReq		= static_cast< C::CQ_ChangeMark * >( i_pPacket );
++	const char * pUserNo		= i_pMemento->GetUserNo().GetCSTR();
++	CClan * pClan				= FindByUser( pUserNo );
++
++	ClanTrace( "Clan\tchangeMark\t%s\tback=%d/%d emblem=%d/%d",
++				pUserNo, pReq->m_nBack1, pReq->m_nBack2, pReq->m_nEmblem1, pReq->m_nEmblem2 );
++
++	if( pClan == NULL )			{ this->sendClanResult( i_pMemento, 1 ); return; }
++	if( GetRank( pUserNo ) != E_RANK::MASTER )	{ this->sendClanResult( i_pMemento, 5 ); return; }
++
++	pClan->nMarkBackId		= pReq->m_nBack2;
++	pClan->nEmblemId		= pReq->m_nEmblem2;
++	pClan->nMarkIndex		= pReq->m_nBack2 * 100 + pReq->m_nEmblem2;
++
++	try
++	{
++		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( Q::Clan::E_CODE::REQ_MARK );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_MARK_U" ) );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_clan_no" ), pClan->nClanNo, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_mark" ), pClan->nMarkIndex, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_back_id" ), pReq->m_nBack2, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_emblem_id" ), pReq->m_nEmblem2, TRUE );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
++		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
++
++		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
++	}
++	catch( ... )
++	{
++		this->sendClanResult( i_pMemento, 9 );
++	}
++}
 diff --git a/GameServer/Player/State/Login/Lobby.h b/GameServer/Player/State/Login/Lobby.h
-index c199362..f07f2a4 100644
+index c199362..bac877d 100644
 --- a/GameServer/Player/State/Login/Lobby.h
 +++ b/GameServer/Player/State/Login/Lobby.h
-@@ -40,6 +40,32 @@ private:
- 
- 	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
- 
+@@ -1,48 +1,82 @@
+-#pragma once
+-
+-#include "../../IState.h"
+-#include "../../../IPlayer.h"
+-
+-namespace GameServer {
+-class IRoom;
+-} /* GameServer */
+-
+-namespace GameServer {		namespace Player {			namespace State {
+-namespace Login {
+-
+-class Lobby
+-:	public					IState
+-,	public					Singleton<Lobby>
+-{
+-public:
+-							Lobby();
+-	virtual					~Lobby();
+-
+-	virtual CBOOL			OnPacket( Memento * i_pMemento, PACKET * i_pPacket );
+-	virtual void			OnClose( Memento * i_pMemento );
+-
+-	virtual void			OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
+-
+-private:
+-	typedef					::LogicObject::Player::Type::E_TEAM
+-							E_TEAM;
+-
+-private:
+-	void					onAwayChannel( Memento * i_pMemento );
+-	void					onJoinRoom( Memento * i_pMemento, PACKET * i_pPacket );
+-	void					onQuickJoinRoom( Memento * i_pMemento, PACKET * i_pPacket );
+-	void					onCreateRoom( Memento * i_pMemento, PACKET * i_pPacket );
+-	E_TEAM::ENUM			choiceTeam( IRoom * i_pRoom );
+-	IRoom *					findFreeRoom( Memento * i_pMemento );
+-
+-	void					onChat( Memento * i_pMemento, PACKET * i_pPacket );
+-	void					onInfo( Memento * i_pMemento, PACKET * i_pPacket );
+-
+-	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
+-
+-};
+-static inline				Lobby *
+-LOBBY()						{ return Lobby::GetInstance(); }
+-
+-} /* Login */
++#pragma once
++
++#include "../../IState.h"
++#include "../../../IPlayer.h"
++
++namespace GameServer {
++class IRoom;
++} /* GameServer */
++
++namespace GameServer {		namespace Player {			namespace State {
++namespace Login {
++
++class Lobby
++:	public					IState
++,	public					Singleton<Lobby>
++{
++public:
++							Lobby();
++	virtual					~Lobby();
++
++	virtual CBOOL			OnPacket( Memento * i_pMemento, PACKET * i_pPacket );
++	virtual void			OnClose( Memento * i_pMemento );
++
++	virtual void			OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
++
++private:
++	typedef					::LogicObject::Player::Type::E_TEAM
++							E_TEAM;
++
++private:
++	void					onAwayChannel( Memento * i_pMemento );
++	void					onJoinRoom( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onQuickJoinRoom( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onCreateRoom( Memento * i_pMemento, PACKET * i_pPacket );
++	E_TEAM::ENUM			choiceTeam( IRoom * i_pRoom );
++	IRoom *					findFreeRoom( Memento * i_pMemento );
++
++	void					onChat( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onInfo( Memento * i_pMemento, PACKET * i_pPacket );
++
++	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
++
 +	void					onEnterShop( Memento * i_pMemento );
 +
 +	void					sendClanResult( Memento * i_pMemento, unsigned char i_byResult );
@@ -2054,13 +3749,25 @@ index c199362..f07f2a4 100644
 +	void					onClanSearchText( Memento * i_pMemento, PACKET * i_pPacket );
 +	void					onClanEmblemUpdate( Memento * i_pMemento );
 +	void					onClanRename( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanInviteAccept( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanMemberListSel( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanEmblemCreate( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanSetEffect( Memento * i_pMemento, PACKET * i_pPacket );
++	void					onClanChangeMark( Memento * i_pMemento, PACKET * i_pPacket );
++	void					sendClanInfoNow( Memento * i_pMemento, int i_nMyRank );
++	void					sendClanMembers( Memento * i_pMemento, const char * i_pRows );
++	void					sendClanSearch( Memento * i_pMemento, const char * i_pRows );
 +
 +	template< class T >
 +	void					sendClanPages( Memento * i_pMemento, const char * i_pRows );
 +
- };
- static inline				Lobby *
- LOBBY()						{ return Lobby::GetInstance(); }
++};
++static inline				Lobby *
++LOBBY()						{ return Lobby::GetInstance(); }
++
++} /* Login */
+ } /* State */				} /* Player */				} /* GameServer */
+\ No newline at end of file
 diff --git a/GameServer/Player/State/Login/ShopList.h b/GameServer/Player/State/Login/ShopList.h
 new file mode 100644
 index 0000000..f725823
@@ -2388,13 +4095,126 @@ index 0000000..f725823
 +} /* ShopList */			} /* Login */				} /* State */
 +} /* Player */				} /* GameServer */
 diff --git a/GameServer/Query.h b/GameServer/Query.h
-index 7710d7f..88d03a4 100644
+index c59d00d..5d56859 100644
 --- a/GameServer/Query.h
 +++ b/GameServer/Query.h
-@@ -57,4 +57,24 @@ struct Shop
- 	};	/* ENUM */			};	/* E_CODE */
- };
- 
+@@ -1,60 +1,85 @@
+-#pragma once
+-
+-#include "../System.h"
+-
+-namespace GameServer {		namespace Query {
+-
+-struct Session
+-{
+-	struct E_CODE {			enum ENUM {
+-		REQ_LOGIN			= 100,
+-		REQ_LOGIN_NETMARBLE,
+-		REQ_NICK,
+-		REQ_CHARACTER,
+-		NOT_LOGOUT,
+-
+-	}; /* ENUM */			}; /* E_CODE */
+-};
+-
+-struct Result
+-{
+-	struct E_CODE {			enum ENUM {
+-		REQ_READ			= 200,
+-		REQ_RECORD,
+-		REQ_GAME,
+-
+-	}; /* ENUM */			}; /* E_CODE */
+-};
+-
+-struct Server
+-{
+-	struct E_CODE {			enum ENUM {
+-		REQ_START			= 300,
+-		REQ_LEVEL,
+-		NOT_CONNECTIONS,
+-
+-		REQ_RANK,
+-	}; /* ENUM */			}; /* E_CODE */
+-
+-	static CULONG			s_nLevelLength
+-							= 2000;
+-};
+-
+-//
+-// The item service (700-738). These numbers only have to be unique among the
+-// server's own query codes: the dispatcher hands the response back to the
+-// player's current state, which routes it by code.
+-//
+-struct Shop
+-{
+-	struct E_CODE {			enum ENUM {
+-		REQ_STATE			= 400,
+-		REQ_BUY,
+-		REQ_DISCARD,
+-		REQ_EQUIP,
++#pragma once
++
++#include "../System.h"
++
++namespace GameServer {		namespace Query {
++
++struct Session
++{
++	struct E_CODE {			enum ENUM {
++		REQ_LOGIN			= 100,
++		REQ_LOGIN_NETMARBLE,
++		REQ_NICK,
++		REQ_CHARACTER,
++		NOT_LOGOUT,
++
++	}; /* ENUM */			}; /* E_CODE */
++};
++
++struct Result
++{
++	struct E_CODE {			enum ENUM {
++		REQ_READ			= 200,
++		REQ_RECORD,
++		REQ_GAME,
++
++	}; /* ENUM */			}; /* E_CODE */
++};
++
++struct Server
++{
++	struct E_CODE {			enum ENUM {
++		REQ_START			= 300,
++		REQ_LEVEL,
++		NOT_CONNECTIONS,
++
++		REQ_RANK,
++	}; /* ENUM */			}; /* E_CODE */
++
++	static CULONG			s_nLevelLength
++							= 2000;
++};
++
++//
++// The item service (700-738). These numbers only have to be unique among the
++// server's own query codes: the dispatcher hands the response back to the
++// player's current state, which routes it by code.
++//
++struct Shop
++{
++	struct E_CODE {			enum ENUM {
++		REQ_STATE			= 400,
++		REQ_BUY,
++		REQ_DISCARD,
++		REQ_EQUIP,
+ 		REQ_UNEQUIP,
+ 		REQ_EQUIPPED,
+-	};	/* ENUM */			};	/* E_CODE */
+-};
+-
++	};	/* ENUM */			};	/* E_CODE */
++};
++
 +struct Clan
 +{
 +	struct E_CODE {			enum ENUM {
@@ -2412,6 +4232,11 @@ index 7710d7f..88d03a4 100644
 +		REQ_PROFILE,
 +		REQ_KICK,
 +		REQ_RENAME,
++		// the client's own clan commands, pass 2
++		REQ_ACCEPT,
++		REQ_EMBLEM,
++		REQ_MARK,
++		REQ_EFFECT,
 +	}; /* ENUM */			}; /* E_CODE */
 +};
 +

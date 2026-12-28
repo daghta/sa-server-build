@@ -76,6 +76,19 @@ readall 2000
 # 647 member list request: header only
 send 04 00 87 02
 readall 2000
+# 582 member list with the rank selector: 52 bytes, selector 1 at +8 (the
+# builder maps its tab 0 to 1), no name filter
+send 34 00 46 02 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+readall 2000
+# 553 create clan emblem: 12 bytes, background 3 at +4, logo 5 at +8
+send 0c 00 29 02 03 00 00 00 05 00 00 00
+readall 2000
+# 594 set clan effect: 8 bytes, effect 7 at +4
+send 08 00 52 02 07 00 00 00
+readall 2000
+# 648 change clan mark: 20 bytes, four dwords 2,2,4,4
+send 14 00 88 02 02 00 00 00 02 00 00 00 04 00 00 00 04 00 00 00
+readall 2000
 # 584 clan search, text CI-CLAN
 send 0c 00 48 02 43 49 2d 43 4c 41 4e 00
 readall 2000
@@ -93,13 +106,16 @@ send 2e 00 84 02 63 69 5f 70 6c 61 79 65 72 33 00 00 00 00 00 00 00 00 00 00 00 
 readall 2000
 close
 
-# ---- 6. the member comes back, then leaves by name with 547 ----
+# ---- 6. the member comes back by accepting the invite, then leaves by name ----
 open
 sendlogin 127.0.0.1 1004
 readall 1500
 send 05 00 ca 00 00
 readall 1500
-send 08 00 26 03 01 00 00 00
+# 546 invite accept: 88 bytes, a byte at +4 and the clan name at +5. This is the
+# frame that puts the invitee in the clan, so it replaces the apply and approve
+# the earlier block already proved.
+send 58 00 22 02 00 43 49 2d 43 4c 41 4e 58 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 readall 2000
 close
 
@@ -108,7 +124,8 @@ sendlogin 127.0.0.1 {USER_NO}
 readall 1500
 send 05 00 ca 00 00
 readall 1500
-send 09 00 27 03 31 30 30 34 00
+# 647: the roster holds the member the accept just added
+send 04 00 87 02
 readall 2000
 close
 

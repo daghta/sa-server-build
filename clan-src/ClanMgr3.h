@@ -73,6 +73,15 @@ struct CClan
 	char					szLeader[ s_nUserNoLen ];
 	char					szNotice[ s_nNoticeLen ];
 	int						nMarkIndex;
+	//
+	// The client carries the clan mark as four numbers - two background ids
+	// and two emblem ids - and reads the same four back out of its clan info.
+	// nMarkIndex keeps the pair the database has always stored (back * 100 +
+	// emblem); the other two, and the clan effect, are the client's own fields.
+	//
+	int						nMarkBackId;
+	int						nEmblemId;
+	int						nEffectId;
 	int						nMaxMember;
 	int						nCount;
 	Member					stMembers[ s_nMaxMembers ];
