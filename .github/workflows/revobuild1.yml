@@ -74,3 +74,12 @@ jobs:
           :fail
           echo REVO_BUILD_FAILED rc=%RC%
           exit /b 1
+
+      - name: Upload the Release GameServer.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameServer-Release-x86
+          path: |
+            revosrc/Built/Release/GameServer/GameServer.exe
+            revosrc/Built/Release/GameServer/*.dll
+          if-no-files-found: error
