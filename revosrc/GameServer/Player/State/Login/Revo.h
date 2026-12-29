@@ -30,7 +30,7 @@ private:
 	void					castRefusal( Memento * i_pMemento, const char * i_strText );
 	void					finish( Memento * i_pMemento );
 
-	bool					resolveIdentity( Memento * i_pMemento, const unsigned char * i_pOpaque, unsigned int i_nLength );
+	void					resolveIdentity( Memento * i_pMemento );
 
 };
 static inline				Revo *

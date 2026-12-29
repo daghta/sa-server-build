@@ -102,8 +102,65 @@ Revo::OnClose( Memento * i_pMemento )
 void
 Revo::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	// This state issues no query.
-	DEBUG_BREAK;
+	typedef					Query::Session
+							SESSION;
+
+	Assert( i_pQuery->GetCode() == SESSION::E_CODE::REQ_TICKET );
+
+	INT nResult				= -1;
+	STRING strUser;
+
+	try
+	{
+		strUser				= IQUERY::IRESPONSER()->ReadString( i_pQuery, STRING( "@o_user_no" ) );
+		nResult				= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_rtn" ) );
+	}
+	catch( _com_error & e )
+	{
+		::_bstr_t clsSource( e.Source() );
+		::_bstr_t clsDetail( e.Description() );
+
+		STRING strSource;
+		STRING strDetail;
+		strSource.Printf( "Dev\t[RESP_ERR] Source: %s\r\n", static_cast< CHAR * >( clsSource ) );
+		strDetail.Printf( "Dev\t[RESP_ERR] Detail: %s\r\n", static_cast< CHAR * >( clsDetail ) );
+
+		::Dispatcher::ICONSOLE()->Write( strSource );
+		::Dispatcher::ICONSOLE()->Write( strDetail );
+
+		nResult				= -1;
+	}
+	catch( ... )
+	{
+		nResult				= -1;
+	}
+
+	if( i_pQuery->GetResult() == IQUERY::E_RESULT::FAIL )
+	{
+		nResult				= -1;
+	}
+
+	STRING strDbLog;
+	strDbLog.Printf( "DB\t%s\t%s\t%d\t%s\t%s",
+						::Dispatcher::ITIME()->GetTime().GetCSTR(),
+						"SA_ConsumeLaunchTicketByIp",
+						nResult,
+						i_pMemento->GetIP().GetCSTR(),
+						strUser.GetCSTR() );
+	::Dispatcher::ICONSOLE()->Write( strDbLog );
+
+	if( nResult != 0 || ::strlen( strUser.GetCSTR() ) == 0 )
+	{
+		// No ticket, an expired one, or one another connection just took.
+		// All three are the same to the player: sign in again.
+		this->castRefusal( i_pMemento, "Sign in again from the launcher." );
+		i_pMemento->SetState( CLOSING() );
+		return;
+	}
+
+	i_pMemento->SetUserNo( strUser.GetCSTR() );
+
+	this->finish( i_pMemento );
 }
 
 inline void
@@ -162,16 +219,11 @@ Revo::onAnswer( Memento * i_pMemento, PACKET * i_pPacket )
 	L::CQ_LoginRevoAnswer * pReq
 							= static_cast< L::CQ_LoginRevoAnswer * >( i_pPacket );
 
-	// The 384 bytes are carried and never read. Nothing below looks at them
-	// except to hand them to the identity seam, which is free to ignore them.
-	if( this->resolveIdentity( i_pMemento, pReq->m_byOpaque, sizeof( pReq->m_byOpaque ) ) == false )
-	{
-		this->castRefusal( i_pMemento, "Sign in again from the launcher." );
-		i_pMemento->SetState( CLOSING() );
-		return FALSE;
-	}
-
-	this->finish( i_pMemento );
+	// The 384 bytes are carried and never read. They are not the identity and
+	// there is no key for them here (flows/01-login.md), so they are dropped at
+	// this point. Identity comes from the launch ticket instead - see
+	// resolveIdentity, which starts that lookup and returns immediately.
+	this->resolveIdentity( i_pMemento );
 
 	return TRUE;
 }
@@ -225,7 +277,7 @@ Revo::finish( Memento * i_pMemento )
 	// that exists, which the identity seam does not supply yet. When the seam
 	// is wired, make that call from here or move it into a shared helper.
 	STRING strLog;
-	strLog.Printf( "[REVO] 101 sent, index %d, user '%s' (placeholder identity, see resolveIdentity)\r\n",
+	strLog.Printf( "[REVO] 101 sent, index %d, user '%s' (launch ticket)\r\n",
 					pRep->m_nIndex,
 					i_pMemento->GetUserNo().GetCSTR() );
 	::Dispatcher::ICONSOLE()->Write( strLog );
@@ -234,39 +286,85 @@ Revo::finish( Memento * i_pMemento )
 // ===========================================================================
 //  THE IDENTITY SEAM  -  the one place an account comes from.
 //
-//  Everything else in this file is decided. This is the only unknown: who the
-//  player is. The 384 bytes in 113 cannot be read here (no private key ships
-//  with the client), so identity has to arrive by another route. In the order
-//  this server is built for:
+//  Decided: identity comes from our own launcher.
 //
-//    1. the preauth ticket - the launcher presents a single-use ticket before
-//       the first client byte (server/preauth/), the game server consumes it
-//       with dbo.SA_ConsumeLaunchTicket and puts the user_no on the session;
-//    2. a database lookup keyed by whatever the ticket yields;
-//    3. nothing, and the client gets its 101 but no account.
+//    1. the launcher calls POST /api/launch, which mints a ticket through
+//       dbo.SA_IssueLaunchTicket (server/login/server.js, db/003);
+//    2. the launcher writes the 30-byte block into the pipe the client reads;
+//    3. here, the game server asks the database for the newest unconsumed
+//       ticket issued to this session's peer address inside a 120 second
+//       window, consumes it in the same statement, and takes its account as
+//       the user_no.
 //
-//  Until one of those is wired this returns a placeholder and says so in the
-//  console. Replace the body, not the call site.
+//  The peer address is i_pMemento->GetIP(). That is the address the connection
+//  actually came from: Init.cpp uses it as @i_ipt_ip_addr for the login row.
+//  It is NOT i_pMemento->GetClientIP(), which is what the client claims inside
+//  CQ_Login (100) and is only present on the 2009 path - a value the client
+//  chooses is not evidence of anything and must not be used to pick a ticket.
 //
-//  What it needs: a user_no for this session, from a consumed launch ticket or
-//  an equivalent trusted source, set with i_pMemento->SetUserNo(). Everything
-//  downstream (the result row, the nick, the characters) is keyed by that.
+//  The ticket row gives exactly two things we need: user_no (VARCHAR(20)) and
+//  the fact that the row is now consumed, which makes the ticket single use.
+//  Everything else on the row (token_hash, expires_at, issued_ip, consumed_at)
+//  belongs to the launcher's side of the handshake.
+//
+//  The lookup is one procedure, dbo.SA_ConsumeLaunchTicketByIp, added by
+//  db/004_ticket_consume_by_ip.sql: it takes UPDLOCK/READPAST on the candidate
+//  row, sets consumed_at and returns the account in the same UPDATE, so two
+//  connections racing for one ticket cannot both win. A loser gets rtn = -1
+//  and is refused; it is never logged in as somebody else, and never as "0".
+//
+//  The query layer is asynchronous: this function registers the query and
+//  returns, and the answer arrives in OnResponse, which finishes the login.
+//  That is the same shape Logining uses for the 2009 login row.
 // ===========================================================================
-inline bool
-Revo::resolveIdentity( Memento * i_pMemento, const unsigned char * i_pOpaque, unsigned int i_nLength )
+inline void
+Revo::resolveIdentity( Memento * i_pMemento )
 {
-	( void )i_pOpaque;
-	( void )i_nLength;
+	typedef					Query::Session
+							SESSION;
 
-	// PLACEHOLDER. No account source is wired yet.
-	i_pMemento->SetUserNo( "0" );
+	INT nResult				= -1;
+	bool bQueued			= false;
 
-	STRING strLog;
-	strLog.Printf( "[REVO] identity seam: no account source wired, user_no set to '%s'\r\n",
-					i_pMemento->GetUserNo().GetCSTR() );
-	::Dispatcher::ICONSOLE()->Write( strLog );
+	try
+	{
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( SESSION::E_CODE::REQ_TICKET );
 
-	return true;
+		pQuery->GetLog().Printf( "%s %d\r\n", i_pMemento->GetIP().GetCSTR(), 120 );
+
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SA_ConsumeLaunchTicketByIp" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_ip" ), STRING( i_pMemento->GetIP().GetCSTR() ), TRUE, 45 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_window_seconds" ), 120, TRUE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_rtn" ), nResult, FALSE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_user_no" ), STRING( "" ), FALSE, 20 );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+
+		bQueued				= true;
+	}
+	catch( _com_error & e )
+	{
+		::_bstr_t clsSource( e.Source() );
+		::_bstr_t clsDetail( e.Description() );
+
+		STRING strSource;
+		STRING strDetail;
+		strSource.Printf( "Dev\t[REQ_ERR] Source: %s\r\n", static_cast< CHAR * >( clsSource ) );
+		strDetail.Printf( "Dev\t[REQ_ERR] Detail: %s\r\n", static_cast< CHAR * >( clsDetail ) );
+
+		::Dispatcher::ICONSOLE()->Write( strSource );
+		::Dispatcher::ICONSOLE()->Write( strDetail );
+	}
+	catch( ... )
+	{
+	}
+
+	if( bQueued == false )
+	{
+		// No query, no identity. Refuse rather than carry on without one.
+		this->castRefusal( i_pMemento, "Sign in again from the launcher." );
+		i_pMemento->SetState( CLOSING() );
+	}
 }
 
 } /* Login */

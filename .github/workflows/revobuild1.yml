@@ -12,8 +12,8 @@ name: revobuild1
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'revobuild-*'
+    branches:
+      - revo-login
 
 permissions:
   contents: read

@@ -13,6 +13,8 @@ struct Session
 		REQ_CHARACTER,
 		NOT_LOGOUT,
 
+		REQ_TICKET			= 110,	// consume the launch ticket by peer address (LoginRevo)
+
 	}; /* ENUM */			}; /* E_CODE */
 };
 
