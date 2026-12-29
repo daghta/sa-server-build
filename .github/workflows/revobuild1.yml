@@ -60,7 +60,7 @@ jobs:
       - name: Build the server
         shell: cmd
         run: |
-          msbuild revosrc\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:normal /nologo > build.log 2>&1
+          msbuild revosrc\Server.sln /t:Rebuild /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:normal /nologo > build.log 2>&1
           set RC=%ERRORLEVEL%
           echo == the compiler's output for the revo and init files
           findstr /N /C:"Revo.cpp" /C:"LoginRevo.h" /C:"Login\Init.cpp" build.log
@@ -75,6 +75,14 @@ jobs:
           echo REVO_BUILD_FAILED rc=%RC%
           exit /b 1
 
+      - name: Check the exe carries the revo login
+        shell: cmd
+        run: |
+          findstr /C:"SA_ConsumeLaunchTicketByIp" /C:"@i_window_seconds" revosrc\Built\Release\GameServer\GameServer.exe
+          if errorlevel 1 (echo EXE_LACKS_REVO_LOGIN & exit /b 1)
+          echo EXE_HAS_REVO_LOGIN
+          dir revosrc\Built\Release\GameServer\GameServer.exe
+
       - name: Upload the Release GameServer.exe
         uses: actions/upload-artifact@v4
         with:
@@ -83,3 +91,4 @@ jobs:
             revosrc/Built/Release/GameServer/GameServer.exe
             revosrc/Built/Release/GameServer/*.dll
           if-no-files-found: error
+
