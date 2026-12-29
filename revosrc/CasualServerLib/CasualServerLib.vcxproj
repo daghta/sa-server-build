@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="DevDebug|Win32">
+      <Configuration>DevDebug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{DD138EA8-0BEB-47F6-B9E4-47BC09D90C26}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+    <Import Project="$(SolutionDir)$(SolutionName).props" Condition="exists('$(SolutionDir)$(SolutionName).props')" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>..\Built\$(Configuration)\$(ProjectName)\</OutDir>
+    <IntDir>..\Built\$(Configuration)\$(ProjectName)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>..\Built\$(Configuration)\$(ProjectName)\</OutDir>
+    <IntDir>..\Built\$(Configuration)\$(ProjectName)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">
+    <OutDir>..\Built\$(Configuration)\$(ProjectName)\</OutDir>
+    <IntDir>..\Built\$(Configuration)\$(ProjectName)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MinimalRebuild>true</MinimalRebuild>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MinimalRebuild>true</MinimalRebuild>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\Jolyo\CasualGame\Channel.cpp" />
+    <ClCompile Include="..\Jolyo\CasualGame\Des.cpp" />
+    <ClCompile Include="..\Jolyo\CasualGame\NJeanGate.cpp" />
+    <ClCompile Include="..\Jolyo\CasualGame\Room.cpp" />
+    <ClCompile Include="..\Jolyo\CasualGame\User.cpp" />
+    <ClCompile Include="..\Jolyo\CasualGame\UserMap.cpp" />
+    <ClCompile Include="..\Jolyo\Common\Log.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Application\Peer.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Io\AsyncIOCP.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Io\Iocp.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Network\CommSocket.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Network\ListenSocket.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Network\OverlappedCommSocket.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Network\OverlappedListenSocket.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Network\TcpAsyncSelect.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Network\TcpIocp.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Query\AsyncInet.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Query\SyncInet.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\HttpResponser.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\KillTimerMap.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\Message.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\MessageQueue.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\PacketAssembler.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\PacketBuffer.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\PacketMessage.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\QueryBuffer.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\QueryMessage.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\Responser.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\SendPacket.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\SessionGate.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\SessionManager.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\SignalMessage.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\SignalQueue.cpp" />
+    <ClCompile Include="..\Jolyo\NJean\Session\Timer.cpp" />
+    <ClCompile Include="stdafx.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\Jolyo\CasualGame\CasualCommon.h" />
+    <ClInclude Include="..\Jolyo\CasualGame\CasualPacket.h" />
+    <ClInclude Include="..\Jolyo\CasualGame\Channel.h" />
+    <ClInclude Include="..\Jolyo\CasualGame\Des.h" />
+    <ClInclude Include="..\Jolyo\CasualGame\NJeanGate.h" />
+    <ClInclude Include="..\Jolyo\CasualGame\Pocket.h" />
+    <ClInclude Include="..\Jolyo\CasualGame\Room.h" />
+    <ClInclude Include="..\Jolyo\CasualGame\User.h" />
+    <ClInclude Include="..\Jolyo\CasualGame\UserMap.h" />
+    <ClInclude Include="..\Jolyo\Common\Error.h" />
+    <ClInclude Include="..\Jolyo\Common\HttpError.h" />
+    <ClInclude Include="..\Jolyo\Common\Log.h" />
+    <ClInclude Include="..\Jolyo\DataStructure\InnerManager.h" />
+    <ClInclude Include="..\Jolyo\DataStructure\InnerObject.h" />
+    <ClInclude Include="..\Jolyo\DataStructure\List.h" />
+    <ClInclude Include="..\Jolyo\DataStructure\ListEx.h" />
+    <ClInclude Include="..\Jolyo\DataStructure\MemoryPool.h" />
+    <ClInclude Include="..\Jolyo\DataStructure\MemoryPoolSafty.h" />
+    <ClInclude Include="..\Jolyo\NJean\Application\Packet.h" />
+    <ClInclude Include="..\Jolyo\NJean\Application\Peer.h" />
+    <ClInclude Include="..\Jolyo\NJean\Io\AsyncIOCP.h" />
+    <ClInclude Include="..\Jolyo\NJean\Io\Iocp.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\CommSocket.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\ListenSocket.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\Network.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\OverlappedCommSocket.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\OverlappedListenSocket.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\OverlappedSocket.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\Socket.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\TcpAsyncSelect.h" />
+    <ClInclude Include="..\Jolyo\NJean\Network\TcpIocp.h" />
+    <ClInclude Include="..\Jolyo\NJean\Query\AsyncInet.h" />
+    <ClInclude Include="..\Jolyo\NJean\Query\IQueryHandler.h" />
+    <ClInclude Include="..\Jolyo\NJean\Query\SyncInet.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\AliveManager.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\HttpResponser.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\KillTimerMap.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\Message.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\MessageQueue.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\PacketAssembler.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\PacketBuffer.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\PacketCheckSum.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\PacketMessage.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\QueryBuffer.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\QueryMessage.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\Responser.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\SendPacket.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\SessionGate.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\SessionManager.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\SignalMessage.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\SignalQueue.h" />
+    <ClInclude Include="..\Jolyo\NJean\Session\Timer.h" />
+    <ClInclude Include="stdafx.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

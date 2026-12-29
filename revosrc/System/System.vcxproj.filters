@@ -1,0 +1,76 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Root">
+      <UniqueIdentifier>{f458683a-4036-4f41-8702-0b4871fccd9a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Collections">
+      <UniqueIdentifier>{f04bc1a0-a839-4cc1-ade0-6c3d3dafb753}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Memory">
+      <UniqueIdentifier>{64167c69-af9a-4beb-82a5-a1bafdecf12e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Template">
+      <UniqueIdentifier>{22bcad35-76c1-4ba3-82a7-b4860ff51dbd}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\Macro.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="..\StdAfx.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="..\System.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="Collections\Coupler.h">
+      <Filter>Collections</Filter>
+    </ClInclude>
+    <ClInclude Include="Collections\Index.h">
+      <Filter>Collections</Filter>
+    </ClInclude>
+    <ClInclude Include="Collections\List.h">
+      <Filter>Collections</Filter>
+    </ClInclude>
+    <ClInclude Include="Collections\List.hh">
+      <Filter>Collections</Filter>
+    </ClInclude>
+    <ClInclude Include="Collections\ListIterator.hh">
+      <Filter>Collections</Filter>
+    </ClInclude>
+    <ClInclude Include="Collections\Tree.h">
+      <Filter>Collections</Filter>
+    </ClInclude>
+    <ClInclude Include="Collections\Tree.hh">
+      <Filter>Collections</Filter>
+    </ClInclude>
+    <ClInclude Include="Collections\TreeIterator.hh">
+      <Filter>Collections</Filter>
+    </ClInclude>
+    <ClInclude Include="Memory\Safty.h">
+      <Filter>Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="Memory\Segment.h">
+      <Filter>Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="Template\Array.h">
+      <Filter>Template</Filter>
+    </ClInclude>
+    <ClInclude Include="Template\Singleton.h">
+      <Filter>Template</Filter>
+    </ClInclude>
+    <ClInclude Include="Template\String.h">
+      <Filter>Template</Filter>
+    </ClInclude>
+    <ClInclude Include="Constant.h" />
+    <ClInclude Include="New.h" />
+    <ClInclude Include="Type.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\StdAfx.cpp">
+      <Filter>Root</Filter>
+    </ClCompile>
+    <ClCompile Include="New.cpp" />
+  </ItemGroup>
+</Project>

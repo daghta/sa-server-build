@@ -1,0 +1,594 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Root">
+      <UniqueIdentifier>{31cfe2a0-c46b-4b7c-9d0a-fb18fff2f759}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Room">
+      <UniqueIdentifier>{6d7c2934-f883-4116-8e3e-6296b2fdccd9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Room\Result">
+      <UniqueIdentifier>{0e67afd1-df40-4598-b598-d1019abe7d66}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Room\Process">
+      <UniqueIdentifier>{eef2ba09-2afb-435b-93b8-ec00c0d3a870}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player">
+      <UniqueIdentifier>{22dc3d6a-f108-45ef-a10f-a33a3d28645d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\State">
+      <UniqueIdentifier>{cb2dae1e-7ada-4203-b0dc-f1558570e655}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\State\Login">
+      <UniqueIdentifier>{0d37ff85-0fd2-4bca-946c-74c966da133d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\State\Buff">
+      <UniqueIdentifier>{11e03acd-48b2-48af-9de9-4ff3c1b91e4b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\State\Buff\BuffRoomProcess">
+      <UniqueIdentifier>{b8a913df-bcd3-412a-b03a-54941670d951}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\State\Buff\PlayReadyProcess">
+      <UniqueIdentifier>{9cb7a04e-600f-4b83-bf6d-5be23337aa55}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\State\Play">
+      <UniqueIdentifier>{80448c30-6a2f-4e95-bc93-4864d96f3b57}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\State\Play\CommonProcess">
+      <UniqueIdentifier>{95d47004-18f7-4601-95bb-be86b3363587}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\State\CommonProcess">
+      <UniqueIdentifier>{af0ca070-3245-49a2-bb9b-ee6b3681f389}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player\Result">
+      <UniqueIdentifier>{b80874f0-1547-46bd-a511-30185d6d5190}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Channel">
+      <UniqueIdentifier>{7b956f9d-6555-405d-a414-c6b6c8b53d8e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="NoneResponser">
+      <UniqueIdentifier>{dfb31378-1f70-4bb7-a47c-f55bfc3e92fb}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Caster">
+      <UniqueIdentifier>{2aea2e14-c59f-42bf-85d8-6577c747863a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Server">
+      <UniqueIdentifier>{33586edf-f937-455a-b39c-935e7a14bb49}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Server\Rank">
+      <UniqueIdentifier>{90518105-27a6-4e92-aaeb-d27841b006b8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Formula">
+      <UniqueIdentifier>{b0b24464-951a-49fe-92c1-234afcd047bd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Manager">
+      <UniqueIdentifier>{7a264dc7-0004-4a81-a345-fcd35ee50d18}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Manager\Process">
+      <UniqueIdentifier>{6c1dd015-5361-4973-a237-10e9a2f687cd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="NoneSignal">
+      <UniqueIdentifier>{538c315d-c35b-4d5c-b11e-8b14b9f46f05}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Table">
+      <UniqueIdentifier>{a71a6190-81c5-4d7b-90ae-87a699cdbcc6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Log">
+      <UniqueIdentifier>{a913089b-1752-43a6-b817-5356eb15b359}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\Macro.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="..\stdafx.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="Room\Factory.h">
+      <Filter>Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Room\IProcess.h">
+      <Filter>Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Room\IResult.h">
+      <Filter>Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Room\Provider.h">
+      <Filter>Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Room\Result\Provider.h">
+      <Filter>Room\Result</Filter>
+    </ClInclude>
+    <ClInclude Include="Room\Process\Provider.h">
+      <Filter>Room\Process</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Builder.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Container.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\IResult.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\IState.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Memento.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Provider.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Fin.h">
+      <Filter>Player\State</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Character.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Closing.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Init.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Lobby.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Logined.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Logining.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Nick.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\NoneCharacter.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\NoneNick.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Ready.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Login\Revo.h">
+      <Filter>Player\State\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\BuffRoom.h">
+      <Filter>Player\State\Buff</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\Inventory.h">
+      <Filter>Player\State\Buff</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\PlayReady.h">
+      <Filter>Player\State\Buff</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\ReturnBuff.h">
+      <Filter>Player\State\Buff</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnChangeOption.h">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnChangeTeam.h">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnChat.h">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnReady.h">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnStart.h">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Buff\PlayReadyProcess\OnHost.h">
+      <Filter>Player\State\Buff\PlayReadyProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\BombReady.h">
+      <Filter>Player\State\Play</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\BombRoom.h">
+      <Filter>Player\State\Play</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\RespawnRoom.h">
+      <Filter>Player\State\Play</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnAllKilled.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnBomb.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnBombPlanted.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnChangeHost.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnChat.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnInit.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnKill.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnLoadComplate.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnNetLoss.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnRelay.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\Play\CommonProcess\OnSuicide.h">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\CommonProcess\OnFind.h">
+      <Filter>Player\State\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\State\CommonProcess\OnWhisper.h">
+      <Filter>Player\State\CommonProcess</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Result\Grade.h">
+      <Filter>Player\Result</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Result\Provider.h">
+      <Filter>Player\Result</Filter>
+    </ClInclude>
+    <ClInclude Include="Channel\Factory.h">
+      <Filter>Channel</Filter>
+    </ClInclude>
+    <ClInclude Include="Channel\Provider.h">
+      <Filter>Channel</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneResponser\OnGame.h">
+      <Filter>NoneResponser</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneResponser\OnLevel.h">
+      <Filter>NoneResponser</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneResponser\OnLogout.h">
+      <Filter>NoneResponser</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneResponser\OnRank.h">
+      <Filter>NoneResponser</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneResponser\OnResult.h">
+      <Filter>NoneResponser</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneResponser\OnServerConnections.h">
+      <Filter>NoneResponser</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneResponser\OnServerStart.h">
+      <Filter>NoneResponser</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneResponser\Provider.h">
+      <Filter>NoneResponser</Filter>
+    </ClInclude>
+    <ClInclude Include="Caster\Provider.h">
+      <Filter>Caster</Filter>
+    </ClInclude>
+    <ClInclude Include="Server\IRank.h">
+      <Filter>Server</Filter>
+    </ClInclude>
+    <ClInclude Include="Server\Provider.h">
+      <Filter>Server</Filter>
+    </ClInclude>
+    <ClInclude Include="Server\Rank\Provider.h">
+      <Filter>Server\Rank</Filter>
+    </ClInclude>
+    <ClInclude Include="Formula\Container.h">
+      <Filter>Formula</Filter>
+    </ClInclude>
+    <ClInclude Include="Formula\Provider.h">
+      <Filter>Formula</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Builder.h">
+      <Filter>Manager</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\IProcess.h">
+      <Filter>Manager</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Provider.h">
+      <Filter>Manager</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Process\Container.h">
+      <Filter>Manager\Process</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Process\Finish.h">
+      <Filter>Manager\Process</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Process\FinishNoti.h">
+      <Filter>Manager\Process</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Process\Kick.h">
+      <Filter>Manager\Process</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Process\Login.h">
+      <Filter>Manager\Process</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Process\Monitor.h">
+      <Filter>Manager\Process</Filter>
+    </ClInclude>
+    <ClInclude Include="Manager\Process\Noti.h">
+      <Filter>Manager\Process</Filter>
+    </ClInclude>
+    <ClInclude Include="NoneSignal\Provider.h">
+      <Filter>NoneSignal</Filter>
+    </ClInclude>
+    <ClInclude Include="Table\Factory.h">
+      <Filter>Table</Filter>
+    </ClInclude>
+    <ClInclude Include="Table\Provider.h">
+      <Filter>Table</Filter>
+    </ClInclude>
+    <ClInclude Include="Log\Facade.h">
+      <Filter>Log</Filter>
+    </ClInclude>
+    <ClInclude Include="Log\Factory.h">
+      <Filter>Log</Filter>
+    </ClInclude>
+    <ClInclude Include="Log\Provider.h">
+      <Filter>Log</Filter>
+    </ClInclude>
+    <ClInclude Include="Construct.h" />
+    <ClInclude Include="ICaster.h" />
+    <ClInclude Include="IChannel.h" />
+    <ClInclude Include="IFormula.h" />
+    <ClInclude Include="ILog.h" />
+    <ClInclude Include="IManager.h" />
+    <ClInclude Include="INoneResponser.h" />
+    <ClInclude Include="INoneSignal.h" />
+    <ClInclude Include="IPlayer.h" />
+    <ClInclude Include="IRoom.h" />
+    <ClInclude Include="IServer.h" />
+    <ClInclude Include="ITable.h" />
+    <ClInclude Include="Query.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\stdafx.cpp">
+      <Filter>Root</Filter>
+    </ClCompile>
+    <ClCompile Include="Room\Factory.cpp">
+      <Filter>Room</Filter>
+    </ClCompile>
+    <ClCompile Include="Room\Provider.cpp">
+      <Filter>Room</Filter>
+    </ClCompile>
+    <ClCompile Include="Room\Result\Provider.cpp">
+      <Filter>Room\Result</Filter>
+    </ClCompile>
+    <ClCompile Include="Room\Process\Provider.cpp">
+      <Filter>Room\Process</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\Builder.cpp">
+      <Filter>Player</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\Container.cpp">
+      <Filter>Player</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\Memento.cpp">
+      <Filter>Player</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\Provider.cpp">
+      <Filter>Player</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Fin.cpp">
+      <Filter>Player\State</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Character.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Closing.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Init.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Lobby.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Logined.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Logining.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Nick.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Revo.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\NoneCharacter.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\NoneNick.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Login\Ready.cpp">
+      <Filter>Player\State\Login</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoom.cpp">
+      <Filter>Player\State\Buff</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\Inventory.cpp">
+      <Filter>Player\State\Buff</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\PlayReady.cpp">
+      <Filter>Player\State\Buff</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\ReturnBuff.cpp">
+      <Filter>Player\State\Buff</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnChangeOption.cpp">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnChangeTeam.cpp">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnChat.cpp">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnReady.cpp">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnStart.cpp">
+      <Filter>Player\State\Buff\BuffRoomProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\PlayReadyProcess\OnHost.cpp">
+      <Filter>Player\State\Buff\PlayReadyProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\BombReady.cpp">
+      <Filter>Player\State\Play</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\BombRoom.cpp">
+      <Filter>Player\State\Play</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\RespawnRoom.cpp">
+      <Filter>Player\State\Play</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnAllKilled.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnBomb.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnBombPlanted.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnChangeHost.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnChat.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnInit.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnKill.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnLoadComplate.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnNetLoss.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnRelay.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\Play\CommonProcess\OnSuicide.cpp">
+      <Filter>Player\State\Play\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\CommonProcess\OnFind.cpp">
+      <Filter>Player\State\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\State\CommonProcess\OnWhisper.cpp">
+      <Filter>Player\State\CommonProcess</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\Result\Grade.cpp">
+      <Filter>Player\Result</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\Result\Provider.cpp">
+      <Filter>Player\Result</Filter>
+    </ClCompile>
+    <ClCompile Include="Channel\Factory.cpp">
+      <Filter>Channel</Filter>
+    </ClCompile>
+    <ClCompile Include="Channel\Provider.cpp">
+      <Filter>Channel</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\OnGame.cpp">
+      <Filter>NoneResponser</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\OnLevel.cpp">
+      <Filter>NoneResponser</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\OnLogout.cpp">
+      <Filter>NoneResponser</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\OnRank.cpp">
+      <Filter>NoneResponser</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\OnResult.cpp">
+      <Filter>NoneResponser</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\OnServerConnections.cpp">
+      <Filter>NoneResponser</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\OnServerStart.cpp">
+      <Filter>NoneResponser</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\Provider.cpp">
+      <Filter>NoneResponser</Filter>
+    </ClCompile>
+    <ClCompile Include="Caster\Provider.cpp">
+      <Filter>Caster</Filter>
+    </ClCompile>
+    <ClCompile Include="Server\Provider.cpp">
+      <Filter>Server</Filter>
+    </ClCompile>
+    <ClCompile Include="Server\Rank\Provider.cpp">
+      <Filter>Server\Rank</Filter>
+    </ClCompile>
+    <ClCompile Include="Formula\Container.cpp">
+      <Filter>Formula</Filter>
+    </ClCompile>
+    <ClCompile Include="Formula\Provider.cpp">
+      <Filter>Formula</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Builder.cpp">
+      <Filter>Manager</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Provider.cpp">
+      <Filter>Manager</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\Container.cpp">
+      <Filter>Manager\Process</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\Finish.cpp">
+      <Filter>Manager\Process</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\FinishNoti.cpp">
+      <Filter>Manager\Process</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\Kick.cpp">
+      <Filter>Manager\Process</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\Login.cpp">
+      <Filter>Manager\Process</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\Monitor.cpp">
+      <Filter>Manager\Process</Filter>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\Noti.cpp">
+      <Filter>Manager\Process</Filter>
+    </ClCompile>
+    <ClCompile Include="NoneSignal\Provider.cpp">
+      <Filter>NoneSignal</Filter>
+    </ClCompile>
+    <ClCompile Include="Table\Factory.cpp">
+      <Filter>Table</Filter>
+    </ClCompile>
+    <ClCompile Include="Table\Provider.cpp">
+      <Filter>Table</Filter>
+    </ClCompile>
+    <ClCompile Include="Log\Facade.cpp">
+      <Filter>Log</Filter>
+    </ClCompile>
+    <ClCompile Include="Log\Factory.cpp">
+      <Filter>Log</Filter>
+    </ClCompile>
+    <ClCompile Include="Log\Provider.cpp">
+      <Filter>Log</Filter>
+    </ClCompile>
+    <ClCompile Include="Construct.cpp" />
+    <ClCompile Include="GameServer.cpp" />
+  </ItemGroup>
+</Project>

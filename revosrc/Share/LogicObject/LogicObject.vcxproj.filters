@@ -1,0 +1,49 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Root">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cxx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Room">
+      <UniqueIdentifier>{9648485e-569f-4d3f-8596-c53e8a98116e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Player">
+      <UniqueIdentifier>{31c053d7-32a0-4b37-aff0-f08f3be1a6a5}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="stdafx.cpp">
+      <Filter>Root</Filter>
+    </ClCompile>
+    <ClCompile Include="Room\Option.cpp">
+      <Filter>Room</Filter>
+    </ClCompile>
+    <ClCompile Include="Player\Stock.cpp">
+      <Filter>Player</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="stdafx.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="Room\Option.h">
+      <Filter>Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Room\Type.h">
+      <Filter>Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Character.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Result.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Stock.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Player\Type.h">
+      <Filter>Player</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,455 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="DevDebug|Win32">
+      <Configuration>DevDebug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{DC876388-0592-4FB1-9C1D-DAC29B919DE1}</ProjectGuid>
+    <RootNamespace>GameServer</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+    <Import Project="$(SolutionDir)$(SolutionName).props" Condition="exists('$(SolutionDir)$(SolutionName).props')" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>..\Built\$(Configuration)\$(ProjectName)\</OutDir>
+    <IntDir>..\Built\$(Configuration)\$(ProjectName)\</IntDir>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>..\Built\$(Configuration)\$(ProjectName)\</OutDir>
+    <IntDir>..\Built\$(Configuration)\$(ProjectName)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">
+    <OutDir>..\Built\$(Configuration)\$(ProjectName)\</OutDir>
+    <IntDir>..\Built\$(Configuration)\$(ProjectName)\</IntDir>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;_SERVER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MinimalRebuild>true</MinimalRebuild>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+    </ClCompile>
+    <Link>
+      <IgnoreAllDefaultLibraries>false</IgnoreAllDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <SubSystem>Console</SubSystem>
+      <TargetMachine>MachineX86</TargetMachine>
+      <AdditionalDependencies>ws2_32.lib;mswsock.lib;wininet.lib;legacy_stdio_definitions.lib;CPSSOLib_MT.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>../NetmarbleLib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <PostBuildEvent Condition="exists('$(SA_SERVER_DIR)')">
+      <Command>xcopy /y /v /q "$(TargetPath)" "$(SA_SERVER_DIR)" &gt; nul</Command>
+    </PostBuildEvent>
+    <CustomBuildStep Condition="exists('$(SA_SERVER_DIR)')">
+      <Command>xcopy /y /v /q "$(TargetPath)" "$(SA_SERVER_DIR)" &gt; nul</Command>
+      <Outputs>$(SA_SERVER_DIR)\$(TargetFileName)</Outputs>
+    </CustomBuildStep>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;_SERVER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <SubSystem>Console</SubSystem>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <TargetMachine>MachineX86</TargetMachine>
+      <AdditionalDependencies>ws2_32.lib;mswsock.lib;wininet.lib;legacy_stdio_definitions.lib;CPSSOLib_MT.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>../NetmarbleLib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <PostBuildEvent Condition="exists('$(SA_SERVER_DIR)')">
+      <Command>xcopy /y /v /q "$(TargetPath)" "$(SA_SERVER_DIR)" &gt; nul</Command>
+    </PostBuildEvent>
+    <CustomBuildStep Condition="exists('$(SA_SERVER_DIR)')">
+      <Command>xcopy /y /v /q "$(TargetPath)" "$(SA_SERVER_DIR)" &gt; nul</Command>
+      <Outputs>$(SA_SERVER_DIR)\$(TargetFileName)</Outputs>
+    </CustomBuildStep>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;_SERVER;_DEVDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MinimalRebuild>true</MinimalRebuild>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+    </ClCompile>
+    <Link>
+      <IgnoreAllDefaultLibraries>false</IgnoreAllDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <SubSystem>Console</SubSystem>
+      <TargetMachine>MachineX86</TargetMachine>
+      <AdditionalDependencies>ws2_32.lib;mswsock.lib;wininet.lib;legacy_stdio_definitions.lib;CPSSOLib_MT.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>../NetmarbleLib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+    <PostBuildEvent Condition="exists('$(SA_SERVER_DIR)')">
+      <Command>xcopy /y /v /q "$(TargetPath)" "$(SA_SERVER_DIR)" &gt; nul</Command>
+    </PostBuildEvent>
+    <CustomBuildStep Condition="exists('$(SA_SERVER_DIR)')">
+      <Command>xcopy /y /v /q "$(TargetPath)" "$(SA_SERVER_DIR)" &gt; nul</Command>
+      <Outputs>$(SA_SERVER_DIR)\$(TargetFileName)</Outputs>
+    </CustomBuildStep>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="..\Macro.h" />
+    <ClInclude Include="..\stdafx.h" />
+    <ClInclude Include="Caster\Provider.h" />
+    <ClInclude Include="Channel\Factory.h" />
+    <ClInclude Include="Channel\Provider.h" />
+    <ClInclude Include="Construct.h" />
+    <ClInclude Include="Formula\Container.h" />
+    <ClInclude Include="Formula\Provider.h" />
+    <ClInclude Include="ICaster.h" />
+    <ClInclude Include="IChannel.h" />
+    <ClInclude Include="IFormula.h" />
+    <ClInclude Include="ILog.h" />
+    <ClInclude Include="IManager.h" />
+    <ClInclude Include="INoneResponser.h" />
+    <ClInclude Include="INoneSignal.h" />
+    <ClInclude Include="IPlayer.h" />
+    <ClInclude Include="IRoom.h" />
+    <ClInclude Include="IServer.h" />
+    <ClInclude Include="ITable.h" />
+    <ClInclude Include="Log\Facade.h" />
+    <ClInclude Include="Log\Factory.h" />
+    <ClInclude Include="Log\Provider.h" />
+    <ClInclude Include="Manager\Builder.h" />
+    <ClInclude Include="Manager\IProcess.h" />
+    <ClInclude Include="Manager\Process\Container.h" />
+    <ClInclude Include="Manager\Process\Finish.h" />
+    <ClInclude Include="Manager\Process\FinishNoti.h" />
+    <ClInclude Include="Manager\Process\Kick.h" />
+    <ClInclude Include="Manager\Process\Login.h" />
+    <ClInclude Include="Manager\Process\Monitor.h" />
+    <ClInclude Include="Manager\Process\Noti.h" />
+    <ClInclude Include="Manager\Provider.h" />
+    <ClInclude Include="NoneResponser\OnGame.h" />
+    <ClInclude Include="NoneResponser\OnLevel.h" />
+    <ClInclude Include="NoneResponser\OnLogout.h" />
+    <ClInclude Include="NoneResponser\OnRank.h" />
+    <ClInclude Include="NoneResponser\OnResult.h" />
+    <ClInclude Include="NoneResponser\OnServerConnections.h" />
+    <ClInclude Include="NoneResponser\OnServerStart.h" />
+    <ClInclude Include="NoneResponser\Provider.h" />
+    <ClInclude Include="NoneSignal\Provider.h" />
+    <ClInclude Include="Player\Builder.h" />
+    <ClInclude Include="Player\Container.h" />
+    <ClInclude Include="Player\IResult.h" />
+    <ClInclude Include="Player\IState.h" />
+    <ClInclude Include="Player\Memento.h" />
+    <ClInclude Include="Player\Provider.h" />
+    <ClInclude Include="Player\Result\Grade.h" />
+    <ClInclude Include="Player\Result\Provider.h" />
+    <ClInclude Include="Player\State\Buff\BuffRoom.h" />
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnChangeOption.h" />
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnChangeTeam.h" />
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnChat.h" />
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnReady.h" />
+    <ClInclude Include="Player\State\Buff\BuffRoomProcess\OnStart.h" />
+    <ClInclude Include="Player\State\Buff\Inventory.h" />
+    <ClInclude Include="Player\State\Buff\PlayReady.h" />
+    <ClInclude Include="Player\State\Buff\PlayReadyProcess\OnHost.h" />
+    <ClInclude Include="Player\State\Buff\ReturnBuff.h" />
+    <ClInclude Include="Player\State\CommonProcess\OnFind.h" />
+    <ClInclude Include="Player\State\CommonProcess\OnShop.h" />
+    <ClInclude Include="Player\State\Login\ShopPacket.h" />
+    <ClInclude Include="Player\State\CommonProcess\OnWhisper.h" />
+    <ClInclude Include="Player\State\Fin.h" />
+    <ClInclude Include="Player\State\Login\Character.h" />
+    <ClInclude Include="Player\State\Login\Closing.h" />
+    <ClInclude Include="Player\State\Login\Init.h" />
+    <ClInclude Include="Player\State\Login\Lobby.h" />
+    <ClInclude Include="Player\State\Login\Logined.h" />
+    <ClInclude Include="Player\State\Login\Logining.h" />
+    <ClInclude Include="Player\State\Login\Nick.h" />
+    <ClInclude Include="Player\State\Login\NoneCharacter.h" />
+    <ClInclude Include="Player\State\Login\NoneNick.h" />
+    <ClInclude Include="Player\State\Login\Ready.h" />
+    <ClInclude Include="Player\State\Login\Revo.h" />
+    <ClInclude Include="Player\State\Play\BombReady.h" />
+    <ClInclude Include="Player\State\Play\BombRoom.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnAllKilled.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnBomb.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnBombPlanted.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnChangeHost.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnChat.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnInit.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnKill.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnLoadComplate.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnNetLoss.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnRelay.h" />
+    <ClInclude Include="Player\State\Play\CommonProcess\OnSuicide.h" />
+    <ClInclude Include="Player\State\Play\RespawnRoom.h" />
+    <ClInclude Include="Query.h" />
+    <ClInclude Include="Room\Factory.h" />
+    <ClInclude Include="Room\IProcess.h" />
+    <ClInclude Include="Room\IResult.h" />
+    <ClInclude Include="Room\Process\Provider.h" />
+    <ClInclude Include="Room\Provider.h" />
+    <ClInclude Include="Room\Result\Provider.h" />
+    <ClInclude Include="Server\IRank.h" />
+    <ClInclude Include="Server\Provider.h" />
+    <ClInclude Include="Server\Rank\Provider.h" />
+    <ClInclude Include="Table\Factory.h" />
+    <ClInclude Include="Table\Provider.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\stdafx.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Caster\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Channel\Factory.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Channel\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Construct.cpp" />
+    <ClCompile Include="Formula\Container.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Formula\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="GameServer.cpp" />
+    <ClCompile Include="Log\Facade.cpp" />
+    <ClCompile Include="Log\Factory.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Log\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Manager\Builder.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\Container.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Manager\Process\Finish.cpp" />
+    <ClCompile Include="Manager\Process\FinishNoti.cpp" />
+    <ClCompile Include="Manager\Process\Kick.cpp" />
+    <ClCompile Include="Manager\Process\Login.cpp" />
+    <ClCompile Include="Manager\Process\Monitor.cpp" />
+    <ClCompile Include="Manager\Process\Noti.cpp" />
+    <ClCompile Include="Manager\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="NoneResponser\OnGame.cpp" />
+    <ClCompile Include="NoneResponser\OnLevel.cpp" />
+    <ClCompile Include="NoneResponser\OnLogout.cpp" />
+    <ClCompile Include="NoneResponser\OnRank.cpp" />
+    <ClCompile Include="NoneResponser\OnResult.cpp" />
+    <ClCompile Include="NoneResponser\OnServerConnections.cpp" />
+    <ClCompile Include="NoneResponser\OnServerStart.cpp" />
+    <ClCompile Include="NoneResponser\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="NoneSignal\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Player\Builder.cpp" />
+    <ClCompile Include="Player\Container.cpp" />
+    <ClCompile Include="Player\Memento.cpp" />
+    <ClCompile Include="Player\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Player\Result\Grade.cpp" />
+    <ClCompile Include="Player\Result\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoom.cpp" />
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnChangeOption.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnChangeTeam.cpp" />
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnChat.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnReady.cpp" />
+    <ClCompile Include="Player\State\Buff\BuffRoomProcess\OnStart.cpp" />
+    <ClCompile Include="Player\State\Buff\Inventory.cpp" />
+    <ClCompile Include="Player\State\Buff\PlayReady.cpp" />
+    <ClCompile Include="Player\State\Buff\PlayReadyProcess\OnHost.cpp" />
+    <ClCompile Include="Player\State\Buff\ReturnBuff.cpp" />
+    <ClCompile Include="Player\State\CommonProcess\OnFind.cpp" />
+    <ClCompile Include="Player\State\CommonProcess\OnShop.cpp" />
+    <ClCompile Include="Player\State\CommonProcess\OnWhisper.cpp" />
+    <ClCompile Include="Player\State\Fin.cpp" />
+    <ClCompile Include="Player\State\Login\Character.cpp" />
+    <ClCompile Include="Player\State\Login\Closing.cpp" />
+    <ClCompile Include="Player\State\Login\Init.cpp" />
+    <ClCompile Include="Player\State\Login\Lobby.cpp" />
+    <ClCompile Include="Player\State\Login\Logined.cpp" />
+    <ClCompile Include="Player\State\Login\Logining.cpp" />
+    <ClCompile Include="Player\State\Login\Nick.cpp" />
+    <ClCompile Include="Player\State\Login\Revo.cpp" />
+    <ClCompile Include="Player\State\Login\NoneCharacter.cpp" />
+    <ClCompile Include="Player\State\Login\NoneNick.cpp" />
+    <ClCompile Include="Player\State\Login\Ready.cpp" />
+    <ClCompile Include="Player\State\Play\BombReady.cpp" />
+    <ClCompile Include="Player\State\Play\BombRoom.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnAllKilled.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnBomb.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnBombPlanted.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnChangeHost.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnChat.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnInit.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnKill.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnLoadComplate.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnNetLoss.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnRelay.cpp" />
+    <ClCompile Include="Player\State\Play\CommonProcess\OnSuicide.cpp" />
+    <ClCompile Include="Player\State\Play\RespawnRoom.cpp" />
+    <ClCompile Include="Room\Factory.cpp" />
+    <ClCompile Include="Room\Process\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Room\Provider.cpp" />
+    <ClCompile Include="Room\Result\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Server\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Server\Rank\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Table\Factory.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="Table\Provider.cpp">
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='DevDebug|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+      <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CasualServerLib\CasualServerLib.vcxproj">
+      <Project>{dd138ea8-0beb-47f6-b9e4-47bc09d90c26}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Dispatcher\Dispatcher.vcxproj">
+      <Project>{122d8cc3-bbce-4250-ac3a-bb40a9e3237d}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Share\LogicObject\LogicObject.vcxproj">
+      <Project>{5044c0ff-c3ae-4d48-b508-ae424a91301b}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Share\Packet\Packet.vcxproj">
+      <Project>{ffe755ef-1660-4ab9-9316-ec9c7282b483}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\System\System.vcxproj">
+      <Project>{b513496f-bf3f-4d68-b0d3-0d02904b9e55}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

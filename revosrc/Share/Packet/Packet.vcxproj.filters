@@ -1,0 +1,40 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Root">
+      <UniqueIdentifier>{af1be107-d511-4d93-8081-7576b89b5879}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Service">
+      <UniqueIdentifier>{4f874418-0c29-4761-9549-463f298d93e6}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="stdafx.cpp">
+      <Filter>Root</Filter>
+    </ClCompile>
+    <ClCompile Include="Builder.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="stdafx.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="Service\Channel.h">
+      <Filter>Service</Filter>
+    </ClInclude>
+    <ClInclude Include="Service\Game.h">
+      <Filter>Service</Filter>
+    </ClInclude>
+    <ClInclude Include="Service\Play.h">
+      <Filter>Service</Filter>
+    </ClInclude>
+    <ClInclude Include="Service\Player.h">
+      <Filter>Service</Filter>
+    </ClInclude>
+    <ClInclude Include="Service\Room.h">
+      <Filter>Service</Filter>
+    </ClInclude>
+    <ClInclude Include="Builder.h" />
+    <ClInclude Include="Login.h" />
+    <ClInclude Include="Manager.h" />
+  </ItemGroup>
+</Project>

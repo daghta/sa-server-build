@@ -1,0 +1,123 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Root">
+      <UniqueIdentifier>{2d2c8508-3d6d-4556-9126-b34ed64c6a41}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Handler">
+      <UniqueIdentifier>{c13edf3d-c839-4a3e-9fa0-07c797f2cafa}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Client">
+      <UniqueIdentifier>{3dc241bb-4e81-4476-ac45-51a76e61c964}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Query">
+      <UniqueIdentifier>{ba3fb1e9-9346-4bf8-83f4-ec2c127a3658}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Console">
+      <UniqueIdentifier>{5d695810-ed64-4b31-87ba-ded4ff0c4daa}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Time">
+      <UniqueIdentifier>{09eb631c-0816-4492-b603-4caa74902b91}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Thread">
+      <UniqueIdentifier>{6d410e43-7b4b-41b8-814c-83a72ac790df}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\Macro.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="..\stdafx.h">
+      <Filter>Root</Filter>
+    </ClInclude>
+    <ClInclude Include="Handler\Peer.h">
+      <Filter>Handler</Filter>
+    </ClInclude>
+    <ClInclude Include="Handler\Provider.h">
+      <Filter>Handler</Filter>
+    </ClInclude>
+    <ClInclude Include="Client\Register.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClInclude Include="Client\Session.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClInclude Include="Query\Builder.h">
+      <Filter>Query</Filter>
+    </ClInclude>
+    <ClInclude Include="Query\Factory.h">
+      <Filter>Query</Filter>
+    </ClInclude>
+    <ClInclude Include="Query\Provider.h">
+      <Filter>Query</Filter>
+    </ClInclude>
+    <ClInclude Include="Query\Requester.h">
+      <Filter>Query</Filter>
+    </ClInclude>
+    <ClInclude Include="Query\Responser.h">
+      <Filter>Query</Filter>
+    </ClInclude>
+    <ClInclude Include="Console\Provider.h">
+      <Filter>Console</Filter>
+    </ClInclude>
+    <ClInclude Include="Time\Provider.h">
+      <Filter>Time</Filter>
+    </ClInclude>
+    <ClInclude Include="Thread\Factory.h">
+      <Filter>Thread</Filter>
+    </ClInclude>
+    <ClInclude Include="Thread\Provider.h">
+      <Filter>Thread</Filter>
+    </ClInclude>
+    <ClInclude Include="IClient.h" />
+    <ClInclude Include="IConsole.h" />
+    <ClInclude Include="IHandler.h" />
+    <ClInclude Include="IQuery.h" />
+    <ClInclude Include="IThread.h" />
+    <ClInclude Include="ITime.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\stdafx.cpp">
+      <Filter>Root</Filter>
+    </ClCompile>
+    <ClCompile Include="Handler\Peer.cpp">
+      <Filter>Handler</Filter>
+    </ClCompile>
+    <ClCompile Include="Handler\Provider.cpp">
+      <Filter>Handler</Filter>
+    </ClCompile>
+    <ClCompile Include="Client\Register.cpp">
+      <Filter>Client</Filter>
+    </ClCompile>
+    <ClCompile Include="Client\Session.cpp">
+      <Filter>Client</Filter>
+    </ClCompile>
+    <ClCompile Include="Query\Builder.cpp">
+      <Filter>Query</Filter>
+    </ClCompile>
+    <ClCompile Include="Query\Factory.cpp">
+      <Filter>Query</Filter>
+    </ClCompile>
+    <ClCompile Include="Query\Provider.cpp">
+      <Filter>Query</Filter>
+    </ClCompile>
+    <ClCompile Include="Query\Requester.cpp">
+      <Filter>Query</Filter>
+    </ClCompile>
+    <ClCompile Include="Query\Responser.cpp">
+      <Filter>Query</Filter>
+    </ClCompile>
+    <ClCompile Include="Console\Provider.cpp">
+      <Filter>Console</Filter>
+    </ClCompile>
+    <ClCompile Include="Time\Provider.cpp">
+      <Filter>Time</Filter>
+    </ClCompile>
+    <ClCompile Include="Thread\Factory.cpp">
+      <Filter>Thread</Filter>
+    </ClCompile>
+    <ClCompile Include="Thread\Provider.cpp">
+      <Filter>Thread</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

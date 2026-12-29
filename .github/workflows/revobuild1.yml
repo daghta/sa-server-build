@@ -1,0 +1,73 @@
+name: revobuild1
+
+# Builds the full clan-era server tree with the revo login files applied, and
+# prints the compiler's own output for the files that changed.
+#
+# The tree in revosrc/ is the assembled tree that produced the clan
+# GameServerDebug.exe: the source-v1 server-src.zip plus the shop and clan
+# files, with the revo login work on top of it.
+#
+# No run, no deployment, no release. A compile is a compile.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show the revo files that are in the tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(
+            'revosrc\Share\Packet\LoginRevo.h',
+            'revosrc\GameServer\Player\State\Login\Revo.h',
+            'revosrc\GameServer\Player\State\Login\Revo.cpp',
+            'revosrc\GameServer\Player\State\Login\Init.cpp',
+            'revosrc\GameServer\Player\State\Login\Init.h'
+          )
+          foreach ($f in $files) {
+            if (-not (Test-Path $f)) { throw "missing $f" }
+            $i = Get-Item $f
+            Write-Host ("{0}  {1} bytes  sha256 {2}" -f $f, $i.Length, (Get-FileHash $f -Algorithm SHA256).Hash.ToLower())
+          }
+          Select-String -Path 'revosrc\GameServer\GameServer.vcxproj' -Pattern 'Revo' | ForEach-Object { Write-Host ('vcxproj: ' + $_.Line.Trim()) }
+          Select-String -Path 'revosrc\GameServer\Player\State\Login\Init.cpp' -Pattern 'LoginRevo|CQ_LoginRevo|onRevoLogin|o_user_type|o_user_clan' | ForEach-Object { Write-Host ('Init.cpp:' + $_.LineNumber + ': ' + $_.Line.Trim()) }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build CPSSO stub
+        shell: cmd
+        run: |
+          echo bool GetCPCookieValue(const char*, const char*, char*) { return false; } > cpsso_stub.cpp
+          echo bool IsCPTimeOut(const char*) { return false; } >> cpsso_stub.cpp
+          cl /nologo /c /MT /EHsc cpsso_stub.cpp
+          lib /nologo /OUT:revosrc\NetmarbleLib\CPSSOLib_MT.lib cpsso_stub.obj
+
+      - name: Build the server
+        shell: cmd
+        run: |
+          msbuild revosrc\Server.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143 /m /v:normal /nologo > build.log 2>&1
+          set RC=%ERRORLEVEL%
+          echo == the compiler's output for the revo and init files
+          findstr /N /C:"Revo.cpp" /C:"LoginRevo.h" /C:"Login\Init.cpp" build.log
+          echo == every warning and error line
+          findstr /N /C:"warning C" /C:"error C" /C:"error LNK" /C:"error MSB" /C:"fatal error" build.log
+          echo == last 25 lines
+          powershell -NoProfile -Command "Get-Content build.log -Tail 25"
+          if %RC% neq 0 goto fail
+          echo REVO_BUILD_OK
+          exit /b 0
+          :fail
+          echo REVO_BUILD_FAILED rc=%RC%
+          exit /b 1
