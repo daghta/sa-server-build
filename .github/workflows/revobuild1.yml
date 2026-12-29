@@ -11,6 +11,9 @@ name: revobuild1
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'revobuild-*'
 
 permissions:
   contents: read
