@@ -75,6 +75,17 @@ jobs:
           echo REVO_BUILD_FAILED rc=%RC%
           exit /b 1
 
+      - name: Diagnose the link
+        if: always()
+        shell: cmd
+        run: |
+          echo == objects in the output folder
+          dir /b revosrc\Built\Release\GameServer\*.obj 2>nul | findstr /I "Revo Init Login"
+          echo == link command line from build.log
+          findstr /C:"link.exe" build.log
+          echo == does the object mention the procedure
+          findstr /C:"SA_ConsumeLaunchTicketByIp" revosrc\Built\Release\GameServer\Revo.obj
+
       - name: Check the exe carries the revo login
         shell: cmd
         run: |
