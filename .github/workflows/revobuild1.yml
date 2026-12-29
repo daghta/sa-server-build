@@ -75,6 +75,47 @@ jobs:
           echo REVO_BUILD_FAILED rc=%RC%
           exit /b 1
 
+      - name: Diagnose the link inputs and the map
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $out = 'revosrc\Built\Release\GameServer'
+          Write-Host '== objects present'
+          Get-ChildItem "$out\*.obj" | Where-Object { $_.Name -match 'Revo|Init|Login' } | ForEach-Object { Write-Host ("{0}  {1} bytes" -f $_.Name, $_.Length) }
+
+          Write-Host '== does Init.obj carry the revo case'
+          $init = Join-Path $out 'Init.obj'
+          if (Test-Path $init) {
+            $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($init))
+            Write-Host ("Init.obj contains onRevoLogin symbol: {0}" -f $t.Contains('onRevoLogin'))
+            Write-Host ("Init.obj contains CQ_LoginRevo text:    {0}" -f $t.Contains('CQ_LoginRevo'))
+          } else { Write-Host 'Init.obj MISSING' }
+
+          Write-Host '== does the link line name Revo.obj'
+          $log = Get-Content build.log -Raw
+          Write-Host ("build.log mentions Revo.obj: {0}" -f ($log -match 'Revo\.obj'))
+          $i = $log.IndexOf('link.exe')
+          if ($i -ge 0) {
+            $line = $log.Substring($i, [Math]::Min(20000, $log.Length - $i))
+            $line = ($line -split "`r?`n")[0]
+            Write-Host ("link line length: {0}" -f $line.Length)
+            Write-Host ("link line names Revo.obj: {0}" -f $line.Contains('Revo.obj'))
+            Write-Host ("link line obj count: {0}" -f ([regex]::Matches($line, '\.obj')).Count)
+            Write-Host '== tail of the link line'
+            if ($line.Length -gt 700) { Write-Host $line.Substring($line.Length - 700) } else { Write-Host $line }
+          } else { Write-Host 'no link.exe line in build.log' }
+
+          Write-Host '== map file'
+          $map = Join-Path $out 'GameServer.map'
+          if (Test-Path $map) {
+            $m = Get-Content $map
+            Write-Host ("map lines mentioning Revo: {0}" -f ($m | Select-String -Pattern 'Revo').Count)
+            ($m | Select-String -Pattern 'Revo' | Select-Object -First 12) | ForEach-Object { Write-Host $_.Line.Trim() }
+            Write-Host ("map lines mentioning onRevoLogin: {0}" -f ($m | Select-String -Pattern 'onRevoLogin').Count)
+            ($m | Select-String -Pattern 'onRevoLogin' | Select-Object -First 5) | ForEach-Object { Write-Host $_.Line.Trim() }
+          } else { Write-Host 'no map file' }
+
       - name: Check the exe carries the revo login
         shell: pwsh
         run: |
