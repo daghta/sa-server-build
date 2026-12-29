@@ -75,24 +75,26 @@ jobs:
           echo REVO_BUILD_FAILED rc=%RC%
           exit /b 1
 
-      - name: Diagnose the link
-        if: always()
-        shell: cmd
-        run: |
-          echo == objects in the output folder
-          dir /b revosrc\Built\Release\GameServer\*.obj 2>nul | findstr /I "Revo Init Login"
-          echo == link command line from build.log
-          findstr /C:"link.exe" build.log
-          echo == does the object mention the procedure
-          findstr /C:"SA_ConsumeLaunchTicketByIp" revosrc\Built\Release\GameServer\Revo.obj
-
       - name: Check the exe carries the revo login
-        shell: cmd
+        shell: pwsh
         run: |
-          findstr /C:"SA_ConsumeLaunchTicketByIp" /C:"@i_window_seconds" revosrc\Built\Release\GameServer\GameServer.exe
-          if errorlevel 1 (echo EXE_LACKS_REVO_LOGIN & exit /b 1)
-          echo EXE_HAS_REVO_LOGIN
-          dir revosrc\Built\Release\GameServer\GameServer.exe
+          $ErrorActionPreference = 'Stop'
+          $exe = 'revosrc\Built\Release\GameServer\GameServer.exe'
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $text = [Text.Encoding]::ASCII.GetString($bytes)
+          $f = Get-Item $exe
+          Write-Host ("{0}  {1} bytes  sha256 {2}" -f $f.Name, $f.Length, (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())
+          foreach ($needle in @('SA_ConsumeLaunchTicketByIp', '@i_window_seconds')) {
+            $has = $text.Contains($needle)
+            Write-Host ("{0}  {1}" -f $needle, $has)
+            if (-not $has) { throw "the exe does not contain $needle" }
+          }
+          $obj = 'revosrc\Built\Release\GameServer\Revo.obj'
+          if (Test-Path $obj) {
+            $ot = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($obj))
+            Write-Host ("Revo.obj present, contains the procedure: {0}" -f $ot.Contains('SA_ConsumeLaunchTicketByIp'))
+          } else { Write-Host 'Revo.obj MISSING' }
+          Write-Host 'EXE_HAS_REVO_LOGIN'
 
       - name: Upload the Release GameServer.exe
         uses: actions/upload-artifact@v4
