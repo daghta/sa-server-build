@@ -116,6 +116,32 @@ jobs:
             ($m | Select-String -Pattern 'onRevoLogin' | Select-Object -First 5) | ForEach-Object { Write-Host $_.Line.Trim() }
           } else { Write-Host 'no map file' }
 
+      - name: Probe the Init object
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $out = 'revosrc\Built\Release\GameServer'
+          $init = Join-Path $out 'Init.obj'
+          $revo = Join-Path $out 'Revo.obj'
+          Write-Host '== dumpbin symbols in Init.obj that mention Revo'
+          dumpbin /symbols $init 2>&1 | Select-String -Pattern 'Revo' | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line.Trim() }
+          Write-Host '== dumpbin symbols in Init.obj that mention OnPacket'
+          dumpbin /symbols $init 2>&1 | Select-String -Pattern 'OnPacket' | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line.Trim() }
+          Write-Host '== dumpbin symbols in Revo.obj that mention OnPacket'
+          dumpbin /symbols $revo 2>&1 | Select-String -Pattern 'OnPacket' | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line.Trim() }
+          Write-Host '== the case line as the compiler sees it after preprocessing'
+          Push-Location 'revosrc\GameServer'
+          cmd /c "cl /nologo /P /EHsc /I. /I.. /I..\.. /TP Player\State\Login\Init.cpp /Fi"$env:TEMP\init.i" > $null 2>&1"
+          $i = Join-Path $env:TEMP 'init.i'
+          if (Test-Path $i) {
+            Write-Host ("preprocessed file {0} bytes" -f (Get-Item $i).Length)
+            $hits = Select-String -Path $i -Pattern 'CQ_LoginRevo|onRevoLogin'
+            Write-Host ("lines mentioning the revo case: {0}" -f $hits.Count)
+            $hits | Select-Object -First 8 | ForEach-Object { Write-Host $_.Line.Trim() }
+          } else { Write-Host 'no preprocessed output' }
+          Pop-Location
+
       - name: Check the exe carries the revo login
         shell: pwsh
         run: |
