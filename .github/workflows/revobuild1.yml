@@ -158,6 +158,24 @@ jobs:
           dumpbin /symbols 'revosrc\Built\Release\GameServer\Revo.obj' 2>&1 | Select-String -Pattern '7Revo@' | Select-Object -First 5 | ForEach-Object { Write-Host $_.Line.Trim() }
           exit 0
 
+      - name: Preprocess Init.cpp and look at the switch
+        if: always()
+        shell: cmd
+        run: |
+          cd revosrc\GameServer
+          cl /nologo /P /EHsc /I. /I.. /I..\.. Player\State\Login\Init.cpp
+          if exist Player\State\Login\Init.i (
+            echo == the preprocessed file exists
+            findstr /N /C:"CQ_LoginRevo" /C:"onRevoLogin" Player\State\Login\Init.i
+            echo == how many times the revo case appears
+            findstr /C:"CQ_LoginRevo" Player\State\Login\Init.i | find /C "CQ_LoginRevo"
+          ) else (
+            echo NO_PREPROCESSED_FILE
+          )
+          echo == disassembly of Init.obj, calls and Revo mentions
+          dumpbin /disasm revosrc\..\Built\Release\GameServer\Init.obj 2>&1 | findstr /I "Revo OnPacket"
+          exit /b 0
+
       - name: Check the exe carries the revo login
         shell: pwsh
         run: |
