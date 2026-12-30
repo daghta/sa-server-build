@@ -141,6 +141,7 @@ jobs:
             $hits | Select-Object -First 8 | ForEach-Object { Write-Host $_.Line.Trim() }
           } else { Write-Host 'no preprocessed output' }
           Pop-Location
+          exit 0
 
       - name: Check the exe carries the revo login
         shell: pwsh
