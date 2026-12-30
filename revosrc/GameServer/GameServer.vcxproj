@@ -108,12 +108,13 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <GenerateMapFile>true</GenerateMapFile>
       <SubSystem>Console</SubSystem>
-      <OptimizeReferences>false</OptimizeReferences>
+      <OptimizeReferences>true</OptimizeReferences>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <TargetMachine>MachineX86</TargetMachine>
       <AdditionalDependencies>ws2_32.lib;mswsock.lib;wininet.lib;legacy_stdio_definitions.lib;CPSSOLib_MT.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>../NetmarbleLib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <AdditionalOptions>/INCLUDE:"??_7Revo@Login@State@Player@GameServer@@6B@" %(AdditionalOptions)</AdditionalOptions>
     </Link>
     <PostBuildEvent Condition="exists('$(SA_SERVER_DIR)')">
       <Command>xcopy /y /v /q "$(TargetPath)" "$(SA_SERVER_DIR)" &gt; nul</Command>

@@ -143,6 +143,21 @@ jobs:
           Pop-Location
           exit 0
 
+      - name: Relocation probe on Init.obj
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $init = 'revosrc\Built\Release\GameServer\Init.obj'
+          Write-Host '== relocations in Init.obj that mention Revo'
+          dumpbin /relocations $init 2>&1 | Select-String -Pattern 'Revo' | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line.Trim() }
+          Write-Host '== count'
+          $n = (dumpbin /relocations $init 2>&1 | Select-String -Pattern 'Revo').Count
+          Write-Host ("relocations mentioning Revo: {0}" -f $n)
+          Write-Host '== the vtable symbol in Revo.obj'
+          dumpbin /symbols 'revosrc\Built\Release\GameServer\Revo.obj' 2>&1 | Select-String -Pattern '7Revo@' | Select-Object -First 5 | ForEach-Object { Write-Host $_.Line.Trim() }
+          exit 0
+
       - name: Check the exe carries the revo login
         shell: pwsh
         run: |
